@@ -1184,6 +1184,9 @@ CREATE TABLE `T_WC_T2S_MOVIE` (
   `IMDB_RATING` double DEFAULT NULL,
   `IMDB_RATING_WEIGHTED` double DEFAULT NULL,
   `IMDB_VOTES` int(11) DEFAULT NULL,
+  `RT_SCORE` tinyint(3) unsigned DEFAULT NULL COMMENT 'Rotten Tomatoes 0-100: OMDb, else the figure quoted by the English Wikipedia page',
+  `RT_SCORE_SOURCE` varchar(10) DEFAULT NULL COMMENT 'omdb or wikipedia',
+  `METACRITIC_SCORE` tinyint(3) unsigned DEFAULT NULL COMMENT 'Metacritic 0-100, from OMDb',
   `WIKIDATA_TITLE` varchar(250) DEFAULT NULL,
   `ALIASES` mediumtext DEFAULT NULL,
   `PLEX_MEDIA_KEY` varchar(50) DEFAULT NULL,
@@ -1236,7 +1239,9 @@ CREATE TABLE `T_WC_T2S_MOVIE` (
   KEY `DELETED` (`DELETED`),
   KEY `IMDB_RATING_WEIGHTED` (`IMDB_RATING_WEIGHTED`),
   KEY `IMDB_VOTES` (`IMDB_VOTES`),
-  KEY `COLOR_SOURCE` (`COLOR_SOURCE`)
+  KEY `COLOR_SOURCE` (`COLOR_SOURCE`),
+  KEY `RT_SCORE` (`RT_SCORE`),
+  KEY `METACRITIC_SCORE` (`METACRITIC_SCORE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -1543,6 +1548,64 @@ CREATE TABLE `T_WC_T2S_MOVIE_PRODUCTION_COUNTRY` (
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
   KEY `DAT_CREAT` (`DAT_CREAT`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_RECEPTION` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_MOVIE.ID_MOVIE, NULL when the Wikipedia page has no movie there',
+  `ID_WIKIDATA` varchar(20) NOT NULL,
+  `LANG` varchar(2) NOT NULL COMMENT 'language of the page read',
+  `TEXT_HASH` char(64) DEFAULT NULL COMMENT 'SHA-256 of the exact text sent to the model (reception_labels.py build_text); a film is read again when it changes',
+  `MODEL` varchar(50) DEFAULT NULL,
+  `PROMPT_VERSION` varchar(20) DEFAULT NULL,
+  `TIM_LABELED` datetime DEFAULT NULL,
+  `LABEL_COUNT` int(5) DEFAULT NULL,
+  `CRITICS_SCALE` tinyint(4) DEFAULT NULL COMMENT 'critics at release as worded by the page: 1 panned to 5 acclaimed, NULL when not stated',
+  `ROTTEN_TOMATOES_PCT` tinyint(4) unsigned DEFAULT NULL COMMENT 'as quoted by the page, at the date the page was written',
+  `ROTTEN_TOMATOES_REVIEWS` int(11) DEFAULT NULL,
+  `METACRITIC_SCORE` tinyint(4) unsigned DEFAULT NULL,
+  `CINEMASCORE` varchar(2) DEFAULT NULL COMMENT 'A+ to F',
+  `DELETED` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_WIKIDATA_LANG` (`ID_WIKIDATA`,`LANG`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `CRITICS_SCALE` (`CRITICS_SCALE`),
+  KEY `ROTTEN_TOMATOES_PCT` (`ROTTEN_TOMATOES_PCT`),
+  KEY `METACRITIC_SCORE` (`METACRITIC_SCORE`),
+  KEY `CINEMASCORE` (`CINEMASCORE`),
+  KEY `TIM_LABELED` (`TIM_LABELED`),
+  KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_RECEPTION_LABEL` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_MOVIE.ID_MOVIE, NULL when the Wikipedia page has no movie there',
+  `ID_WIKIDATA` varchar(20) NOT NULL,
+  `ID_RECEPTION_LABEL` int(11) NOT NULL,
+  `DETAIL` varchar(500) DEFAULT NULL COMMENT 'scope of a record or of a verdict, reason of a controversy, countries of a ban or of cuts',
+  `EVIDENCE` text DEFAULT NULL COMMENT 'sentence of the page that states the label, word for word',
+  `LANG` varchar(2) DEFAULT NULL COMMENT 'language of the page read',
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_WIKIDATA_LABEL` (`ID_WIKIDATA`,`ID_RECEPTION_LABEL`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_RECEPTION_LABEL` (`ID_RECEPTION_LABEL`),
+  KEY `DELETED` (`DELETED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -2303,6 +2366,36 @@ CREATE TABLE `T_WC_T2S_PERSON_SERIE` (
   KEY `CREW_JOB` (`CREW_JOB`),
   KEY `IDX_T2S_PERSON_SERIE_CASTKEY_SERIE` (`CREDIT_TYPE`,`DELETED`,`CAST_CHARACTER_KEY`,`ID_SERIE`,`DISPLAY_ORDER`),
   KEY `IDX_T2S_PERSON_SERIE_CASTKEY_PERSON` (`CREDIT_TYPE`,`DELETED`,`CAST_CHARACTER_KEY`,`ID_PERSON`,`DISPLAY_ORDER`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_RECEPTION_LABEL` (
+  `ID_RECEPTION_LABEL` int(11) NOT NULL AUTO_INCREMENT,
+  `LABEL_CODE` varchar(40) NOT NULL,
+  `ID_WIKIDATA` varchar(20) DEFAULT NULL,
+  `LABEL_NAME` varchar(100) DEFAULT NULL,
+  `LABEL_NAME_FR` varchar(100) DEFAULT NULL,
+  `LABEL_GROUP` varchar(20) DEFAULT NULL COMMENT 'critics, box_office, legacy, event',
+  `SCALE_VALUE` tinyint(4) DEFAULT NULL COMMENT 'critics at release: 1 panned, 2 negative, 3 mixed, 4 positive, 5 acclaimed; NULL for the other labels',
+  `DESCRIPTION` varchar(500) DEFAULT NULL,
+  `WIKIPEDIA_IMAGE_PATH` varchar(500) DEFAULT NULL COMMENT 'lead image of the Wikipedia article, written by the Wikipedia crawler',
+  `MOVIE_COUNT` int(11) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_RECEPTION_LABEL`),
+  UNIQUE KEY `LABEL_CODE` (`LABEL_CODE`),
+  KEY `LABEL_GROUP` (`LABEL_GROUP`),
+  KEY `SCALE_VALUE` (`SCALE_VALUE`),
+  KEY `MOVIE_COUNT` (`MOVIE_COUNT`),
+  KEY `DELETED` (`DELETED`),
+  KEY `DISPLAY_ORDER` (`DISPLAY_ORDER`),
+  KEY `ID_WIKIDATA` (`ID_WIKIDATA`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
