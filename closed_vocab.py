@@ -182,6 +182,19 @@ _TECHNICAL_CANONICALS_QUERY = (
     "WHERE DESCRIPTION IS NOT NULL AND (DELETED = 0 OR DELETED IS NULL)"
 )
 
+# Critical reception labels (T_WC_T2S_RECEPTION_LABEL, 15 rows written by the wikipedia-crawler
+# migration): every label answers to its English name, its French name and its code with spaces
+# ("box office bomb"), all mapped to the same integer id. The colloquial forms ("flop", "bide",
+# "navet", "films cultes") are aliases in data/closed_vocabularies.json under Reception_label.
+_RECEPTION_LABEL_CANONICALS_QUERY = (
+    "SELECT ID_RECEPTION_LABEL AS id, LABEL_NAME AS name FROM T_WC_T2S_RECEPTION_LABEL "
+    "WHERE LABEL_NAME IS NOT NULL AND COALESCE(DELETED, 0) = 0 "
+    "UNION SELECT ID_RECEPTION_LABEL AS id, LABEL_NAME_FR AS name FROM T_WC_T2S_RECEPTION_LABEL "
+    "WHERE LABEL_NAME_FR IS NOT NULL AND COALESCE(DELETED, 0) = 0 "
+    "UNION SELECT ID_RECEPTION_LABEL AS id, REPLACE(LABEL_CODE, '_', ' ') AS name FROM T_WC_T2S_RECEPTION_LABEL "
+    "WHERE LABEL_CODE IS NOT NULL AND COALESCE(DELETED, 0) = 0"
+)
+
 
 def init(connection) -> None:
     """Load canonical maps from the database; called once at startup."""
@@ -235,6 +248,12 @@ def init(connection) -> None:
     except Exception as e:
         print(f"[closed_vocab] Failed to load Technical_format canonicals: {e}")
         loaded["Technical_format"] = {}
+
+    try:
+        loaded["Reception_label"] = _load_genre_id_map(connection, _RECEPTION_LABEL_CANONICALS_QUERY)
+    except Exception as e:
+        print(f"[closed_vocab] Failed to load Reception_label canonicals: {e}")
+        loaded["Reception_label"] = {}
 
     _CANONICAL = loaded
     summary = ", ".join(f"{k}={len(v)}" for k, v in _CANONICAL.items())
@@ -365,6 +384,28 @@ def resolve_technical(raw_value: Any) -> int | None:
         return None
     json_aliases = _aliases_for("Technical_format", target_canonical=canonical)
     return _resolve_closed_vocab(raw_value, canonical, json_aliases)
+
+
+def resolve_reception_label(raw_value: Any) -> int | None:
+    """Resolve a critical-reception word to its T_WC_T2S_RECEPTION_LABEL id.
+
+    Canonicals are the English and French label names and the code with spaces
+    ("cult film", "film culte", "box office bomb"). Aliases ("flop", "bide",
+    "navet", "acclaimed", "polémique") live in data/closed_vocabularies.json under
+    Reception_label. A plural the aliases do not list ("bombs", "hits") is retried
+    singularized, as for genres; the result is still matched against the closed
+    set, so a wrong strip only fails to resolve.
+    """
+    canonical = _CANONICAL.get("Reception_label", {})
+    if not canonical:
+        return None
+    json_aliases = _aliases_for("Reception_label", target_canonical=canonical)
+    resolved = _resolve_closed_vocab(raw_value, canonical, json_aliases)
+    if resolved is None:
+        singular = _singularize(raw_value)
+        if singular and singular != _normalize(raw_value):
+            resolved = _resolve_closed_vocab(singular, canonical, json_aliases)
+    return resolved
 
 
 def get_canonical_size(entity: str) -> int:

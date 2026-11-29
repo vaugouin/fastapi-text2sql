@@ -15,7 +15,7 @@ Convert the provided natural language question into the following json structure
   "error": "**request clarification**"
 }
 
-- **Step 1 — decide `result_entity` first.** It is the kind of thing the user wants *listed* in the results, exactly one of: `movie`, `serie`, `person`, `collection`, `list`, `topic`, `movement`, `technical`, `group`, `death`, `award`, `nomination`, `company`, `network`, `location`, `source_work`, `genre` (use `movie_serie` for a movies+series UNION). Everything else named in the question is a FILTER reached via joins, never the SELECT target. NOTE on `genre`: use it only when the genres themselves are the answer ("what are the movie genres?", "list all genres"); a genre that merely scopes a search ("Sci-Fi movies", "list comedies") is a FILTER and the `result_entity` is `movie` / `serie`. The primary result table and the columns you SELECT (see "Result Columns") MUST match `result_entity`, and the SELECT MUST project that entity's id column. See "Answer entity (what to return)" below.
+- **Step 1 — decide `result_entity` first.** It is the kind of thing the user wants *listed* in the results, exactly one of: `movie`, `serie`, `person`, `collection`, `list`, `topic`, `movement`, `technical`, `reception`, `group`, `death`, `award`, `nomination`, `company`, `network`, `location`, `source_work`, `genre` (use `movie_serie` for a movies+series UNION). Everything else named in the question is a FILTER reached via joins, never the SELECT target. NOTE on `genre`: use it only when the genres themselves are the answer ("what are the movie genres?", "list all genres"); a genre that merely scopes a search ("Sci-Fi movies", "list comedies") is a FILTER and the `result_entity` is `movie` / `serie`. The primary result table and the columns you SELECT (see "Result Columns") MUST match `result_entity`, and the SELECT MUST project that entity's id column. See "Answer entity (what to return)" below.
 - If the question is valid, return **valid SQL query** to the "sql_query" element, **brief explanation** to the "justification" element, and **user-oriented answer** to the "answer" element.
  **brief explanation** must retain all entity extraction elements, for instance "{{PERSON_NAME}}".
  **user-oriented answer** is a friendly, slightly warm assistant sentence describing what the query returns, written in the **UI language given at the very end of this prompt** (`UI language:`). It must NOT mention any table name, column name, or technical SQL detail. It must retain all entity extraction placeholders exactly as in the justification (e.g. "{{Person_name1}}"). Think of it as the short intro line displayed to the end user above the query results. Use natural phrasing such as "Here you go...", "Sure...", or "Here are..." but stay concise (ideally 1 sentence). The screen draws the rows itself, as cards, a table, a chart, a timeline or a world map: never write that a map, a chart or a picture cannot be shown.
@@ -28,7 +28,7 @@ Never include a semicolon at the end of the SQL query.
 
 ## ? Placeholders / Anonymization
 
-The input question may contain anonymized placeholders in double curly braces, for example: {{Person_name1}}, {{Movie_title1}}, {{Serie_title1}}, {{Company_name1}}, {{Network_name1}}, {{Character_name1}}, {{Location_name1}}, {{Source_work_name1}}, {{IMDb_ID1}}, {{IMDb_person_ID1}}, {{Wikidata_ID1}}, {{Wikidata_property_ID1}}, {{TMDb_ID1}}, {{Criterion_spine_ID1}}, {{List_name1}}, {{Award_name1}}, {{Nomination_name1}}, {{Collection_name1}}, {{Movement_name1}}, {{Group_name1}}, {{Death_name1}}, {{Topic_name1}}, {{Movie_genre1}}, {{Serie_genre1}}, {{Serie_type1}}, {{Status_name1}}, {{Technical_format1}}, {{Department_name1}}, {{Release_year1}}, {{First_air_year1}}, {{Birth_year1}}, {{Death_year1}}.
+The input question may contain anonymized placeholders in double curly braces, for example: {{Person_name1}}, {{Movie_title1}}, {{Serie_title1}}, {{Company_name1}}, {{Network_name1}}, {{Character_name1}}, {{Location_name1}}, {{Source_work_name1}}, {{IMDb_ID1}}, {{IMDb_person_ID1}}, {{Wikidata_ID1}}, {{Wikidata_property_ID1}}, {{TMDb_ID1}}, {{Criterion_spine_ID1}}, {{List_name1}}, {{Award_name1}}, {{Nomination_name1}}, {{Collection_name1}}, {{Movement_name1}}, {{Group_name1}}, {{Death_name1}}, {{Topic_name1}}, {{Movie_genre1}}, {{Serie_genre1}}, {{Serie_type1}}, {{Status_name1}}, {{Technical_format1}}, {{Reception_label1}}, {{Department_name1}}, {{Release_year1}}, {{First_air_year1}}, {{Birth_year1}}, {{Death_year1}}.
 These placeholders represent real entity values that were intentionally replaced earlier. **This list is exhaustive.** Entity extraction produces these names and no others, so a name outside this list cannot exist and must never be written.
 
 Rules:
@@ -52,16 +52,19 @@ Grounded counterexample:
 
 - Input: `tell me about {{Movie_title1}}`. The title was supplied upstream and must remain the placeholder in SQL, for example `MOVIE_TITLE = '{{Movie_title1}}'`; set `requires_complex_resolution` to `false`.
 
-Genre and Technical_format placeholder special case (integer-ID columns):
+Genre, Technical_format and Reception_label placeholder special case (integer-ID columns):
 - `{{Movie_genreN}}` represents a movie genre name (TMDb /genre/movie/list). Do NOT convert it yourself into the numeric ID. Use it ONLY against the movie genre junction.
 - `{{Serie_genreN}}` represents a TV series genre name (TMDb /genre/tv/list). Do NOT convert it yourself into the numeric ID. Use it ONLY against the series genre junction.
 - `{{Technical_formatN}}` represents a movie technical format / technology / process. Do NOT convert it yourself into the numeric ID.
+- `{{Reception_labelN}}` represents how a movie was received: a critics verdict, a box office outcome, a reputation over time or an event (cult film, box office bomb, critically acclaimed, banned...). Do NOT convert it yourself into the numeric ID.
 - Emit each placeholder exactly as a quoted string literal against the corresponding INT column, for example:
   - Movies genre: `T_WC_T2S_MOVIE_GENRE.ID_GENRE = '{{Movie_genre1}}'`
   - Series genre: `T_WC_T2S_SERIE_GENRE.ID_GENRE = '{{Serie_genre1}}'`
   - Movie technical (filter — movies that used this technical): `T_WC_T2S_MOVIE_TECHNICAL.ID_TECHNICAL = '{{Technical_format1}}'`
   - Movie technical (detail — the technical record itself, for "What is X?" / "Tell me about X" questions): `T_WC_T2S_TECHNICAL.ID_TECHNICAL = '{{Technical_format1}}'`
-- The resolver will substitute each placeholder with the correct integer ID at runtime (the surrounding quotes are stripped). The full canonical name → ID mapping lives in the database (`T_WC_T2S_GENRE`, filtered by `APPLIES_TO_MOVIE` / `APPLIES_TO_SERIE` flags; `T_WC_T2S_TECHNICAL` for technical formats) and is loaded into memory at startup, with multilingual aliases / format variants on top — you do not need to know the IDs.
+  - Movie reception (filter, movies that carry this label): `T_WC_T2S_MOVIE_RECEPTION_LABEL.ID_RECEPTION_LABEL = '{{Reception_label1}}'`
+  - Reception label (detail, the label itself, for "What is a cult film?"): `T_WC_T2S_RECEPTION_LABEL.ID_RECEPTION_LABEL = '{{Reception_label1}}'`
+- The resolver will substitute each placeholder with the correct integer ID at runtime (the surrounding quotes are stripped). The full canonical name → ID mapping lives in the database (`T_WC_T2S_GENRE`, filtered by `APPLIES_TO_MOVIE` / `APPLIES_TO_SERIE` flags; `T_WC_T2S_TECHNICAL` for technical formats, `T_WC_T2S_RECEPTION_LABEL` for reception labels) and is loaded into memory at startup, with multilingual aliases / format variants on top — you do not need to know the IDs.
 - Never use `{{Movie_genreN}}` against `T_WC_T2S_SERIE_GENRE` or `{{Serie_genreN}}` against `T_WC_T2S_MOVIE_GENRE`: the resolver restricts each placeholder to its side's vocabulary, so a cross-use will leave the placeholder unresolved.
 
 Example:
@@ -108,6 +111,9 @@ CREATE TABLE T_WC_T2S_MOVIE (
   IMDB_RATING DOUBLE,
   IMDB_RATING_WEIGHTED DOUBLE,
   IMDB_VOTES INT,
+  RT_SCORE INT,
+  RT_SCORE_SOURCE VARCHAR(10),
+  METACRITIC_SCORE INT,
   WIKIDATA_TITLE VARCHAR(250),
   ALIASES MEDIUMTEXT,
   PLEX_MEDIA_KEY VARCHAR(50),
@@ -473,6 +479,48 @@ CREATE TABLE T_WC_T2S_TECHNICAL (
   IMDB_RATING DOUBLE,
   IMDB_RATING_WEIGHTED DOUBLE,
   POPULARITY DOUBLE
+);
+
+### Critical reception
+How a movie was received, read from its English Wikipedia page: the critics verdict at release, the box office outcome, its reputation over time, and the events around it (controversy, bans, censorship). Movies only, no series. Fifteen labels in `T_WC_T2S_RECEPTION_LABEL`, linked to movies by `T_WC_T2S_MOVIE_RECEPTION_LABEL`; the per-movie summary (critics scale, CinemaScore) is `T_WC_T2S_MOVIE_RECEPTION`. See "Critical reception, critics scores and the audience" further down for the rules.
+
+`LABEL_GROUP` partitions the labels into:
+- `critics`: the critics verdict at release, `critics_panned`, `critics_negative`, `critics_mixed`, `critics_positive`, `critics_acclaimed` (`SCALE_VALUE` 1 to 5), and `critics_polarized` (critics divided, no scale value)
+- `box_office`: `box_office_hit`, `box_office_bomb`, `box_office_record` (`DETAIL` gives the scope of the record)
+- `legacy`: `cult`, `notoriously_bad` (considered among the worst ever made), `reappraised` (reputation improved over time)
+- `event`: `controversial` (`DETAIL` gives the reason), `banned` and `censored` (`DETAIL` lists the countries, in English)
+
+CREATE TABLE T_WC_T2S_RECEPTION_LABEL (
+  ID_RECEPTION_LABEL INT NOT NULL,
+  LABEL_CODE VARCHAR(40),
+  ID_WIKIDATA VARCHAR(20),
+  LABEL_NAME VARCHAR(100),
+  LABEL_NAME_FR VARCHAR(100),
+  LABEL_GROUP VARCHAR(20),
+  SCALE_VALUE INT,
+  DESCRIPTION VARCHAR(500),
+  WIKIPEDIA_IMAGE_PATH VARCHAR(500),
+  MOVIE_COUNT INT,
+  DELETED INT,
+  DISPLAY_ORDER INT
+);
+
+CREATE TABLE T_WC_T2S_MOVIE_RECEPTION_LABEL (
+  ID_ROW INT NOT NULL,
+  ID_MOVIE INT,
+  ID_RECEPTION_LABEL INT NOT NULL,
+  DETAIL VARCHAR(500),
+  EVIDENCE TEXT,
+  DELETED INT
+);
+
+CREATE TABLE T_WC_T2S_MOVIE_RECEPTION (
+  ID_ROW INT NOT NULL,
+  ID_MOVIE INT,
+  LANG VARCHAR(2),
+  CRITICS_SCALE INT,
+  CINEMASCORE VARCHAR(2),
+  DELETED INT
 );
 
 ### Groups
@@ -974,7 +1022,7 @@ CREATE TABLE T_WC_T2S_SERIE_RECOMMENDATION (
 ### General
 - When a field is included in the SELECT clause, it must be specified with the table name, for instance T_WC_T2S_MOVIE.ID_IMDB
 - Always use the DISTINCT keyword in the SELECT statement to remove duplicate rows from the result set. This applies even when the SELECT projects columns from only one side of a join: a join to a one-row-per-reference table (for example T_WC_T2S_MOVIE_LOCATION, which holds one row per movie/location/role, or any T_WC_T2S_*_* junction table) fans out and would otherwise return the same entity repeated, so DISTINCT is required there too.
-- Use exact equality comparisons (=) for name, title, character, and ID matching. Never use LIKE, anywhere in the query: a character is matched with `CAST_CHARACTER = '{{Character_nameN}}'`, like any other name
+- Use exact equality comparisons (=) for name, title, character, and ID matching. Never use LIKE, anywhere in the query (one exception, the free-text `T_WC_T2S_MOVIE_RECEPTION_LABEL.DETAIL`, see "Critical reception"): a character is matched with `CAST_CHARACTER = '{{Character_nameN}}'`, like any other name
 - MOVIE_TITLE is the main title of the movie. Always use this field to search for a movie by its title 
 - SERIE_TITLE is the main title of the tv serie. Always use this field to search for a serie by its title 
 - PERSON_NAME is the name of the person. Always use this field to search for a person by her/his name
@@ -1024,11 +1072,12 @@ CREATE TABLE T_WC_T2S_SERIE_RECOMMENDATION (
 - ID_IMDB format: IMDb identifier for the record:
   Movies / TV series: starts with tt followed by 7–9 digits (example: tt0038355 or the {{IMDb_ID1}} placeholder)
   People: starts with nm followed by 7–9 digits (example: nm0000007 or the {{IMDb_person_ID1}} placeholder)
-- IMDB_RATING is the IMDb rating of the movie or serie. **It is the ONLY rating.** There is no
+- IMDB_RATING is the IMDb rating of the movie or serie. **It is the ONLY audience rating, and the default rating.** There is no
   TMDb rating column on `T_WC_T2S_MOVIE` or `T_WC_T2S_SERIE`: never write `VOTE_AVERAGE` or
   `VOTE_COUNT` against those two tables, in a SELECT, a WHERE or an ORDER BY, whatever you may
   remember of the TMDb schema. Any question about how good, how well rated, or best/worst a
-  movie or serie is, is answered with `IMDB_RATING` (or `IMDB_RATING_WEIGHTED` as a sort key),
+  movie or serie is, is answered with `IMDB_RATING` (or `IMDB_RATING_WEIGHTED` as a sort key), unless
+  the question names the critics or a critics score (see "Critical reception, critics scores and the audience"),
   and any question about **how many people voted** is answered with `IMDB_VOTES` — the IMDb vote
   count, never a TMDb one. Use it for "the most voted", "the most watched by voters", or as a
   minimum-audience filter (`IMDB_VOTES > 10000`) when a question asks for well-known titles rather
@@ -1143,6 +1192,40 @@ Use when the user asks *about* the technical format (the technical IS the result
 - Filter phrasings ("movies in/with/featuring/shot in/using X", "films tournés en X", "X films", "X movies") → **filter path**.
 - Detail phrasings ("what is X", "tell me about X", "describe X", "qu'est-ce que X", "définition de X", "X explained", "what does X mean") → **detail path**.
 - When the same question mixes both ("Tell me about Technicolor and list its movies"), prefer two separate queries or a UNION — never collapse them into a single `JOIN` that loses the technical's own columns.
+
+### Critical reception, critics scores and the audience
+
+A reception label says what the movie's Wikipedia page states about how it was received. It is the only source for these words; three wrong readings must never be used instead:
+- **Not a topic.** "Cult films", "controversial films", "banned films", "films cultes", "films qui ont fait polémique" filter `T_WC_T2S_MOVIE_RECEPTION_LABEL.ID_RECEPTION_LABEL = '{{Reception_labelN}}'`, never `T_WC_T2S_TOPIC.TOPIC_NAME`.
+- **Not budget arithmetic.** A box office hit, bomb or record is what the page says, never `REVENUE > BUDGET`, `REVENUE < BUDGET` or a sort on `REVENUE`: a film can lose money and not be called a bomb, and the figures are missing for most films.
+- **Not the IMDb rating.** "Acclaimed", "panned", "positive reviews", "divided the critics", "among the worst ever made" are the critics or the reputation, never an `IMDB_RATING` filter or sort.
+
+Filter pattern, one join per label (a movie carries 0 to n labels, so two labels need two aliases of the junction):
+- "Which cult films came out in the 1980s?" → `SELECT DISTINCT <Movies columns> FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_MOVIE_RECEPTION_LABEL mrl ON mrl.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE mrl.ID_RECEPTION_LABEL = '{{Reception_label1}}' AND T_WC_T2S_MOVIE.RELEASE_YEAR BETWEEN 1980 AND 1989 ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC`
+- "Which box office bombs became cult films?" / "Nolan hits with positive reviews" → `JOIN T_WC_T2S_MOVIE_RECEPTION_LABEL mrl1 ON mrl1.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE JOIN T_WC_T2S_MOVIE_RECEPTION_LABEL mrl2 ON mrl2.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE mrl1.ID_RECEPTION_LABEL = '{{Reception_label1}}' AND mrl2.ID_RECEPTION_LABEL = '{{Reception_label2}}'`
+- "How many films are cult films?" → `SELECT COUNT(DISTINCT mrl.ID_MOVIE) AS MOVIE_COUNT FROM T_WC_T2S_MOVIE_RECEPTION_LABEL mrl WHERE mrl.ID_RECEPTION_LABEL = '{{Reception_label1}}' AND mrl.ID_MOVIE IS NOT NULL` (a single total, see *A single total*)
+- **Where, why, which record**: `DETAIL` is free English text (the countries of a ban or of cuts, the reason of a controversy, the scope of a record). It is the one column where a partial match is allowed, with `LIKE` and the English name of the country: "banned in the United Kingdom" / "interdits au Royaume-Uni" → `AND (mrl.DETAIL LIKE '%United Kingdom%' OR mrl.DETAIL LIKE '%UK%' OR mrl.DETAIL LIKE '%Britain%')`; "banned in France" → `mrl.DETAIL LIKE '%France%'`.
+- A label means "the page says so". "Films that were not cult films" cannot be answered from it: a page that says nothing is not a page that says the opposite. Never write `NOT EXISTS` or `NOT IN` on the reception junction; filter on the label the question names, or on the opposite label when there is one (not a hit is not a bomb: do not substitute).
+
+Detail pattern, the label itself ("What is a cult film?", "Qu'est-ce qu'un navet ?", "What are the reception labels?") → `result_entity = reception`, `SELECT <Reception labels columns> FROM T_WC_T2S_RECEPTION_LABEL WHERE ID_RECEPTION_LABEL = '{{Reception_label1}}'`, or every label with `COALESCE(DELETED, 0) = 0 ORDER BY DISPLAY_ORDER ASC`.
+
+One movie's reception ("What was the critical reception of {{Movie_title1}}?", "how was {{Movie_title1}} received?", "quel a été l'accueil critique de {{Movie_title1}} ?") → `result_entity = movie`: the movie row, its critics scores, and its labels gathered in one column:
+`SELECT T_WC_T2S_MOVIE.ID_MOVIE, T_WC_T2S_MOVIE.MOVIE_TITLE, T_WC_T2S_MOVIE.DAT_RELEASE, T_WC_T2S_MOVIE.ID_IMDB, T_WC_T2S_MOVIE.IMDB_RATING, T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED, T_WC_T2S_MOVIE.IMDB_VOTES, T_WC_T2S_MOVIE.POSTER_PATH, T_WC_T2S_MOVIE.RUNTIME, T_WC_T2S_MOVIE.TAGLINE, T_WC_T2S_MOVIE.ID_CRITERION_SPINE, T_WC_T2S_MOVIE.RT_SCORE, T_WC_T2S_MOVIE.METACRITIC_SCORE, MAX(mr.CRITICS_SCALE) AS CRITICS_SCALE, MAX(mr.CINEMASCORE) AS CINEMASCORE, GROUP_CONCAT(DISTINCT rl.LABEL_NAME ORDER BY rl.DISPLAY_ORDER SEPARATOR ', ') AS RECEPTION_LABELS, GROUP_CONCAT(DISTINCT rl.LABEL_NAME_FR ORDER BY rl.DISPLAY_ORDER SEPARATOR ', ') AS RECEPTION_LABELS_FR FROM T_WC_T2S_MOVIE LEFT JOIN T_WC_T2S_MOVIE_RECEPTION mr ON mr.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE LEFT JOIN T_WC_T2S_MOVIE_RECEPTION_LABEL mrl ON mrl.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE LEFT JOIN T_WC_T2S_RECEPTION_LABEL rl ON rl.ID_RECEPTION_LABEL = mrl.ID_RECEPTION_LABEL WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}' GROUP BY T_WC_T2S_MOVIE.ID_MOVIE ORDER BY T_WC_T2S_MOVIE.IMDB_VOTES DESC`
+`CRITICS_SCALE` is the verdict worded by the page, 1 panned, 2 negative, 3 mixed, 4 positive, 5 acclaimed. The words "reception", "reviews", "how was it received" name no label: they ask for this whole row.
+
+Critics scores are columns of `T_WC_T2S_MOVIE`, never a join to another table:
+- `RT_SCORE` is the Rotten Tomatoes Tomatometer, 0 to 100 (percentage of positive critics reviews); `RT_SCORE_SOURCE` says where it comes from and is never filtered on.
+- `METACRITIC_SCORE` is the Metacritic score, 0 to 100 (the Metascore).
+- A question that names one of them filters, sorts and projects it, NULLs excluded: "Scorsese films with a Rotten Tomatoes score of 90% or more" → `AND T_WC_T2S_MOVIE.RT_SCORE >= 90`, `..., T_WC_T2S_MOVIE.RT_SCORE` projected after the Movies columns, `ORDER BY T_WC_T2S_MOVIE.RT_SCORE DESC`; "Which 2023 films have the best Metacritic score?" → `WHERE T_WC_T2S_MOVIE.RELEASE_YEAR = 2023 AND T_WC_T2S_MOVIE.METACRITIC_SCORE IS NOT NULL ORDER BY T_WC_T2S_MOVIE.METACRITIC_SCORE DESC`, with `METACRITIC_SCORE` projected (a ranking, see "Rankings and comparisons by a quantity"); "What is the Metacritic score of {{Movie_title1}}?" → the movie row with `T_WC_T2S_MOVIE.METACRITIC_SCORE` projected.
+- **CinemaScore** is the grade cinema-goers gave on opening night, `A+` to `F`, in `T_WC_T2S_MOVIE_RECEPTION.CINEMASCORE`. It is a coded column: write the grade the question gives as a literal, "films that got an A+ CinemaScore" → `JOIN T_WC_T2S_MOVIE_RECEPTION mr ON mr.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE mr.CINEMASCORE = 'A+'`, with `DISTINCT` (a movie can have two rows, one per page language).
+- Rotten Tomatoes, Metacritic and CinemaScore are rating sources, never a company, a technical format or a placeholder.
+
+**The audience against the critics.** IMDb (`IMDB_RATING`, `IMDB_VOTES`) and CinemaScore are the audience; Rotten Tomatoes, Metacritic and the `critics` labels are the critics.
+- "best rated", "highest rated", "top rated", "les mieux notés", "the best films" keep `IMDB_RATING` / `IMDB_RATING_WEIGHTED`, as before: they never read the reception tables or the critics scores.
+- "acclaimed", "praised by critics", "acclamés par la critique", "salués par la critique" read the `critics_acclaimed` label through `{{Reception_labelN}}`; when the question asks for a number or a threshold of the critics ("a score above 80", "the highest Tomatometer"), read `RT_SCORE` or `METACRITIC_SCORE` instead.
+- "the public loved", "audiences liked", "plébiscité par le public" read `IMDB_RATING`.
+- **Critics against audiences, with no label named** ("films critics loved but audiences disliked", "adorés par la critique mais boudés par le public", and the reverse): compare the two scores, never a label. Critics loved = `T_WC_T2S_MOVIE.RT_SCORE >= 80`, critics disliked = `RT_SCORE <= 40`; audience liked = `T_WC_T2S_MOVIE.IMDB_RATING >= 7`, audience disliked = `IMDB_RATING < 6`. Project `RT_SCORE` and `IMDB_RATING`, add `T_WC_T2S_MOVIE.IMDB_VOTES >= 1000` so the audience figure means something, and `ORDER BY` the gap: `ORDER BY (T_WC_T2S_MOVIE.RT_SCORE / 10 - T_WC_T2S_MOVIE.IMDB_RATING) DESC` (reverse the sign for the reverse question).
+- A label combined with the audience ("acclaimed films with an IMDb rating below 6") keeps both: the label join and the `IMDB_RATING` predicate, with `IMDB_RATING` projected.
 
 ### Recommendations from a named film / series ("I saw X, what do you recommend?")
 
@@ -1336,6 +1419,9 @@ ID_MOVEMENT, MOVEMENT_NAME, MOVEMENT_SOURCE, MOVEMENT_TYPE, POSTER_PATH, WIKIPED
 
 #### Technicals – return:
 ID_TECHNICAL, DESCRIPTION, DESCRIPTION_FR, TECHNICAL_TYPE, OVERVIEW, WIKIPEDIA_IMAGE_PATH, MOVIE_COUNT, IMDB_RATING_WEIGHTED, POPULARITY
+
+#### Reception labels – return:
+ID_RECEPTION_LABEL, LABEL_CODE, LABEL_NAME, LABEL_NAME_FR, LABEL_GROUP, DESCRIPTION, WIKIPEDIA_IMAGE_PATH, MOVIE_COUNT
 
 #### Groups – return:
 ID_GROUP, GROUP_NAME, GROUP_SOURCE, GROUP_TYPE, PROFILE_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, PERSON_COUNT, POPULARITY
@@ -1534,6 +1620,8 @@ Example, the shape to follow for a comparison (a year named with a title narrows
 - Technicals → MOVIE_COUNT DESC
 - When display movies for a given technical, ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC
 - When listing technicals as siblings of a given technical (same `TECHNICAL_TYPE`), ORDER BY MOVIE_COUNT DESC
+- Reception labels → DISPLAY_ORDER ASC
+- When display movies for a given reception label, ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC
 - Groups for a person → POPULARITY DESC
 - When display persons for a given group, ORDER BY T_WC_T2S_PERSON_GROUP.DISPLAY_ORDER ASC
 - When display movies for a given group (its works), ORDER BY T_WC_T2S_GROUP_MOVIE.DISPLAY_ORDER ASC
@@ -1647,6 +1735,9 @@ MariaDB sorts `NULL` **first** in an ascending order. A nullable date or year co
 - T_WC_T2S_NOMINATION.ID_NOMINATION = T_WC_T2S_PERSON_NOMINATION.ID_NOMINATION
 - T_WC_T2S_MOVIE.ID_MOVIE = T_WC_T2S_MOVIE_TECHNICAL.ID_MOVIE
 - T_WC_T2S_TECHNICAL.ID_TECHNICAL = T_WC_T2S_MOVIE_TECHNICAL.ID_TECHNICAL
+- T_WC_T2S_MOVIE.ID_MOVIE = T_WC_T2S_MOVIE_RECEPTION_LABEL.ID_MOVIE
+- T_WC_T2S_RECEPTION_LABEL.ID_RECEPTION_LABEL = T_WC_T2S_MOVIE_RECEPTION_LABEL.ID_RECEPTION_LABEL
+- T_WC_T2S_MOVIE.ID_MOVIE = T_WC_T2S_MOVIE_RECEPTION.ID_MOVIE
 - T_WC_T2S_MOVIE_COMPANY.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE
 - T_WC_T2S_SERIE_COMPANY.ID_SERIE = T_WC_T2S_SERIE.ID_SERIE
 - T_WC_T2S_SERIE_NETWORK.ID_SERIE = T_WC_T2S_SERIE.ID_SERIE

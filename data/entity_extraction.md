@@ -42,7 +42,7 @@ The three modes are exclusive, so apply them in this order:
 
 1. Is the user trying to recover the identity of one unnamed entity from remembered clues? Then `descriptive_identification`, whatever else the question contains.
 2. Otherwise, does the question name a specific real-world entity (a person, a movie or series, a collection or franchise, a company, a network, a group, an award or nomination, a curated list, a movement, a named event or character, a book, play or game named as the source of an adaptation, a place named as where a story is set or where a work was filmed) or carry an explicit identifier? Then `named_entity_query`, even when the question also asks for a set or applies filters.
-3. Otherwise `ordinary_filter_query`. Closed-vocabulary descriptors are filters, not named entities: genre, serie type, department, status, technical format, spoken language, cause of death, and years all fall here.
+3. Otherwise `ordinary_filter_query`. Closed-vocabulary descriptors are filters, not named entities: genre, serie type, department, status, technical format, reception label, spoken language, cause of death, and years all fall here.
 
 `query_mode` is always present, in every answer, including when no entity is extracted.
 
@@ -77,6 +77,7 @@ Examples: `Game of Thrones`, `Breaking Bad`
 ### Company_name
 Production or distribution company names.
 Examples: `Lucasfilm`, `Warner Bros`, `Studio Ghibli`
+Rating sources are never a `Company_name`: `Rotten Tomatoes`, `Tomatometer`, `Metacritic`, `Metascore`, `CinemaScore`, `IMDb` stay in the question unchanged (see `Reception_label`).
 
 ### Network_name
 TV networks or streaming platforms.
@@ -293,6 +294,24 @@ Disambiguation:
 - Common synonyms / format variants ("35mm", "70mm", "scope", "imax format", "5.1 surround", "dolby digital", "super 35", "todd-ao", "d-cinema", `2,35` with comma decimal, `2.35:1` with `:1` suffix, named aspect-ratio forms `Academy`, `widescreen`, `flat`, `4:3`, `16:9`) are accepted at resolution time and resolve to the canonical value above.
 - Do NOT extract a numeric value as `Technical_format` when the context clearly refers to something else (a release year, a runtime, an IMDb rating, a budget, etc.).
 - If the user writes a format that is not in the supported lists above and not a known alias, do NOT extract it as `Technical_format`. Leave the word in the question unchanged.
+
+### Reception_label
+How a movie was received, as a closed list of fifteen labels: the critics verdict at release (panned, negative reviews, mixed reviews, positive reviews, critically acclaimed, divided the critics), the box office outcome (box office hit, box office bomb, box office record), the reputation over time (cult film, notoriously bad, reappraised over time) and the events around it (controversial, banned, censored).
+
+Surface forms include (non-exhaustive), in English and French:
+- Critics: `panned`, `éreinté`, `negative reviews`, `critiques négatives`, `mixed reviews`, `critiques mitigées`, `positive reviews`, `critiques positives`, `critically acclaimed`, `acclaimed`, `acclamés par la critique`, `salué par la critique`, `divided the critics`, `polarizing`, `ont divisé la critique`
+- Box office: `box office hit`, `hit`, `blockbuster`, `succès au box-office`, `box office bomb`, `bomb`, `flop`, `échec au box-office`, `bide`, `broke box office records`, `highest-grossing`, `records au box-office`
+- Reputation: `cult`, `cult film`, `cult classic`, `film culte`, `films cultes`, `worst ever made`, `so bad it's good`, `navet`, `nanar`, `parmi les pires jamais réalisés`, `reappraised over time`, `réévalués avec le temps`
+- Events: `controversial`, `caused a controversy`, `polémique`, `ont fait polémique`, `banned`, `interdits`, `censored`, `censurés`
+
+Extract the words that name the label, as the user wrote them, without the article and without the country: `Which films were banned in the United Kingdom?` → `Reception_label1` = `banned`, and `in the United Kingdom` stays in the question (it is not a `Location_name`: it is where the film was banned, which the SQL reads from the label's detail).
+
+Disambiguation:
+- Extract `Reception_label` only when the question filters movies by how they were received, or asks what a label means ("What is a cult film?").
+- Two labels in one question are two placeholders, numbered in order: `box office bombs that became cult films` → `Reception_label1` = `box office bombs`, `Reception_label2` = `cult films`; `hits with positive reviews` → `Reception_label1` = `hits`, `Reception_label2` = `positive reviews`.
+- **Not a label**: the words `reception`, `critical reception`, `reviews`, `how was it received`, `accueil critique` alone (they ask for one movie's reception, extract only the movie); a critics score or its source (`Rotten Tomatoes`, `Metacritic`, `CinemaScore`, `a score of 90%`, `A+`), which stay in the question; `best rated`, `highest rated`, `les mieux notés`, which are the IMDb rating; and a contrast between critics and audiences with no label word (`films critics loved but audiences disliked`, `adorés par la critique mais boudés par le public`), which the SQL answers from the scores: extract nothing for it.
+- A reception word is never a `Topic_name`: `cult films`, `controversial films`, `banned films` are `Reception_label`, not topics.
+- A genre in the same question stays a genre: `critically acclaimed science fiction films` → `Reception_label1` = `critically acclaimed`, `Movie_genre1` = `science fiction`.
 
 ## Important Extraction Rules
 
@@ -798,6 +817,62 @@ Output:
   "query_mode": "named_entity_query",
   "Technical_format1": "Anamorphic",
   "Person_name1": "Steven Spielberg"
+}
+
+Input: `Which cult films came out in the 1980s?`
+Output:
+{
+  "question": "Which {{Reception_label1}} came out in the 1980s?",
+  "query_mode": "ordinary_filter_query",
+  "Reception_label1": "cult films"
+}
+
+Input: `Quels films de Ridley Scott ont été des échecs au box-office ?`
+Output:
+{
+  "question": "Quels films de {{Person_name1}} ont été des {{Reception_label1}} ?",
+  "query_mode": "named_entity_query",
+  "Person_name1": "Ridley Scott",
+  "Reception_label1": "échecs au box-office"
+}
+
+Input: `Which box office bombs became cult films?`
+Output:
+{
+  "question": "Which {{Reception_label1}} became {{Reception_label2}}?",
+  "query_mode": "ordinary_filter_query",
+  "Reception_label1": "box office bombs",
+  "Reception_label2": "cult films"
+}
+
+Input: `What was the critical reception of Oppenheimer?`
+Output:
+{
+  "question": "What was the critical reception of {{Movie_title1}}?",
+  "query_mode": "named_entity_query",
+  "Movie_title1": "Oppenheimer"
+}
+
+Input: `Which Martin Scorsese films have a Rotten Tomatoes score of 90% or more?`
+Output:
+{
+  "question": "Which {{Person_name1}} films have a Rotten Tomatoes score of 90% or more?",
+  "query_mode": "named_entity_query",
+  "Person_name1": "Martin Scorsese"
+}
+
+Input: `Quels films ont obtenu un A+ au CinemaScore ?`
+Output:
+{
+  "question": "Quels films ont obtenu un A+ au CinemaScore ?",
+  "query_mode": "ordinary_filter_query"
+}
+
+Input: `Which films did critics love but audiences dislike?`
+Output:
+{
+  "question": "Which films did critics love but audiences dislike?",
+  "query_mode": "ordinary_filter_query"
 }
 
 Input: `What are Japanese speaking movies?`

@@ -555,7 +555,7 @@ if intcleanupenabled:
     cleanup.cleanup_sql_cache(connection, strapiversion)
     print(f"[startup] SQL cache cleanup done in {time.perf_counter() - _t0:.2f}s.", flush=True)
 
-print("[startup] Loading closed-vocabulary canonicals from DB (Status_name, Serie_type, Department_name, Movie_genre, Serie_genre, Technical_format)...", flush=True)
+print("[startup] Loading closed-vocabulary canonicals from DB (Status_name, Serie_type, Department_name, Movie_genre, Serie_genre, Technical_format, Reception_label)...", flush=True)
 _t0 = time.perf_counter()
 closed_vocab.init(connection)
 print(f"[startup] Closed-vocabulary canonicals loaded in {time.perf_counter() - _t0:.2f}s.", flush=True)
@@ -890,6 +890,9 @@ _RESULT_ENTITY_SOURCES = {
     "topic": ("ID_TOPIC", "T_WC_T2S_TOPIC"),
     "movement": ("ID_MOVEMENT", "T_WC_T2S_MOVEMENT"),
     "technical": ("ID_TECHNICAL", "T_WC_T2S_TECHNICAL"),
+    # Critical reception labels (FASTAPI-TEXT2SQL-425): "what is a cult film?", "list the
+    # reception labels". A film's own reception is a movie row, never this entity.
+    "reception": ("ID_RECEPTION_LABEL", "T_WC_T2S_RECEPTION_LABEL"),
     "group": ("ID_GROUP", "T_WC_T2S_GROUP"),
     "death": ("ID_DEATH", "T_WC_T2S_DEATH"),
     "award": ("ID_AWARD", "T_WC_T2S_AWARD"),
@@ -1305,6 +1308,7 @@ _FAST_PATH_SELECT_COLUMNS_FALLBACK = {
     "topic": "ID_TOPIC, TOPIC_NAME, TOPIC_TYPE, TOPIC_SOURCE, LANG, ID_RECORD, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, IMDB_RATING",
     "movement": "ID_MOVEMENT, MOVEMENT_NAME, MOVEMENT_SOURCE, MOVEMENT_TYPE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, IMDB_RATING",
     "technical": "ID_TECHNICAL, DESCRIPTION, DESCRIPTION_FR, TECHNICAL_TYPE, OVERVIEW, WIKIPEDIA_IMAGE_PATH, MOVIE_COUNT, IMDB_RATING_WEIGHTED, POPULARITY",
+    "reception": "ID_RECEPTION_LABEL, LABEL_CODE, LABEL_NAME, LABEL_NAME_FR, LABEL_GROUP, DESCRIPTION, WIKIPEDIA_IMAGE_PATH, MOVIE_COUNT",
     "group": "ID_GROUP, GROUP_NAME, GROUP_SOURCE, GROUP_TYPE, PROFILE_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, PERSON_COUNT, POPULARITY",
     "death": "ID_DEATH, DEATH_NAME, DEATH_SOURCE, DEATH_TYPE, PROFILE_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, PERSON_COUNT, POPULARITY",
     "award": "ID_AWARD, AWARD_NAME, AWARD_SOURCE, AWARD_TYPE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT, IMDB_RATING",
@@ -1328,7 +1332,7 @@ _WIKIDATA_FAST_PATH_PRECEDENCE = [
 _RESULT_SECTION_NAME_TO_ENTITY = {
     "persons": "person", "movies": "movie", "series": "serie", "topics": "topic",
     "lists": "list", "collections": "collection", "movements": "movement",
-    "technicals": "technical", "groups": "group", "deaths": "death",
+    "technicals": "technical", "receptionlabels": "reception", "groups": "group", "deaths": "death",
     "awards": "award", "nominations": "nomination", "companies": "company",
     "networks": "network", "locations": "location", "genres": "genre",
     "sourceworks": "source_work",
@@ -10746,6 +10750,7 @@ SAMPLE_HYDRATION = {
     "group":      ("T_WC_T2S_GROUP",      "ID_GROUP",      ["ID_GROUP", "GROUP_NAME", "GROUP_NAME_FR", "PROFILE_PATH AS POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
     "death":      ("T_WC_T2S_DEATH",      "ID_DEATH",      ["ID_DEATH", "DEATH_NAME", "DEATH_NAME_FR", "PROFILE_PATH AS POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
     "technical":  ("T_WC_T2S_TECHNICAL",  "ID_TECHNICAL",  ["ID_TECHNICAL", "DESCRIPTION", "DESCRIPTION_FR", "WIKIPEDIA_IMAGE_PATH"]),
+    "reception":  ("T_WC_T2S_RECEPTION_LABEL", "ID_RECEPTION_LABEL", ["ID_RECEPTION_LABEL", "LABEL_NAME", "LABEL_NAME_FR", "WIKIPEDIA_IMAGE_PATH"]),
 }
 
 # Evaluation categories whose samples preview the entity's FULL image set (every poster /
@@ -11184,6 +11189,7 @@ _MCP_ENTITY_PAGES = (
     ("List IDs", "t2slist.php?listid={ID_T2S_LIST}"),
     ("Movement IDs", "movement.php?movementid={ID_MOVEMENT}"),
     ("Technical IDs", "technical.php?technicalid={ID_TECHNICAL}"),
+    ("Reception label IDs", "reception.php?receptionid={ID_RECEPTION_LABEL}"),
     ("Genre IDs", "genre.php?genreid={ID_GENRE}"),
     ("Group IDs", "group.php?groupid={ID_GROUP}"),
     ("Death IDs", "death.php?deathid={ID_DEATH}"),

@@ -1101,6 +1101,23 @@ def plan_entity_resolutions(
                     )
                     continue
 
+                if isinstance(key, str) and key.startswith("Reception_label"):
+                    raw_value = "" if value is None else str(value).strip()
+                    if raw_value == "":
+                        continue
+
+                    label_id = closed_vocab.resolve_reception_label(raw_value)
+                    if label_id is None:
+                        planned.note(f"Entity resolution: {placeholder} -> unknown reception label '{raw_value}'; leaving placeholder unresolved")
+                        continue
+
+                    label_id_str = str(label_id)
+                    planned.resolve_with(
+                        _substitute_literal(placeholder, label_id_str, raw_value),
+                        final_message=f"Entity resolution: {placeholder} -> {label_id_str} ({raw_value}) (reception_label)",
+                    )
+                    continue
+
                 if isinstance(key, str) and (
                     key.startswith("Status_name")
                     or key.startswith("Serie_type")
