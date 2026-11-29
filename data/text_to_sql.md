@@ -488,7 +488,7 @@ How a movie was received, read from its English Wikipedia page: the critics verd
 - `critics`: the critics verdict at release, `critics_panned`, `critics_negative`, `critics_mixed`, `critics_positive`, `critics_acclaimed` (`SCALE_VALUE` 1 to 5), and `critics_polarized` (critics divided, no scale value)
 - `box_office`: `box_office_hit`, `box_office_bomb`, `box_office_record` (`DETAIL` gives the scope of the record)
 - `legacy`: `cult`, `notoriously_bad` (considered among the worst ever made), `reappraised` (reputation improved over time)
-- `event`: `controversial` (`DETAIL` gives the reason), `banned` and `censored` (`DETAIL` lists the countries, in English)
+- `event`: `controversial` (`DETAIL` gives the reason), `banned` and `censored` (their countries are rows of `T_WC_T2S_MOVIE_RECEPTION_LABEL_COUNTRY`; `DETAIL` names the places, in English, for display only)
 
 CREATE TABLE T_WC_T2S_RECEPTION_LABEL (
   ID_RECEPTION_LABEL INT NOT NULL,
@@ -513,6 +513,17 @@ CREATE TABLE T_WC_T2S_MOVIE_RECEPTION_LABEL (
   EVIDENCE TEXT,
   DELETED INT
 );
+
+CREATE TABLE T_WC_T2S_MOVIE_RECEPTION_LABEL_COUNTRY (
+  ID_ROW INT NOT NULL,
+  ID_MOVIE INT,
+  ID_RECEPTION_LABEL INT NOT NULL,
+  COUNTRY_CODE VARCHAR(2) NOT NULL,
+  SCOPE VARCHAR(10) NOT NULL,
+  DELETED INT
+);
+
+- One row per country of a `banned` or `censored` label of a movie. COUNTRY_CODE is an upper case 2-letters country code, like `T_WC_T2S_MOVIE_PRODUCTION_COUNTRY.COUNTRY_CODE`; a country that no longer exists and split keeps its own code: Soviet Union `SU`, Yugoslavia `YU`, Czechoslovakia `XC`, East Germany `XG` (West Germany is `DE`). SCOPE is 'national' (the whole country) or 'local' (a city, a state, a province or a council inside it: a ban in Chicago is a row `US`, 'local').
 
 CREATE TABLE T_WC_T2S_MOVIE_RECEPTION (
   ID_ROW INT NOT NULL,
@@ -1022,7 +1033,7 @@ CREATE TABLE T_WC_T2S_SERIE_RECOMMENDATION (
 ### General
 - When a field is included in the SELECT clause, it must be specified with the table name, for instance T_WC_T2S_MOVIE.ID_IMDB
 - Always use the DISTINCT keyword in the SELECT statement to remove duplicate rows from the result set. This applies even when the SELECT projects columns from only one side of a join: a join to a one-row-per-reference table (for example T_WC_T2S_MOVIE_LOCATION, which holds one row per movie/location/role, or any T_WC_T2S_*_* junction table) fans out and would otherwise return the same entity repeated, so DISTINCT is required there too.
-- Use exact equality comparisons (=) for name, title, character, and ID matching. Never use LIKE, anywhere in the query (one exception, the free-text `T_WC_T2S_MOVIE_RECEPTION_LABEL.DETAIL`, see "Critical reception"): a character is matched with `CAST_CHARACTER = '{{Character_nameN}}'`, like any other name
+- Use exact equality comparisons (=) for name, title, character, and ID matching. Never use LIKE, anywhere in the query, nor LOCATE, INSTR or REGEXP in its place: a character is matched with `CAST_CHARACTER = '{{Character_nameN}}'`, like any other name
 - MOVIE_TITLE is the main title of the movie. Always use this field to search for a movie by its title 
 - SERIE_TITLE is the main title of the tv serie. Always use this field to search for a serie by its title 
 - PERSON_NAME is the name of the person. Always use this field to search for a person by her/his name
@@ -1204,7 +1215,7 @@ Filter pattern, one join per label (a movie carries 0 to n labels, so two labels
 - "Which cult films came out in the 1980s?" → `SELECT DISTINCT <Movies columns> FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_MOVIE_RECEPTION_LABEL mrl ON mrl.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE mrl.ID_RECEPTION_LABEL = '{{Reception_label1}}' AND T_WC_T2S_MOVIE.RELEASE_YEAR BETWEEN 1980 AND 1989 ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC`
 - "Which box office bombs became cult films?" / "Nolan hits with positive reviews" → `JOIN T_WC_T2S_MOVIE_RECEPTION_LABEL mrl1 ON mrl1.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE JOIN T_WC_T2S_MOVIE_RECEPTION_LABEL mrl2 ON mrl2.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE mrl1.ID_RECEPTION_LABEL = '{{Reception_label1}}' AND mrl2.ID_RECEPTION_LABEL = '{{Reception_label2}}'`
 - "How many films are cult films?" → `SELECT COUNT(DISTINCT mrl.ID_MOVIE) AS MOVIE_COUNT FROM T_WC_T2S_MOVIE_RECEPTION_LABEL mrl WHERE mrl.ID_RECEPTION_LABEL = '{{Reception_label1}}' AND mrl.ID_MOVIE IS NOT NULL` (a single total, see *A single total*)
-- **Where, why, which record**: `DETAIL` is free English text (the countries of a ban or of cuts, the reason of a controversy, the scope of a record). It is the one column where a partial match is allowed, with `LIKE` and the English name of the country: "banned in the United Kingdom" / "interdits au Royaume-Uni" → `AND (mrl.DETAIL LIKE '%United Kingdom%' OR mrl.DETAIL LIKE '%UK%' OR mrl.DETAIL LIKE '%Britain%')`; "banned in France" → `mrl.DETAIL LIKE '%France%'`.
+- **Where a film was banned or censored**: the country is a row of `T_WC_T2S_MOVIE_RECEPTION_LABEL_COUNTRY`, matched on the label and on the 2-letters code you write yourself, as for a production country, whatever the language or the name used ("UK", "Britain", "England", "Royaume-Uni" are all `'GB'`): "Which films were banned in the United Kingdom?" / "Quels films ont été interdits au Royaume-Uni ?" → `SELECT DISTINCT <Movies columns> FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_MOVIE_RECEPTION_LABEL_COUNTRY mrc ON mrc.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE mrc.ID_RECEPTION_LABEL = '{{Reception_label1}}' AND mrc.COUNTRY_CODE = 'GB' ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC`. Keep the local bans (a city, a state): they count for their country. Add `AND mrc.SCOPE = 'national'` only when the question asks for a ban in the whole country ("banned nationwide", "dans tout le pays"). "Banned in the Soviet Union" → `'SU'`; "banned in Germany" → `'DE'`; "banned in East Germany" → `'XG'`. Never search `DETAIL` for a place: it is free English text (the places of a ban, the reason of a controversy, the scope of a record), to show, not to filter.
 - A label means "the page says so". "Films that were not cult films" cannot be answered from it: a page that says nothing is not a page that says the opposite. Never write `NOT EXISTS` or `NOT IN` on the reception junction; filter on the label the question names, or on the opposite label when there is one (not a hit is not a bomb: do not substitute).
 
 Detail pattern, the label itself ("What is a cult film?", "Qu'est-ce qu'un navet ?", "What are the reception labels?") → `result_entity = reception`, `SELECT <Reception labels columns> FROM T_WC_T2S_RECEPTION_LABEL WHERE ID_RECEPTION_LABEL = '{{Reception_label1}}'`, or every label with `COALESCE(DELETED, 0) = 0 ORDER BY DISPLAY_ORDER ASC`.
@@ -1739,6 +1750,8 @@ MariaDB sorts `NULL` **first** in an ascending order. A nullable date or year co
 - T_WC_T2S_MOVIE.ID_MOVIE = T_WC_T2S_MOVIE_RECEPTION_LABEL.ID_MOVIE
 - T_WC_T2S_RECEPTION_LABEL.ID_RECEPTION_LABEL = T_WC_T2S_MOVIE_RECEPTION_LABEL.ID_RECEPTION_LABEL
 - T_WC_T2S_MOVIE.ID_MOVIE = T_WC_T2S_MOVIE_RECEPTION.ID_MOVIE
+- T_WC_T2S_MOVIE.ID_MOVIE = T_WC_T2S_MOVIE_RECEPTION_LABEL_COUNTRY.ID_MOVIE
+- T_WC_T2S_RECEPTION_LABEL.ID_RECEPTION_LABEL = T_WC_T2S_MOVIE_RECEPTION_LABEL_COUNTRY.ID_RECEPTION_LABEL
 - T_WC_T2S_MOVIE_COMPANY.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE
 - T_WC_T2S_SERIE_COMPANY.ID_SERIE = T_WC_T2S_SERIE.ID_SERIE
 - T_WC_T2S_SERIE_NETWORK.ID_SERIE = T_WC_T2S_SERIE.ID_SERIE

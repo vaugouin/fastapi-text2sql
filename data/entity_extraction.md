@@ -304,7 +304,7 @@ Surface forms include (non-exhaustive), in English and French:
 - Reputation: `cult`, `cult film`, `cult classic`, `film culte`, `films cultes`, `worst ever made`, `so bad it's good`, `navet`, `nanar`, `parmi les pires jamais réalisés`, `reappraised over time`, `réévalués avec le temps`
 - Events: `controversial`, `caused a controversy`, `polémique`, `ont fait polémique`, `banned`, `interdits`, `censored`, `censurés`
 
-Extract the words that name the label, as the user wrote them, without the article and without the country: `Which films were banned in the United Kingdom?` → `Reception_label1` = `banned`, and `in the United Kingdom` stays in the question (it is not a `Location_name`: it is where the film was banned, which the SQL reads from the label's detail).
+Extract the words that name the label, as the user wrote them, without the article and without the country: `Which films were banned in the United Kingdom?` → `Reception_label1` = `banned`, and `in the United Kingdom` stays in the question (it is not a `Location_name`: it is where the film was banned, which the SQL turns into a country code itself).
 
 Disambiguation:
 - Extract `Reception_label` only when the question filters movies by how they were received, or asks what a label means ("What is a cult film?").
