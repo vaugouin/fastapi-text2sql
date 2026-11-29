@@ -1337,6 +1337,10 @@ def _result_entity_rules(allowed) -> str:
         "- 'What is Scarface based on?' / 'which work has been adapted the most?' -> source_work (the source works ARE the answer).\n"
         "- 'Which movies did the Beatles make together?' / 'Monty Python films' -> movie; 'TV series by Monty Python' -> serie (the group filters; its works are the answer).\n"
         "- 'Who are the members of the Beatles?' -> person.  'Which bands was Paul McCartney in?' -> group.\n"
+        "- 'Which cult films came out in the 1980s?' / 'Ridley Scott box office bombs' -> movie (the "
+        "reception label filters).  'What was the critical reception of Inception?' / 'how was Heat "
+        "received?' -> movie (one film's row, with its scores and labels; never reception).  'What is a "
+        "cult film?' / 'list the reception labels' -> reception (the labels ARE the answer).\n"
         "If the answer mixes movies and series, or you are genuinely unsure, reply exactly: "
         "unknown (the caller then trusts the SQL-generation step instead).\n"
     )
