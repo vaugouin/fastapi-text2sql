@@ -1610,6 +1610,30 @@ CREATE TABLE `T_WC_T2S_MOVIE_RECEPTION_LABEL` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_RECEPTION_LABEL_COUNTRY` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_MOVIE.ID_MOVIE, copied from T_WC_T2S_MOVIE_RECEPTION_LABEL',
+  `ID_WIKIDATA` varchar(20) NOT NULL,
+  `ID_RECEPTION_LABEL` int(11) NOT NULL COMMENT '14 banned or 15 censored',
+  `COUNTRY_CODE` varchar(2) NOT NULL COMMENT 'upper-case ISO 3166-1 alpha-2, TMDb codes SU YU XC XG for split countries',
+  `SCOPE` varchar(10) NOT NULL COMMENT 'national: the whole country; local: a city, state, province or council inside it',
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_WIKIDATA_LABEL_COUNTRY` (`ID_WIKIDATA`,`ID_RECEPTION_LABEL`,`COUNTRY_CODE`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `LABEL_COUNTRY` (`ID_RECEPTION_LABEL`,`COUNTRY_CODE`),
+  KEY `COUNTRY_CODE` (`COUNTRY_CODE`),
+  KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_MOVIE_RECOMMENDATION` (
   `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
   `ID_MOVIE` int(11) NOT NULL,
