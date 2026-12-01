@@ -106,6 +106,8 @@ ok([r["label"] for r in out["sections"][0]["references"]] == ["1", "2"], "footno
 ok(out["sections"][1]["references"] == [] and out["sections"][1]["content"] == "The crew wakes.", "text section has no footnote")
 ok(out["sections"][2]["title"] == "References", "reference sections are served, hiding is the front's choice")
 ok(out["updated_at"] == "2026-11-05 12:00:00", "latest section update")
+ok([x["updated_at"] for x in out["sections"]] == ["2026-11-01 10:00:00", "2026-11-05 12:00:00", "2026-11-01 10:00:00"],
+   "each section carries its own update, for a front that hides some")
 ok(out["links"]["Ridley Scott"] == {"type": "person", "id": 578} and out["links"]["Ridley_Scott"] == {"type": "person", "id": 578},
    "person before movie, every title of the QID")
 ok(out["links"]["Blade Runner"] == {"type": "movie", "id": 78}, "movie page")

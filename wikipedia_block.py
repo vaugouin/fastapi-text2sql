@@ -63,6 +63,8 @@ def fetch_sections(cursor, qid, lang):
     A section the crawler has converted carries its Markdown (``format`` "md") and its
     footnotes; one it has not carries plain text (``format`` "text"), so a page can mix both.
     ``display_order`` is served because footnotes and mentions are keyed on it.
+    ``updated_at`` is served per section because a front that hides some of them (the
+    reference and "see also" sections) dates the block from the ones it shows.
     """
     cursor.execute(
         "SELECT TITLE, CONTENT, CONTENT_MD, DISPLAY_ORDER, TIM_UPDATED "
@@ -99,10 +101,12 @@ def fetch_sections(cursor, qid, lang):
         md = _text(row["CONTENT_MD"])
         if md:
             sections.append({"title": _text(row["TITLE"]), "display_order": order, "format": "md",
-                             "content": md, "references": references.get(order, [])})
+                             "content": md, "references": references.get(order, []),
+                             "updated_at": _stamp(row["TIM_UPDATED"])})
         else:
             sections.append({"title": _text(row["TITLE"]), "display_order": order, "format": "text",
-                             "content": _text(row["CONTENT"]), "references": []})
+                             "content": _text(row["CONTENT"]), "references": [],
+                             "updated_at": _stamp(row["TIM_UPDATED"])})
     return sections, updated_at
 
 
