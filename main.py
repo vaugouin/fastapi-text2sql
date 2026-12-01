@@ -42,6 +42,8 @@ import result_places
 import closed_vocab
 import samples_assertions as sa
 import feedback
+import wikidata_statements
+import wikipedia_block
 import openai_key
 
 load_dotenv()
@@ -10715,6 +10717,108 @@ async def get_source_work(id: int, ui_language: Optional[str] = "en", collection
         return _strip_tmdb_rating(result)
     finally:
         conn.close()
+
+
+def _wikidata_statements_response(qid: str, ui_language: str, excluded: list) -> dict:
+    """Open a connection, read the Wikidata block of one entity, close the connection."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            return wikidata_statements.fetch_statements(cursor, qid, ui_language, excluded)
+    finally:
+        conn.close()
+
+
+@app.get("/wikidata/{qid}", summary="Wikidata statements of one entity")
+async def get_wikidata_statements(qid: str, ui_language: Optional[str] = "en", exclude: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return what the "Wikidata" block of an entity page shows for one Wikidata item.
+
+    The qid is the ID_WIKIDATA an entity endpoint returns (Q followed by digits; anything
+    else answers 400). An item with no statement answers 200 with source "none" and an empty
+    properties list, never 404: an entity without Wikidata statements is an ordinary case.
+
+    instance_of is the main class of the item (property P31: preferred rank first), as
+    {id, label}, or null when it has none.
+
+    properties lists the statements grouped by property, external identifiers last, then by
+    property label. Each property carries id, label and values; each value carries type and:
+    - item: id, label, and entity ({type: person | movie | serie, id}) when the item is a
+      record of the read model, null otherwise
+    - string: text
+    - external_id: text and formatter_url (the value is to replace $1)
+    - media: file_name and page_url
+    - time: raw, year, month, day and precision (Wikidata codes: 11 day, 10 month, 9 year,
+      8 decade, 7 century, 6 millennium)
+    - quantity: display, amount (a string, exactly as stored), unit_id and unit_label
+    and qualifiers, a list of the same typed values, each with property and property_label
+    (the qualifier's own property). A statement of rank deprecated is never served.
+
+    source says where the statements come from: "v2" (the statement store, with qualifiers),
+    "v1" (the older item-to-item view, for the items the statement store does not import:
+    item values only, no qualifier) or "none".
+
+    exclude is a comma-separated list of property ids to leave out (exclude=P915,P840), for a
+    page that already shows them elsewhere. updated_min and updated_max span the update dates
+    of every statement read. Labels are served in ui_language (en or fr), English otherwise.
+    """
+    if not wikidata_statements.is_qid(qid):
+        raise HTTPException(status_code=400, detail="qid must be a Wikidata item identifier such as Q42")
+    ui_language = normalize_ui_language(ui_language)
+    excluded = wikidata_statements.parse_excluded_properties(exclude)
+    # Off the event loop: an award ceremony or a long-running series carries thousands of
+    # statements, and the two joins over the typed value tables must not hold every client.
+    result = await asyncio.to_thread(_wikidata_statements_response, qid, ui_language, excluded)
+    logs.log_usage("wikidata", {"id": qid, "response": result}, strapiversion)
+    return result
+
+
+def _wikipedia_block_response(qid: str, ui_language: str) -> dict:
+    """Open a connection, read the Wikipedia block of one entity, close the connection."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            return wikipedia_block.fetch_block(cursor, qid, ui_language)
+    finally:
+        conn.close()
+
+
+@app.get("/wikipedia/{qid}", summary="Wikipedia article of one entity, for a front with its own pages")
+async def get_wikipedia_block(qid: str, ui_language: Optional[str] = "en", api_key: str = Depends(get_api_key)):
+    """Return what the "Wikipedia" block of an entity page shows for one Wikidata item.
+
+    The qid is the ID_WIKIDATA an entity endpoint returns (Q followed by digits; anything
+    else answers 400). An item without an article answers 200 with empty lists, never 404.
+
+    This is not wikipedia_content of the entity endpoints, which serves a client outside the
+    stack (links rewritten as article URLs, English when the requested language has no
+    article). Here the article is served in ui_language only (en or fr, no fallback), as the
+    crawler wrote it, for a front that links to its own pages:
+
+    sections lists title, display_order, format ("md" where the crawler converted the
+    section, with internal links written by Wikipedia title; "text" otherwise), content and
+    references (label, url, title, text; md only). Every section is served, the reference
+    and see-also ones included: hiding them is a choice of the front.
+
+    links says where an internal link must not go to Wikipedia, by target title: an object
+    {type: person | movie | serie, id} for a record of the read model, null for a date link
+    or a red link (the words stay, the link goes). A title absent from links leads to its
+    article. Empty when no section is Markdown.
+
+    page is {lang, title, url} of the article, the CC BY-SA credit of the prose, or null
+    (also for an article deleted from Wikipedia). url may be empty: build it from title.
+    updated_at is the latest update of a section, "" without section.
+
+    mentions.forward lists the persons, movies and series the article links to, in the order
+    of first appearance, 60 per kind; mentions.backward those whose article links to the
+    entity, most popular first, 40 per kind. Each row carries KIND, ID, LABEL, YEAR1, YEAR2
+    and TOTAL, the full count of its kind.
+    """
+    if not wikidata_statements.is_qid(qid):
+        raise HTTPException(status_code=400, detail="qid must be a Wikidata item identifier such as Q42")
+    ui_language = normalize_ui_language(ui_language)
+    result = await asyncio.to_thread(_wikipedia_block_response, qid, ui_language)
+    logs.log_usage("wikipedia", {"id": qid, "response": result}, strapiversion)
+    return result
 
 
 # Root parent of the suggested-samples category tree (mirrors the front-end's $lngroot=1).
