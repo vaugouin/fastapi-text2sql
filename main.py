@@ -9425,14 +9425,14 @@ async def get_collection(id: int, ui_language: Optional[str] = "en", collection:
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_COLLECTION mc
                 JOIN T_WC_T2S_MOVIE m ON mc.ID_MOVIE = m.ID_MOVIE
-                WHERE mc.ID_T2S_COLLECTION = %s ORDER BY mc.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
+                WHERE mc.ID_T2S_COLLECTION = %s ORDER BY mc.DISPLAY_ORDER ASC, m.DAT_RELEASE DESC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
                 SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sc.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_COLLECTION sc
                 JOIN T_WC_T2S_SERIE s ON sc.ID_SERIE = s.ID_SERIE
-                WHERE sc.ID_T2S_COLLECTION = %s ORDER BY sc.DISPLAY_ORDER ASC, s.ID_SERIE ASC
+                WHERE sc.ID_T2S_COLLECTION = %s ORDER BY sc.DISPLAY_ORDER ASC, s.DAT_FIRST_AIR DESC, s.ID_SERIE ASC
             """, (id,), "serie"),
         }
         with conn.cursor() as cursor:
@@ -9611,14 +9611,14 @@ async def get_list(id: int, ui_language: Optional[str] = "en", collection: Optio
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_LIST ml
                 JOIN T_WC_T2S_MOVIE m ON ml.ID_MOVIE = m.ID_MOVIE
-                WHERE ml.ID_T2S_LIST = %s ORDER BY ml.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
+                WHERE ml.ID_T2S_LIST = %s ORDER BY ml.DISPLAY_ORDER ASC, m.DAT_RELEASE DESC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
                 SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sl.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_LIST sl
                 JOIN T_WC_T2S_SERIE s ON sl.ID_SERIE = s.ID_SERIE
-                WHERE sl.ID_T2S_LIST = %s ORDER BY sl.DISPLAY_ORDER ASC, s.ID_SERIE ASC
+                WHERE sl.ID_T2S_LIST = %s ORDER BY sl.DISPLAY_ORDER ASC, s.DAT_FIRST_AIR DESC, s.ID_SERIE ASC
             """, (id,), "serie"),
         }
         with conn.cursor() as cursor:
