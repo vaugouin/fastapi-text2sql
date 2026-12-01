@@ -7870,23 +7870,23 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
             # excludes itself (ID_MOVIE <> %s); DISTINCT via GROUP BY in case it is the source of
             # more than one source-work row. Oldest adaptation first.
             "adapted_movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
                        m.POSTER_PATH, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SOURCE_WORK sw
                 JOIN T_WC_T2S_MOVIE_SOURCE_WORK ms ON ms.ID_SOURCE_WORK = sw.ID_SOURCE_WORK AND COALESCE(ms.DELETED, 0) = 0
                 JOIN T_WC_T2S_MOVIE m ON ms.ID_MOVIE = m.ID_MOVIE AND COALESCE(m.DELETED, 0) = 0
                 WHERE sw.ID_MOVIE = %s AND COALESCE(sw.DELETED, 0) = 0 AND m.ID_MOVIE <> %s
-                GROUP BY m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH
+                GROUP BY m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH
                 ORDER BY m.DAT_RELEASE IS NULL, m.DAT_RELEASE ASC, m.ID_MOVIE ASC
             """, (id, id), "movie"),
             "adapted_series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED,
                        s.POSTER_PATH, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SOURCE_WORK sw
                 JOIN T_WC_T2S_SERIE_SOURCE_WORK ss ON ss.ID_SOURCE_WORK = sw.ID_SOURCE_WORK AND COALESCE(ss.DELETED, 0) = 0
                 JOIN T_WC_T2S_SERIE s ON ss.ID_SERIE = s.ID_SERIE AND COALESCE(s.DELETED, 0) = 0
                 WHERE sw.ID_MOVIE = %s AND COALESCE(sw.DELETED, 0) = 0
-                GROUP BY s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH
+                GROUP BY s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH
                 ORDER BY s.DAT_FIRST_AIR IS NULL, s.DAT_FIRST_AIR ASC, s.ID_SERIE ASC
             """, (id,), "serie"),
             # Locations (FASTAPI-TEXT2SQL-329): where the story is set ('narrative') and where it
@@ -7955,14 +7955,14 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
                 ORDER BY MIN(pm.DISPLAY_ORDER) ASC, p.ID_PERSON ASC
             """, (id,), "person"),
             "similar": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, ms.DISPLAY_ORDER,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, ms.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_SIMILAR ms
                 JOIN T_WC_T2S_MOVIE m ON ms.ID_MOVIE_SIMILAR = m.ID_MOVIE
                 WHERE ms.ID_MOVIE = %s ORDER BY ms.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "recommendations": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mr.DISPLAY_ORDER,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mr.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_RECOMMENDATION mr
                 JOIN T_WC_T2S_MOVIE m ON mr.ID_MOVIE_RECOMMENDED = m.ID_MOVIE
@@ -8255,23 +8255,23 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
             # movies / series collections of /sourceworks/{id}. The series excludes itself
             # (ID_SERIE <> %s); DISTINCT via GROUP BY. Oldest adaptation first.
             "adapted_movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
                        m.POSTER_PATH, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SOURCE_WORK sw
                 JOIN T_WC_T2S_MOVIE_SOURCE_WORK ms ON ms.ID_SOURCE_WORK = sw.ID_SOURCE_WORK AND COALESCE(ms.DELETED, 0) = 0
                 JOIN T_WC_T2S_MOVIE m ON ms.ID_MOVIE = m.ID_MOVIE AND COALESCE(m.DELETED, 0) = 0
                 WHERE sw.ID_SERIE = %s AND COALESCE(sw.DELETED, 0) = 0
-                GROUP BY m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH
+                GROUP BY m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH
                 ORDER BY m.DAT_RELEASE IS NULL, m.DAT_RELEASE ASC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "adapted_series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED,
                        s.POSTER_PATH, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SOURCE_WORK sw
                 JOIN T_WC_T2S_SERIE_SOURCE_WORK ss ON ss.ID_SOURCE_WORK = sw.ID_SOURCE_WORK AND COALESCE(ss.DELETED, 0) = 0
                 JOIN T_WC_T2S_SERIE s ON ss.ID_SERIE = s.ID_SERIE AND COALESCE(s.DELETED, 0) = 0
                 WHERE sw.ID_SERIE = %s AND COALESCE(sw.DELETED, 0) = 0 AND s.ID_SERIE <> %s
-                GROUP BY s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH
+                GROUP BY s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH
                 ORDER BY s.DAT_FIRST_AIR IS NULL, s.DAT_FIRST_AIR ASC, s.ID_SERIE ASC
             """, (id, id), "serie"),
             # Locations (FASTAPI-TEXT2SQL-329): where the story is set ('narrative') and where it
@@ -8351,14 +8351,14 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
                          s.SEASON_NUMBER ASC
             """, (id,), "season"),
             "similar": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, ss.DISPLAY_ORDER,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, ss.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_SIMILAR ss
                 JOIN T_WC_T2S_SERIE s ON ss.ID_SERIE_SIMILAR = s.ID_SERIE
                 WHERE ss.ID_SERIE = %s ORDER BY ss.DISPLAY_ORDER ASC, s.ID_SERIE ASC
             """, (id,), "serie"),
             "recommendations": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sr.DISPLAY_ORDER,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sr.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_RECOMMENDATION sr
                 JOIN T_WC_T2S_SERIE s ON sr.ID_SERIE_RECOMMENDED = s.ID_SERIE
@@ -9130,7 +9130,7 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
         _excl_ph = ",".join(["%s"] * len(CAST_CHARACTER_EXCLUSIONS))
         pcollections = {
             "movie_cast": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
                        m.POSTER_PATH, m.IS_DOCUMENTARY, pm.CREDIT_TYPE, pm.CAST_CHARACTER,
                        pm.CREW_DEPARTMENT, pm.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_PERSON_MOVIE pm
@@ -9140,7 +9140,7 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
                 ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC
             """, (id, *CAST_CHARACTER_EXCLUSIONS), "movie"),
             "movie_crew": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
                        m.POSTER_PATH, m.IS_DOCUMENTARY, pm.CREDIT_TYPE, pm.CAST_CHARACTER,
                        pm.CREW_DEPARTMENT, pm.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_PERSON_MOVIE pm
@@ -9149,7 +9149,7 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
                 ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series_cast": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED,
                        s.POSTER_PATH, ps.CREDIT_TYPE, ps.CAST_CHARACTER, ps.CREW_DEPARTMENT,
                        ps.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_PERSON_SERIE ps
@@ -9158,7 +9158,7 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
                 ORDER BY s.IMDB_RATING_WEIGHTED DESC, s.ID_SERIE ASC
             """, (id,), "serie"),
             "series_crew": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED,
                        s.POSTER_PATH, ps.CREDIT_TYPE, ps.CAST_CHARACTER, ps.CREW_DEPARTMENT,
                        ps.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_PERSON_SERIE ps
@@ -9269,14 +9269,14 @@ async def get_company(id: int, ui_language: Optional[str] = "en", collection: Op
             raise HTTPException(status_code=404, detail=f"Company {id} not found")
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_COMPANY mc
                 JOIN T_WC_T2S_MOVIE m ON mc.ID_MOVIE = m.ID_MOVIE
                 WHERE mc.ID_COMPANY = %s ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_COMPANY sc
                 JOIN T_WC_T2S_SERIE s ON sc.ID_SERIE = s.ID_SERIE
@@ -9322,7 +9322,7 @@ async def get_network(id: int, ui_language: Optional[str] = "en", collection: Op
             raise HTTPException(status_code=404, detail=f"Network {id} not found")
         pcollections = {
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_NETWORK sn
                 JOIN T_WC_T2S_SERIE s ON sn.ID_SERIE = s.ID_SERIE
@@ -9403,14 +9403,14 @@ async def get_collection(id: int, ui_language: Optional[str] = "en", collection:
             raise HTTPException(status_code=404, detail=f"Collection {id} not found")
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mc.DISPLAY_ORDER,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mc.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_COLLECTION mc
                 JOIN T_WC_T2S_MOVIE m ON mc.ID_MOVIE = m.ID_MOVIE
                 WHERE mc.ID_T2S_COLLECTION = %s ORDER BY mc.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sc.DISPLAY_ORDER,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sc.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_COLLECTION sc
                 JOIN T_WC_T2S_SERIE s ON sc.ID_SERIE = s.ID_SERIE
@@ -9496,14 +9496,14 @@ async def get_topic(id: int, ui_language: Optional[str] = "en", collection: Opti
             raise HTTPException(status_code=404, detail=f"Topic {id} not found")
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mt.DISPLAY_ORDER,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mt.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_TOPIC mt
                 JOIN T_WC_T2S_MOVIE m ON mt.ID_MOVIE = m.ID_MOVIE
                 WHERE mt.ID_TOPIC = %s ORDER BY mt.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, st.DISPLAY_ORDER,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, st.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_TOPIC st
                 JOIN T_WC_T2S_SERIE s ON st.ID_SERIE = s.ID_SERIE
@@ -9589,14 +9589,14 @@ async def get_list(id: int, ui_language: Optional[str] = "en", collection: Optio
             raise HTTPException(status_code=404, detail=f"List {id} not found")
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, ml.DISPLAY_ORDER,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, ml.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_LIST ml
                 JOIN T_WC_T2S_MOVIE m ON ml.ID_MOVIE = m.ID_MOVIE
                 WHERE ml.ID_T2S_LIST = %s ORDER BY ml.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sl.DISPLAY_ORDER,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sl.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_LIST sl
                 JOIN T_WC_T2S_SERIE s ON sl.ID_SERIE = s.ID_SERIE
@@ -9630,7 +9630,9 @@ async def get_movement(id: int, ui_language: Optional[str] = "en", collection: O
 
     The movement itself includes POSTER_PATH, WIKIPEDIA_IMAGE_PATH,
     IMDB_RATING_WEIGHTED, and POPULARITY. Each nested list element carries
-    POSTER_PATH for the related movie or TV series.
+    POSTER_PATH for the related movie or TV series, and its IMDb identifier, rating and vote
+    count (ID_IMDB, IMDB_RATING, IMDB_VOTES), as on every movie and series list of the entity
+    endpoints. Rows sharing a DISPLAY_ORDER come most recent first.
 
     The wikipedia_images list contains the Wikipedia images for the requested ui_language (en/fr, English fallback) linked
     to ID_WIKIDATA from T_WC_WIKIPEDIA_PAGE_LANG_IMAGE; each element carries ID_ROW,
@@ -9682,18 +9684,18 @@ async def get_movement(id: int, ui_language: Optional[str] = "en", collection: O
             raise HTTPException(status_code=404, detail=f"Movement {id} not found")
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mm.DISPLAY_ORDER,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mm.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_MOVEMENT mm
                 JOIN T_WC_T2S_MOVIE m ON mm.ID_MOVIE = m.ID_MOVIE
-                WHERE mm.ID_MOVEMENT = %s ORDER BY mm.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
+                WHERE mm.ID_MOVEMENT = %s ORDER BY mm.DISPLAY_ORDER ASC, m.DAT_RELEASE DESC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sm.DISPLAY_ORDER,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sm.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_MOVEMENT sm
                 JOIN T_WC_T2S_SERIE s ON sm.ID_SERIE = s.ID_SERIE
-                WHERE sm.ID_MOVEMENT = %s ORDER BY sm.DISPLAY_ORDER ASC, s.ID_SERIE ASC
+                WHERE sm.ID_MOVEMENT = %s ORDER BY sm.DISPLAY_ORDER ASC, s.DAT_FIRST_AIR DESC, s.ID_SERIE ASC
             """, (id,), "serie"),
         }
         with conn.cursor() as cursor:
@@ -9779,7 +9781,7 @@ async def get_technical(id: int, ui_language: Optional[str] = "en", collection: 
             raise HTTPException(status_code=404, detail=f"Technical {id} not found")
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mt.DISPLAY_ORDER,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mt.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_TECHNICAL mt
                 JOIN T_WC_T2S_MOVIE m ON mt.ID_MOVIE = m.ID_MOVIE
@@ -9854,7 +9856,7 @@ async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Opti
             raise HTTPException(status_code=404, detail=f"Genre {id} not found")
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_GENRE mg
                 JOIN T_WC_T2S_MOVIE m ON mg.ID_MOVIE = m.ID_MOVIE
@@ -9862,7 +9864,7 @@ async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Opti
                 ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_GENRE sg
                 JOIN T_WC_T2S_SERIE s ON sg.ID_SERIE = s.ID_SERIE
@@ -9937,7 +9939,7 @@ def _group_work_collections(cursor, id_group: int) -> dict:
     entries = {}
     if _group_work_table_available(cursor, "T_WC_T2S_GROUP_MOVIE"):
         entries["movies"] = ("""
-            SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED,
+            SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
                    m.POSTER_PATH, gm.MEMBER_COUNT, gm.MEMBER_SHARE, gm.IS_GROUP_CREDITED, gm.CREDIT_KINDS,
                    mn.MEMBER_NAMES, gm.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
             FROM T_WC_T2S_GROUP_MOVIE gm
@@ -9963,7 +9965,7 @@ def _group_work_collections(cursor, id_group: int) -> dict:
         entries["movies"] = (_EMPTY_GROUP_WORK_SQL, (id_group, id_group), "movie")
     if _group_work_table_available(cursor, "T_WC_T2S_GROUP_SERIE"):
         entries["series"] = ("""
-            SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED,
+            SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED,
                    s.POSTER_PATH, gs.MEMBER_COUNT, gs.MEMBER_SHARE, gs.IS_GROUP_CREDITED, gs.CREDIT_KINDS,
                    sn.MEMBER_NAMES, gs.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
             FROM T_WC_T2S_GROUP_SERIE gs
@@ -10246,7 +10248,7 @@ async def get_award(id: int, ui_language: Optional[str] = "en", collection: Opti
         # the page by _attach_award_wins().
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, ma.DISPLAY_ORDER,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, ma.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM (SELECT ID_MOVIE, MIN(DISPLAY_ORDER) AS DISPLAY_ORDER
                       FROM T_WC_T2S_MOVIE_AWARD WHERE ID_AWARD = %s GROUP BY ID_MOVIE) ma
@@ -10254,7 +10256,7 @@ async def get_award(id: int, ui_language: Optional[str] = "en", collection: Opti
                 ORDER BY ma.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sa.DISPLAY_ORDER,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sa.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM (SELECT ID_SERIE, MIN(DISPLAY_ORDER) AS DISPLAY_ORDER
                       FROM T_WC_T2S_SERIE_AWARD WHERE ID_AWARD = %s GROUP BY ID_SERIE) sa
@@ -10352,14 +10354,14 @@ async def get_nomination(id: int, ui_language: Optional[str] = "en", collection:
             raise HTTPException(status_code=404, detail=f"Nomination {id} not found")
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mn.DISPLAY_ORDER,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, mn.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_NOMINATION mn
                 JOIN T_WC_T2S_MOVIE m ON mn.ID_MOVIE = m.ID_MOVIE
                 WHERE mn.ID_NOMINATION = %s ORDER BY mn.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sn.DISPLAY_ORDER,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sn.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_NOMINATION sn
                 JOIN T_WC_T2S_SERIE s ON sn.ID_SERIE = s.ID_SERIE
@@ -10516,7 +10518,7 @@ async def get_location(id: int, ui_language: Optional[str] = "en", collection: O
         arrparams = (id, strrole) if strrole else (id,)
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
                        m.POSTER_PATH, ml.LOCATION_ROLE, ml.VIA_ID_LOCATION,
                        vl.LOCATION_NAME AS VIA_LOCATION_NAME, vl.LOCATION_NAME_FR AS VIA_LOCATION_NAME_FR,
                        COUNT(*) OVER() AS _TOTAL_COUNT
@@ -10528,7 +10530,7 @@ async def get_location(id: int, ui_language: Optional[str] = "en", collection: O
                 ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC, ml.LOCATION_ROLE ASC
             """, arrparams, "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED,
                        s.POSTER_PATH, sl.LOCATION_ROLE, sl.VIA_ID_LOCATION,
                        vl.LOCATION_NAME AS VIA_LOCATION_NAME, vl.LOCATION_NAME_FR AS VIA_LOCATION_NAME_FR,
                        COUNT(*) OVER() AS _TOTAL_COUNT
@@ -10679,7 +10681,7 @@ async def get_source_work(id: int, ui_language: Optional[str] = "en", collection
         # today, the filter keeps a future soft delete from resurfacing here.
         pcollections = {
             "movies": ("""
-                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.IMDB_RATING_WEIGHTED,
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
                        m.POSTER_PATH, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_SOURCE_WORK ms
                 JOIN T_WC_T2S_MOVIE m ON ms.ID_MOVIE = m.ID_MOVIE AND COALESCE(m.DELETED, 0) = 0
@@ -10687,7 +10689,7 @@ async def get_source_work(id: int, ui_language: Optional[str] = "en", collection
                 ORDER BY m.DAT_RELEASE IS NULL, m.DAT_RELEASE ASC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
-                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED,
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED,
                        s.POSTER_PATH, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_SOURCE_WORK ss
                 JOIN T_WC_T2S_SERIE s ON ss.ID_SERIE = s.ID_SERIE AND COALESCE(s.DELETED, 0) = 0
