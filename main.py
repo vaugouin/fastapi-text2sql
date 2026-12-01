@@ -21,6 +21,7 @@ import pymysql.cursors
 from dotenv import load_dotenv
 import re
 import urllib.parse
+import contextvars
 import html
 import openai
 import chromadb
@@ -628,6 +629,13 @@ def normalize_ui_language(value) -> str:
     return DEFAULT_UI_LANGUAGE
 
 
+# Set per request by the _RequestClock middleware from the query parameter ``fr_columns=keep``.
+# A front that draws its own pages shows, for some records, the stored English value and the
+# stored French value side by side ("Description" and "Description (FR)"), and cannot rebuild
+# the French column from a localized answer when both languages hold the same text.
+_KEEP_FR_COLUMNS = contextvars.ContextVar("keep_fr_columns", default=False)
+
+
 def localize_row(row: dict, ui_language: str) -> dict:
     """Collapse every ``<COL>`` / ``<COL>_FR`` pair in a DB row into one localized field.
 
@@ -638,17 +646,22 @@ def localize_row(row: dict, ui_language: str) -> dict:
     value is present (non-empty), otherwise it keeps the English base as a fallback.
     For any other language the English base is kept untouched. Rows without ``_FR``
     keys are returned unchanged. Mutates and returns the same dict.
+
+    With ``fr_columns=keep`` on the request, the ``<COL>_FR`` keys are left in the row beside
+    the localized base, for a caller that shows both stored values.
     """
     if not isinstance(row, dict):
         return row
     use_fr = ui_language == "fr"
+    keep_fr = _KEEP_FR_COLUMNS.get()
     for fr_key in [k for k in row if k.endswith("_FR")]:
         base_key = fr_key[:-3]
         if use_fr:
             fr_value = row.get(fr_key)
             if fr_value is not None and (not isinstance(fr_value, str) or fr_value.strip() != ""):
                 row[base_key] = fr_value
-        del row[fr_key]
+        if not keep_fr:
+            del row[fr_key]
     return row
 
 
@@ -2123,7 +2136,12 @@ def localize_response(obj, ui_language: str):
 # are omitted to save bandwidth). Image arrays, videos, Wikipedia arrays, and
 # scalar lists (genres, production countries, spoken languages) are NOT paginated.
 COLLECTION_ROWS_PER_PAGE_DEFAULT = 50
-COLLECTION_ROWS_PER_PAGE_MAX = 200
+# 5000 rows is for a page that shows a whole list (the films of a sound format run to several
+# thousand): at 200 rows a page, such a list cost dozens of calls of about a second each. An
+# agent reading through MCP stays at 200 rows a page (see _mcp_get), so that one tool answer
+# cannot fill its context.
+COLLECTION_ROWS_PER_PAGE_MAX = 5000
+COLLECTION_ROWS_PER_PAGE_MAX_MCP = 200
 
 
 def _collection_page_params(page, rows_per_page):
@@ -9500,14 +9518,14 @@ async def get_topic(id: int, ui_language: Optional[str] = "en", collection: Opti
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_TOPIC mt
                 JOIN T_WC_T2S_MOVIE m ON mt.ID_MOVIE = m.ID_MOVIE
-                WHERE mt.ID_TOPIC = %s ORDER BY mt.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
+                WHERE mt.ID_TOPIC = %s ORDER BY mt.DISPLAY_ORDER ASC, m.DAT_RELEASE DESC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
                 SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, st.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_TOPIC st
                 JOIN T_WC_T2S_SERIE s ON st.ID_SERIE = s.ID_SERIE
-                WHERE st.ID_TOPIC = %s ORDER BY st.DISPLAY_ORDER ASC, s.ID_SERIE ASC
+                WHERE st.ID_TOPIC = %s ORDER BY st.DISPLAY_ORDER ASC, s.DAT_FIRST_AIR DESC, s.ID_SERIE ASC
             """, (id,), "serie"),
         }
         with conn.cursor() as cursor:
@@ -9959,7 +9977,7 @@ def _group_work_collections(cursor, id_group: int) -> dict:
                 GROUP BY d.ID_MOVIE
             ) mn ON mn.ID_MOVIE = gm.ID_MOVIE
             WHERE gm.ID_GROUP = %s AND COALESCE(gm.DELETED, 0) = 0
-            ORDER BY gm.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
+            ORDER BY gm.DISPLAY_ORDER ASC, gm.MEMBER_COUNT DESC, m.DAT_RELEASE ASC, m.ID_MOVIE ASC
         """, (id_group, id_group), "movie")
     else:
         entries["movies"] = (_EMPTY_GROUP_WORK_SQL, (id_group, id_group), "movie")
@@ -9985,11 +10003,74 @@ def _group_work_collections(cursor, id_group: int) -> dict:
                 GROUP BY d.ID_SERIE
             ) sn ON sn.ID_SERIE = gs.ID_SERIE
             WHERE gs.ID_GROUP = %s AND COALESCE(gs.DELETED, 0) = 0
-            ORDER BY gs.DISPLAY_ORDER ASC, s.ID_SERIE ASC
+            ORDER BY gs.DISPLAY_ORDER ASC, gs.MEMBER_COUNT DESC, s.DAT_FIRST_AIR ASC, s.ID_SERIE ASC
         """, (id_group, id_group), "serie")
     else:
         entries["series"] = (_EMPTY_GROUP_WORK_SQL, (id_group, id_group), "serie")
     return entries
+
+
+def _attach_group_work_members(cursor, rows, id_group: int, work_col: str) -> None:
+    """Add to each work row of a group the members credited on it, as ``members``.
+
+    MEMBER_NAMES is one string, which cannot be split back into persons (a name may hold a
+    comma) and is cut at group_concat_max_len: a page that links each member needs the
+    identifiers. One query for the rows of the page; each row gets a list of
+    {ID_PERSON, PERSON_NAME}, in membership order then by name, empty when nobody is.
+    """
+    if not rows:
+        return
+    credit_table = "T_WC_T2S_PERSON_SERIE" if work_col == "ID_SERIE" else "T_WC_T2S_PERSON_MOVIE"
+    by_id = {}
+    for row in rows:
+        row["members"] = []
+        by_id[row[work_col]] = row["members"]
+    placeholders = ", ".join(["%s"] * len(by_id))
+    cursor.execute(f"""
+        SELECT pc.{work_col} AS ID_WORK, p.ID_PERSON, p.PERSON_NAME, MIN(pg.DISPLAY_ORDER) AS MEMBER_ORDER
+        FROM T_WC_T2S_PERSON_GROUP pg
+        JOIN {credit_table} pc ON pc.ID_PERSON = pg.ID_PERSON AND COALESCE(pc.DELETED, 0) = 0
+        JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = pg.ID_PERSON
+        WHERE pg.ID_GROUP = %s AND COALESCE(pg.DELETED, 0) = 0 AND pc.{work_col} IN ({placeholders})
+        GROUP BY pc.{work_col}, p.ID_PERSON, p.PERSON_NAME
+        ORDER BY pc.{work_col}, MEMBER_ORDER, p.PERSON_NAME
+    """, (id_group, *by_id))
+    for member in cursor.fetchall():
+        by_id[member["ID_WORK"]].append({"ID_PERSON": member["ID_PERSON"], "PERSON_NAME": member["PERSON_NAME"]})
+
+
+def _group_works_process(cursor) -> dict:
+    """State of the computation that attaches works to groups, for a page that has none to show.
+
+    A group with no work reads three ways: never computed, being computed, or computed with
+    nothing found. The preprocess publishes its last start and end in T_WC_SERVER_VARIABLE,
+    under one of two spellings of its name, so both are read and the latest value kept.
+    any_rows is true when either works table holds a row for some group, which proves a past
+    run even without those variables. Returns {started_at, ended_at, any_rows, movies_available,
+    series_available}; the dates are "" when unknown, and a missing variable table reads as
+    no variable.
+    """
+    state = {"started_at": "", "ended_at": "", "any_rows": False}
+    names = [f"strtmdbmoviepreprocess{entity}{edge}datetime" for entity in ("groupwork", "group_work") for edge in ("start", "end")]
+    try:
+        cursor.execute(
+            "SELECT VAR_NAME, VAR_VALUE FROM T_WC_SERVER_VARIABLE WHERE VAR_NAME IN (%s, %s, %s, %s) AND COALESCE(DELETED, 0) = 0",
+            names,
+        )
+        for row in cursor.fetchall():
+            value = str(row.get("VAR_VALUE") or "").strip()
+            key = "started_at" if str(row.get("VAR_NAME") or "").endswith("startdatetime") else "ended_at"
+            if value > state[key]:
+                state[key] = value
+    except Exception as exc:
+        if not vision_cache._is_missing_table_error(exc):
+            raise
+    for key, table in (("movies_available", "T_WC_T2S_GROUP_MOVIE"), ("series_available", "T_WC_T2S_GROUP_SERIE")):
+        state[key] = _group_work_table_available(cursor, table)
+        if state[key] and not state["any_rows"]:
+            cursor.execute(f"SELECT 1 AS ANY_ROW FROM {table} LIMIT 1")
+            state["any_rows"] = bool(cursor.fetchall())
+    return state
 
 
 @app.get("/groups/{id}", summary="Person group full detail", response_class=RoundedJSONResponse)
@@ -10009,7 +10090,11 @@ async def get_group(id: int, ui_language: Optional[str] = "en", collection: Opti
     DAT_LAST_AIR, IMDB_RATING_WEIGHTED, POSTER_PATH; both carry MEMBER_COUNT (members
     credited), MEMBER_SHARE (0..1, 1 means every member), IS_GROUP_CREDITED (0/1),
     CREDIT_KINDS ('cast', 'crew' or 'cast,crew'), MEMBER_NAMES (comma-separated names of the
-    members credited, in membership order) and DISPLAY_ORDER. Both lists are empty while the
+    members credited, in membership order), members (the same persons as a list of
+    {ID_PERSON, PERSON_NAME}) and DISPLAY_ORDER. works_process, on the full response, is the
+    state of the computation of these works: started_at, ended_at, any_rows, movies_available,
+    series_available. Each nested person carries ID_IMDB, BIRTHDAY, DEATHDAY and the first 201
+    characters of BIOGRAPHY, and is listed once. Both lists are empty while the
     two tables do not exist yet. Valid collection values: persons, movies, series.
 
     The wikipedia_images list contains the Wikipedia images for the requested ui_language (en/fr, English fallback) linked
@@ -10062,16 +10147,21 @@ async def get_group(id: int, ui_language: Optional[str] = "en", collection: Opti
             raise HTTPException(status_code=404, detail=f"Group {id} not found")
         pcollections = {
             "persons": ("""
-                SELECT p.ID_PERSON, p.PERSON_NAME, p.POPULARITY, p.PROFILE_PATH, pg.DISPLAY_ORDER,
+                SELECT p.ID_PERSON, p.PERSON_NAME, p.ID_IMDB, LEFT(p.BIOGRAPHY, 201) AS BIOGRAPHY, p.BIRTHDAY, p.DEATHDAY, p.POPULARITY, p.PROFILE_PATH, pg.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
-                FROM T_WC_T2S_PERSON_GROUP pg
+                FROM (SELECT ID_PERSON, MIN(DISPLAY_ORDER) AS DISPLAY_ORDER
+                      FROM T_WC_T2S_PERSON_GROUP WHERE ID_GROUP = %s GROUP BY ID_PERSON) pg
                 JOIN T_WC_T2S_PERSON p ON pg.ID_PERSON = p.ID_PERSON
-                WHERE pg.ID_GROUP = %s ORDER BY pg.DISPLAY_ORDER ASC, p.ID_PERSON ASC
+                ORDER BY pg.DISPLAY_ORDER ASC, p.PERSON_NAME ASC, p.ID_PERSON ASC
             """, (id,), "person"),
         }
         with conn.cursor() as cursor:
             pcollections.update(_group_work_collections(cursor, id))
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(group.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
+            _attach_group_work_members(cursor, data.get("movies"), id, "ID_MOVIE")
+            _attach_group_work_members(cursor, data.get("series"), id, "ID_SERIE")
+            if collection is None:
+                group["works_process"] = _group_works_process(cursor)
             if collection is None:
                 wikipedia_images = _fetch_wikipedia_images(cursor, group.get("ID_WIKIDATA"), ui_language)
                 wikipedia_content = _fetch_wikipedia_content(cursor, group.get("ID_WIKIDATA"), ui_language, wikipedia_format)
@@ -10152,11 +10242,12 @@ async def get_death(id: int, ui_language: Optional[str] = "en", collection: Opti
             raise HTTPException(status_code=404, detail=f"Death {id} not found")
         pcollections = {
             "persons": ("""
-                SELECT p.ID_PERSON, p.PERSON_NAME, p.POPULARITY, p.PROFILE_PATH, pd.DISPLAY_ORDER,
+                SELECT p.ID_PERSON, p.PERSON_NAME, p.ID_IMDB, LEFT(p.BIOGRAPHY, 201) AS BIOGRAPHY, p.BIRTHDAY, p.DEATHDAY, p.POPULARITY, p.PROFILE_PATH, pd.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
-                FROM T_WC_T2S_PERSON_DEATH pd
+                FROM (SELECT ID_PERSON, MIN(DISPLAY_ORDER) AS DISPLAY_ORDER
+                      FROM T_WC_T2S_PERSON_DEATH WHERE ID_DEATH = %s GROUP BY ID_PERSON) pd
                 JOIN T_WC_T2S_PERSON p ON pd.ID_PERSON = p.ID_PERSON
-                WHERE pd.ID_DEATH = %s ORDER BY pd.DISPLAY_ORDER ASC, p.ID_PERSON ASC
+                ORDER BY pd.DISPLAY_ORDER ASC, p.PERSON_NAME ASC, p.ID_PERSON ASC
             """, (id,), "person"),
         }
         with conn.cursor() as cursor:
@@ -10253,7 +10344,7 @@ async def get_award(id: int, ui_language: Optional[str] = "en", collection: Opti
                 FROM (SELECT ID_MOVIE, MIN(DISPLAY_ORDER) AS DISPLAY_ORDER
                       FROM T_WC_T2S_MOVIE_AWARD WHERE ID_AWARD = %s GROUP BY ID_MOVIE) ma
                 JOIN T_WC_T2S_MOVIE m ON ma.ID_MOVIE = m.ID_MOVIE
-                ORDER BY ma.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
+                ORDER BY ma.DISPLAY_ORDER ASC, m.DAT_RELEASE DESC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
                 SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sa.DISPLAY_ORDER,
@@ -10261,15 +10352,15 @@ async def get_award(id: int, ui_language: Optional[str] = "en", collection: Opti
                 FROM (SELECT ID_SERIE, MIN(DISPLAY_ORDER) AS DISPLAY_ORDER
                       FROM T_WC_T2S_SERIE_AWARD WHERE ID_AWARD = %s GROUP BY ID_SERIE) sa
                 JOIN T_WC_T2S_SERIE s ON sa.ID_SERIE = s.ID_SERIE
-                ORDER BY sa.DISPLAY_ORDER ASC, s.ID_SERIE ASC
+                ORDER BY sa.DISPLAY_ORDER ASC, s.DAT_FIRST_AIR DESC, s.ID_SERIE ASC
             """, (id,), "serie"),
             "persons": ("""
-                SELECT p.ID_PERSON, p.PERSON_NAME, p.POPULARITY, p.PROFILE_PATH, pa.DISPLAY_ORDER,
+                SELECT p.ID_PERSON, p.PERSON_NAME, p.ID_IMDB, LEFT(p.BIOGRAPHY, 201) AS BIOGRAPHY, p.BIRTHDAY, p.DEATHDAY, p.POPULARITY, p.PROFILE_PATH, pa.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM (SELECT ID_PERSON, MIN(DISPLAY_ORDER) AS DISPLAY_ORDER
                       FROM T_WC_T2S_PERSON_AWARD WHERE ID_AWARD = %s GROUP BY ID_PERSON) pa
                 JOIN T_WC_T2S_PERSON p ON pa.ID_PERSON = p.ID_PERSON
-                ORDER BY pa.DISPLAY_ORDER ASC, p.ID_PERSON ASC
+                ORDER BY pa.DISPLAY_ORDER ASC, p.PERSON_NAME ASC, p.ID_PERSON ASC
             """, (id,), "person"),
         }
         with conn.cursor() as cursor:
@@ -10358,21 +10449,22 @@ async def get_nomination(id: int, ui_language: Optional[str] = "en", collection:
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_NOMINATION mn
                 JOIN T_WC_T2S_MOVIE m ON mn.ID_MOVIE = m.ID_MOVIE
-                WHERE mn.ID_NOMINATION = %s ORDER BY mn.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
+                WHERE mn.ID_NOMINATION = %s ORDER BY mn.DISPLAY_ORDER ASC, m.DAT_RELEASE DESC, m.ID_MOVIE ASC
             """, (id,), "movie"),
             "series": ("""
                 SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, sn.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_NOMINATION sn
                 JOIN T_WC_T2S_SERIE s ON sn.ID_SERIE = s.ID_SERIE
-                WHERE sn.ID_NOMINATION = %s ORDER BY sn.DISPLAY_ORDER ASC, s.ID_SERIE ASC
+                WHERE sn.ID_NOMINATION = %s ORDER BY sn.DISPLAY_ORDER ASC, s.DAT_FIRST_AIR DESC, s.ID_SERIE ASC
             """, (id,), "serie"),
             "persons": ("""
-                SELECT p.ID_PERSON, p.PERSON_NAME, p.POPULARITY, p.PROFILE_PATH, pn.DISPLAY_ORDER,
+                SELECT p.ID_PERSON, p.PERSON_NAME, p.ID_IMDB, LEFT(p.BIOGRAPHY, 201) AS BIOGRAPHY, p.BIRTHDAY, p.DEATHDAY, p.POPULARITY, p.PROFILE_PATH, pn.DISPLAY_ORDER,
                        COUNT(*) OVER() AS _TOTAL_COUNT
-                FROM T_WC_T2S_PERSON_NOMINATION pn
+                FROM (SELECT ID_PERSON, MIN(DISPLAY_ORDER) AS DISPLAY_ORDER
+                      FROM T_WC_T2S_PERSON_NOMINATION WHERE ID_NOMINATION = %s GROUP BY ID_PERSON) pn
                 JOIN T_WC_T2S_PERSON p ON pn.ID_PERSON = p.ID_PERSON
-                WHERE pn.ID_NOMINATION = %s ORDER BY pn.DISPLAY_ORDER ASC, p.ID_PERSON ASC
+                ORDER BY pn.DISPLAY_ORDER ASC, p.PERSON_NAME ASC, p.ID_PERSON ASC
             """, (id,), "person"),
         }
         with conn.cursor() as cursor:
@@ -10396,9 +10488,14 @@ async def get_nomination(id: int, ui_language: Optional[str] = "en", collection:
 
 
 @app.get("/locations/{id}", summary="Location full detail", response_class=RoundedJSONResponse)
-async def get_location(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", role: Optional[str] = None, scope: Optional[str] = None, api_key: str = Depends(get_api_key)):
+async def get_location(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", role: Optional[str] = None, scope: Optional[str] = None, sort: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a location plus movies and series linked to it, ordered by
     adjusted IMDb rating. The id is ID_LOCATION.
+
+    sort=date orders the three lists as a browsable page does instead: movies and series most
+    recent first (after the link's DISPLAY_ORDER when scope=direct), episodes by series title,
+    then season and episode. HAS_CONTAINED_PLACES (0/1), on the full response, tells whether
+    the place contains other places, that is whether scope=direct can differ from the default.
 
     Each related row carries LOCATION_ROLE, 'narrative' (the story happens there) or
     'filming' (it was shot there). Until 1.1.18 this route took a Wikidata Q-id and the
@@ -10482,6 +10579,18 @@ async def get_location(id: int, ui_language: Optional[str] = "en", collection: O
     strscope = str(scope or "contained").strip().lower()
     if strscope not in ("contained", "direct"):
         raise HTTPException(status_code=400, detail="scope must be 'contained' or 'direct'")
+    # sort=date: the order of a page that lists the works of a place. The link's own order
+    # only means something for the place itself, hence only with scope=direct.
+    intsortdate = str(sort or "").strip().lower() == "date"
+    strdirectorder = "{alias}.DISPLAY_ORDER ASC, " if strscope == "direct" else ""
+    if intsortdate:
+        strmovieorder = strdirectorder.format(alias="ml") + "m.DAT_RELEASE DESC, m.ID_MOVIE ASC, ml.LOCATION_ROLE ASC"
+        strserieorder = strdirectorder.format(alias="sl") + "s.DAT_FIRST_AIR DESC, s.ID_SERIE ASC, sl.LOCATION_ROLE ASC"
+        strepisodeorder = "s.SERIE_TITLE ASC, e.ID_SERIE ASC, e.SEASON_NUMBER ASC, e.EPISODE_NUMBER ASC, e.ID_EPISODE ASC, el.LOCATION_ROLE ASC"
+    else:
+        strmovieorder = "m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC, ml.LOCATION_ROLE ASC"
+        strserieorder = "s.IMDB_RATING_WEIGHTED DESC, s.ID_SERIE ASC, sl.LOCATION_ROLE ASC"
+        strepisodeorder = "s.IMDB_RATING_WEIGHTED DESC, e.ID_SERIE ASC, e.SEASON_NUMBER ASC, e.EPISODE_NUMBER ASC, el.LOCATION_ROLE ASC"
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -10500,11 +10609,11 @@ async def get_location(id: int, ui_language: Optional[str] = "en", collection: O
         def _location_link_source(strjunction, strworkcol):
             if strscope == "direct":
                 return f"""
-                    SELECT j.{strworkcol}, j.LOCATION_ROLE, j.ID_LOCATION AS VIA_ID_LOCATION, 1 AS RN
+                    SELECT j.{strworkcol}, j.LOCATION_ROLE, j.ID_LOCATION AS VIA_ID_LOCATION, j.DISPLAY_ORDER, 1 AS RN
                     FROM {strjunction} j
                     WHERE j.ID_LOCATION = %s AND COALESCE(j.DELETED, 0) = 0""" + strroleclause.format(alias="j")
             return f"""
-                    SELECT j.{strworkcol}, j.LOCATION_ROLE, j.ID_LOCATION AS VIA_ID_LOCATION,
+                    SELECT j.{strworkcol}, j.LOCATION_ROLE, j.ID_LOCATION AS VIA_ID_LOCATION, j.DISPLAY_ORDER,
                            ROW_NUMBER() OVER (PARTITION BY j.{strworkcol}, j.LOCATION_ROLE
                                               ORDER BY a.DEPTH ASC, j.ID_LOCATION ASC) AS RN
                     FROM T_WC_T2S_LOCATION_ANCESTOR a
@@ -10527,7 +10636,7 @@ async def get_location(id: int, ui_language: Optional[str] = "en", collection: O
                 JOIN T_WC_T2S_MOVIE m ON ml.ID_MOVIE = m.ID_MOVIE AND COALESCE(m.DELETED, 0) = 0
                 JOIN T_WC_T2S_LOCATION vl ON vl.ID_LOCATION = ml.VIA_ID_LOCATION
                 WHERE ml.RN = 1
-                ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC, ml.LOCATION_ROLE ASC
+                ORDER BY """ + strmovieorder + """
             """, arrparams, "movie"),
             "series": ("""
                 SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED,
@@ -10539,7 +10648,7 @@ async def get_location(id: int, ui_language: Optional[str] = "en", collection: O
                 JOIN T_WC_T2S_SERIE s ON sl.ID_SERIE = s.ID_SERIE AND COALESCE(s.DELETED, 0) = 0
                 JOIN T_WC_T2S_LOCATION vl ON vl.ID_LOCATION = sl.VIA_ID_LOCATION
                 WHERE sl.RN = 1
-                ORDER BY s.IMDB_RATING_WEIGHTED DESC, s.ID_SERIE ASC, sl.LOCATION_ROLE ASC
+                ORDER BY """ + strserieorder + """
             """, arrparams, "serie"),
             # Episodes (FASTAPI-TEXT2SQL-334): T_WC_T2S_EPISODE_LOCATION, filled since the night
             # of 2026-10-18 (TMDB-MOVIE-PREPROCESS-062). 440 places are cited by episodes only,
@@ -10557,11 +10666,10 @@ async def get_location(id: int, ui_language: Optional[str] = "en", collection: O
                 FROM (""" + _location_link_source("T_WC_T2S_EPISODE_LOCATION", "ID_EPISODE") + """
                 ) el
                 JOIN T_WC_T2S_EPISODE e ON el.ID_EPISODE = e.ID_EPISODE AND COALESCE(e.DELETED, 0) = 0
-                JOIN T_WC_T2S_SERIE s ON e.ID_SERIE = s.ID_SERIE
+                JOIN T_WC_T2S_SERIE s ON e.ID_SERIE = s.ID_SERIE AND COALESCE(s.DELETED, 0) = 0
                 JOIN T_WC_T2S_LOCATION vl ON vl.ID_LOCATION = el.VIA_ID_LOCATION
                 WHERE el.RN = 1
-                ORDER BY s.IMDB_RATING_WEIGHTED DESC, e.ID_SERIE ASC, e.SEASON_NUMBER ASC,
-                         e.EPISODE_NUMBER ASC, el.LOCATION_ROLE ASC
+                ORDER BY """ + strepisodeorder + """
             """, arrparams, "serie"),
         }
         with conn.cursor() as cursor:
@@ -10571,6 +10679,10 @@ async def get_location(id: int, ui_language: Optional[str] = "en", collection: O
                 wikipedia_content = _fetch_wikipedia_content(cursor, location.get("ID_WIKIDATA"), ui_language, wikipedia_format)
                 wikipedia_page = _fetch_wikipedia_page(cursor, location.get("ID_WIKIDATA"), ui_language)
                 data_freshness = _build_data_freshness(cursor, location, RECORD_SOURCE_WIKIDATA, ui_language)
+                # A place that contains none has one scope only: a page offers the choice
+                # between "with the places inside" and "this place alone" from this flag.
+                cursor.execute("SELECT 1 AS HAS_CHILD FROM T_WC_T2S_LOCATION_ANCESTOR WHERE ID_ANCESTOR = %s AND DEPTH > 0 LIMIT 1", (id,))
+                location["HAS_CONTAINED_PLACES"] = 1 if cursor.fetchall() else 0
                 # FASTAPI-TEXT2SQL-335: distinct works through the place and the places it
                 # contains, beside the direct MOVIE_COUNT / SERIE_COUNT / EPISODE_COUNT of the
                 # read-model. One indexed pass per kind (ancestor index, then the junction's
@@ -10635,7 +10747,7 @@ def _fetch_source_work_screen_entity(cursor, source_work):
 
 
 @app.get("/sourceworks/{id}", summary="Source work full detail", response_class=RoundedJSONResponse)
-async def get_source_work(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", api_key: str = Depends(get_api_key)):
+async def get_source_work(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", sort: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a source work (the novel, manga, play, game, tale, or film /
     series that movies and series are based on, Wikidata P144) plus the movies and series
     adapted from it, oldest first. The id is ID_SOURCE_WORK (FASTAPI-TEXT2SQL-323), the id
@@ -10686,7 +10798,7 @@ async def get_source_work(id: int, ui_language: Optional[str] = "en", collection
                 FROM T_WC_T2S_MOVIE_SOURCE_WORK ms
                 JOIN T_WC_T2S_MOVIE m ON ms.ID_MOVIE = m.ID_MOVIE AND COALESCE(m.DELETED, 0) = 0
                 WHERE ms.ID_SOURCE_WORK = %s AND COALESCE(ms.DELETED, 0) = 0
-                ORDER BY m.DAT_RELEASE IS NULL, m.DAT_RELEASE ASC, m.ID_MOVIE ASC
+                ORDER BY """ + ("ms.DISPLAY_ORDER ASC, m.DAT_RELEASE DESC, m.ID_MOVIE ASC" if sort == "recent" else "m.DAT_RELEASE IS NULL, m.DAT_RELEASE ASC, m.ID_MOVIE ASC") + """
             """, (id,), "movie"),
             "series": ("""
                 SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED,
@@ -10694,7 +10806,7 @@ async def get_source_work(id: int, ui_language: Optional[str] = "en", collection
                 FROM T_WC_T2S_SERIE_SOURCE_WORK ss
                 JOIN T_WC_T2S_SERIE s ON ss.ID_SERIE = s.ID_SERIE AND COALESCE(s.DELETED, 0) = 0
                 WHERE ss.ID_SOURCE_WORK = %s AND COALESCE(ss.DELETED, 0) = 0
-                ORDER BY s.DAT_FIRST_AIR IS NULL, s.DAT_FIRST_AIR ASC, s.ID_SERIE ASC
+                ORDER BY """ + ("ss.DISPLAY_ORDER ASC, s.DAT_FIRST_AIR DESC, s.ID_SERIE ASC" if sort == "recent" else "s.DAT_FIRST_AIR IS NULL, s.DAT_FIRST_AIR ASC, s.ID_SERIE ASC") + """
             """, (id,), "serie"),
         }
         with conn.cursor() as cursor:
@@ -11446,7 +11558,10 @@ async def _mcp_get(path: str, ui_language: str = "en", collection: Optional[str]
     if collection:
         params["collection"] = collection
         params["page"] = page
-        params["rows_per_page"] = rows_per_page
+        try:
+            params["rows_per_page"] = min(int(rows_per_page), COLLECTION_ROWS_PER_PAGE_MAX_MCP)
+        except (TypeError, ValueError):
+            params["rows_per_page"] = COLLECTION_ROWS_PER_PAGE_DEFAULT
     if sample_set is not None:
         params["set"] = sample_set
     # /locations/{id} only (FASTAPI-TEXT2SQL-332); forwarded when set, so other calls are unchanged.
@@ -12230,6 +12345,10 @@ class _RequestClock:
     async def __call__(self, scope, receive, send):
         if scope.get("type") == "http":
             logs.start_request_clock()
+            # fr_columns=keep: see _KEEP_FR_COLUMNS. Set for every request, so that a value
+            # can never be inherited from another one.
+            query = urllib.parse.parse_qs((scope.get("query_string") or b"").decode("latin-1"))
+            _KEEP_FR_COLUMNS.set(query.get("fr_columns", [""])[-1] == "keep")
         await self.app(scope, receive, send)
 
 
