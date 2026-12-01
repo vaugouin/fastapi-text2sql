@@ -1,0 +1,97 @@
+-- check-movement-page-parity.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-01 14:27:52 +0100
+--
++------+--------------+-------------+
+| LANG | LANG_DISPLAY | DESCRIPTION |
++------+--------------+-------------+
+| en   | en           | English     |
+| en   | fr           | anglais     |
+| fr   | en           | French      |
+| fr   | fr           | français    |
++------+--------------+-------------+
++-------------+-----------------+-----------------+---------------+-------------+-------------+----------------------------------------------------------------------------------+--------------+
+| ID_MOVEMENT | MOVEMENT_NAME   | MOVEMENT_SOURCE | MOVEMENT_TYPE | ID_WIKIDATA | POSTER_PATH | WIKIPEDIA_IMAGE_PATH                                                             | OVERVIEW_LEN |
++-------------+-----------------+-----------------+---------------+-------------+-------------+----------------------------------------------------------------------------------+--------------+
+|           2 | French New Wave | custom          | movement      | Q193541     | NULL        | https://upload.wikimedia.org/wikipedia/commons/6/65/Three_by_Truffaut_poster.jpg |            0 |
+|          12 | Film Noir       | custom          | movement      | Q185867     | NULL        | https://upload.wikimedia.org/wikipedia/commons/2/25/BigComboTrailer.jpg          |            0 |
++-------------+-----------------+-----------------+---------------+-------------+-------------+----------------------------------------------------------------------------------+--------------+
++-------------+-------+--------+-----------------+
+| ID_MOVEMENT | LINKS | LISTED | DISTINCT_ORDERS |
++-------------+-------+--------+-----------------+
+|           2 |    57 |     57 |              57 |
+|          12 |  1223 |   1223 |            1223 |
++-------------+-------+--------+-----------------+
++-------------+-------+--------+-----------------+
+| ID_MOVEMENT | LINKS | LISTED | DISTINCT_ORDERS |
++-------------+-------+--------+-----------------+
+|           2 |     1 |      1 |               1 |
+|          12 |     9 |      9 |               9 |
++-------------+-------+--------+-----------------+
++-------------+--------+----------------------------------+
+| ID_MOVEMENT | N_ROWS | FINGERPRINT                      |
++-------------+--------+----------------------------------+
+|           2 |     57 | 2cbad5747f3d4a7604b305cf0fea0bcb |
+|          12 |   1223 | a400be74ef6a23e22f77a176ab3ffd8a |
++-------------+--------+----------------------------------+
++---------------+----------+--------------------------+-------------+-----------+-------------+------------+----------------------------------+
+| DISPLAY_ORDER | ID_MOVIE | MOVIE_TITLE              | DAT_RELEASE | ID_IMDB   | IMDB_RATING | IMDB_VOTES | POSTER_PATH                      |
++---------------+----------+--------------------------+-------------+-----------+-------------+------------+----------------------------------+
+|             1 |      155 | The Dark Knight          | 2008-07-16  | tt0468569 |         9.1 |    3255141 | /qJ2tW6WMUDux911r6m7haRef0WH.jpg |
+|             2 |      550 | Fight Club               | 1999-10-15  | tt0137523 |         8.8 |    2688142 | /jSziioSwPVrOy9Yow3XhWIBDjq1.jpg |
+|             3 |      680 | Pulp Fiction             | 1994-09-10  | tt0110912 |         8.8 |    2486410 | /vQWk5YBFWF4bZaofAbv0tShwBvQ.jpg |
+|             4 |      807 | Se7en                    | 1995-09-22  | tt0114369 |         8.6 |    2081252 | /191nKfP0ehp3uIvWqgPbFmI4lv9.jpg |
+|             5 |      274 | The Silence of the Lambs | 1991-02-14  | tt0102926 |         8.6 |    1769239 | /uS9m8OBk1A8eM9I042bx8XXpqAq.jpg |
+|             6 |     1422 | The Departed             | 2006-10-04  | tt0407887 |         8.5 |    1592594 | /nT97ifVT2J1yMQmeq20Qblg61T.jpg  |
+|             7 |      101 | Léon: The Professional   | 1994-09-14  | tt0110413 |         8.5 |    1374985 | /bxB2q91nKYp8JNzqE7t7TWBVupB.jpg |
+|             8 |      629 | The Usual Suspects       | 1995-07-19  | tt0114814 |         8.5 |    1264115 | /99X2SgyFunJFXGAYnDv3sb9pnUD.jpg |
++---------------+----------+--------------------------+-------------+-----------+-------------+------------+----------------------------------+
++-------------+---------------+----------+-----------------------+---------------+--------------+------------+-------------+------------+----------------------------------+
+| ID_MOVEMENT | DISPLAY_ORDER | ID_SERIE | SERIE_TITLE           | DAT_FIRST_AIR | DAT_LAST_AIR | ID_IMDB    | IMDB_RATING | IMDB_VOTES | POSTER_PATH                      |
++-------------+---------------+----------+-----------------------+---------------+--------------+------------+-------------+------------+----------------------------------+
+|           2 |             1 |   234421 | Out 1                 | 1971-10-09    | 1971-10-10   | tt0246135  |         7.4 |       1753 | /o66gBtwiOZAEaHVWNSnqq66DNOg.jpg |
+|          12 |             1 |   220102 | Spider-Noir           | 2026-05-25    | 2026-05-25   | tt30460310 |         7.6 |      78820 | /oD8WSVqz84ZRfelkr7JPeJwR9Iv.jpg |
+|          12 |             2 |      658 | The Singing Detective | 1986-11-16    | 1986-12-21   | tt0090521  |         8.5 |       5194 | /1xUAh6d239ABRU8KiTqXOijNPuJ.jpg |
+|          12 |             3 |   155226 | Big Mouth             | 2022-07-29    | 2022-09-17   | tt21195490 |         7.8 |      10346 | /gJDvYUJcPEDJzB3SnQokifPUtRF.jpg |
+|          12 |             4 |    64835 | Hap and Leonard       | 2016-03-02    | 2018-04-11   | tt3729898  |         7.6 |       8890 | /6v3o7UF5SbkbkMFPR0lJo9GyR53.jpg |
+|          12 |             5 |    69190 | Hotel Beau Séjour     | 2017-01-01    | 2022-07-01   | tt3543082  |         7.6 |       4749 | /hqVYJnIH26FCv2VLyLMBMWBs5n7.jpg |
+|          12 |             6 |   226102 | Crash                 | 2024-05-13    | 2026-11-24   | tt32117300 |         7.5 |        549 | /7PbecqJmo620ngl4X3hW0Ht6WVI.jpg |
+|          12 |             7 |    75648 | Malice Aforethought   | 1979-03-15    | 1979-04-05   | tt0162096  |         8.1 |        171 | /1SyUA0azf8FIGbl3RjKn8odtgnM.jpg |
+|          12 |             8 |   300523 | The Blue Road         | 2026-11-20    | 2026-11-20   | tt38336631 |         7.1 |       1273 | /cVbilrgtgKi7gN74KK4voyV7iDR.jpg |
+|          12 |             9 |    70977 | Nestor Burma          | 1991-09-29    | 2003-07-11   | tt0101152  |         7.2 |        186 | /l1TgOUA99FFdXJn1z5i7ifcZJ2L.jpg |
++-------------+---------------+----------+-----------------------+---------------+--------------+------------+-------------+------------+----------------------------------+
++-------------+------+-------+----------+---------------------+--------------+
+| ID_WIKIDATA | LANG | SHOWN | MARKDOWN | DATE_UPDATED        | DELETED_ROWS |
++-------------+------+-------+----------+---------------------+--------------+
+| Q185867     | en   |    26 |       26 | 2026-11-02 19:56:43 |            0 |
+| Q185867     | fr   |     8 |        8 | 2026-11-01 11:32:04 |            0 |
+| Q193541     | en   |    11 |       11 | 2026-10-19 15:32:27 |            0 |
+| Q193541     | fr   |    13 |       13 | 2026-10-18 15:14:44 |            0 |
++-------------+------+-------+----------+---------------------+--------------+
++-------------+------+---------------+----------------------------------------------------------------------------------+
+| ID_WIKIDATA | LANG | DISPLAY_ORDER | TITLE                                                                            |
++-------------+------+---------------+----------------------------------------------------------------------------------+
+| Q193541     | en   |             1 | Intro                                                                            |
+| Q193541     | en   |             2 | Origins of the movement                                                          |
+| Q193541     | en   |             3 | Film techniques                                                                  |
+| Q193541     | en   |             4 | Left Bank                                                                        |
+| Q193541     | en   |             5 | Influential names in the New Wave - Cahiers du cinéma directors                  |
+| Q193541     | en   |             6 | Influential names in the New Wave - Left Bank directors                          |
+| Q193541     | en   |             7 | Influential names in the New Wave - Other directors associated with the movement |
+| Q193541     | en   |             8 | Influential names in the New Wave - Actors and actresses                         |
+| Q193541     | en   |             9 | Influential names in the New Wave - Other collaborators                          |
+| Q193541     | en   |            10 | Influential names in the New Wave - Theoretical influences                       |
+| Q193541     | en   |            11 | Influential names in the New Wave - Theoretical followers                        |
+| Q193541     | fr   |             1 | Intro                                                                            |
+| Q193541     | fr   |             2 | Naissance                                                                        |
+| Q193541     | fr   |             3 | La Nouvelle Vague et les Cahiers du cinéma                                       |
+| Q193541     | fr   |             4 | Réalisateurs associés                                                            |
+| Q193541     | fr   |             5 | Caractéristiques formelles et esthétiques                                        |
+| Q193541     | fr   |             6 | Bilan                                                                            |
+| Q193541     | fr   |             7 | Critiques                                                                        |
+| Q193541     | fr   |             8 | Acteurs                                                                          |
+| Q193541     | fr   |             9 | La Nouvelle Vague : une influence mondiale ?                                     |
+| Q193541     | fr   |            10 | Annexes - Bibliographie                                                          |
+| Q193541     | fr   |            11 | Annexes - Filmographie                                                           |
+| Q193541     | fr   |            12 | Annexes - Articles connexes                                                      |
+| Q193541     | fr   |            13 | Annexes - Liens externes                                                         |
++-------------+------+---------------+----------------------------------------------------------------------------------+
