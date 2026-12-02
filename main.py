@@ -2334,6 +2334,87 @@ def _targeted_collection_response(conn, ident, collection, data, pagination, kin
     return _strip_tmdb_rating(result)
 
 
+# row_detail=card: what a list page needs to draw a full card for each movie or series, beyond
+# the title, dates, rating and poster every row carries. kind -> (base table, language table,
+# genre link table, id column).
+_CARD_SOURCES = {
+    "movie": ("T_WC_T2S_MOVIE", "T_WC_T2S_MOVIE_LANG", "T_WC_T2S_MOVIE_GENRE", "ID_MOVIE"),
+    "serie": ("T_WC_T2S_SERIE", "T_WC_T2S_SERIE_LANG", "T_WC_T2S_SERIE_GENRE", "ID_SERIE"),
+}
+
+
+def _attach_card_fields(cursor, data, kinds, row_detail):
+    """Add the card fields to the movie and series rows of the lists of an entity endpoint.
+
+    Only with ``row_detail=card`` on the request: the fields are long (an overview per row) and
+    most callers list titles. Adds to every row, in place: ``ORIGINAL_TITLE``, ``OVERVIEW``,
+    ``OVERVIEW_FR`` (collapsed into ``OVERVIEW`` by the localization of the response, like every
+    ``_FR`` column) and ``GENRES``, the English genre names in the stored order, in the form
+    ``|Action|Drama|`` (empty string when the title has no genre).
+
+    The fields are read for the rows of the page only, in three queries per list, after the
+    list query: a genre list of forty thousand titles is sorted and counted without them.
+    """
+    if str(row_detail or "").strip().lower() != "card":
+        return
+    for name, rows in data.items():
+        source = _CARD_SOURCES.get(kinds.get(name))
+        if not source or not rows:
+            continue
+        table, lang_table, genre_table, id_col = source
+        ids = [row[id_col] for row in rows if row.get(id_col) is not None]
+        if not ids:
+            continue
+        marks = ", ".join(["%s"] * len(ids))
+        cursor.execute(f"SELECT {id_col}, ORIGINAL_TITLE, OVERVIEW FROM {table} WHERE {id_col} IN ({marks})", ids)
+        base = {r[id_col]: r for r in cursor.fetchall()}
+        cursor.execute(f"SELECT {id_col}, OVERVIEW FROM {lang_table} WHERE LANG = 'fr' AND {id_col} IN ({marks})", ids)
+        french = {r[id_col]: r["OVERVIEW"] for r in cursor.fetchall()}
+        cursor.execute(
+            f"SELECT l.{id_col}, g.GENRE_NAME FROM {genre_table} l JOIN T_WC_T2S_GENRE g ON g.ID_GENRE = l.ID_GENRE "
+            f"WHERE l.{id_col} IN ({marks}) ORDER BY l.{id_col}, l.DISPLAY_ORDER, l.ID_ROW", ids)
+        genres = {}
+        for r in cursor.fetchall():
+            genres.setdefault(r[id_col], []).append(r["GENRE_NAME"])
+        for row in rows:
+            key = row.get(id_col)
+            row["ORIGINAL_TITLE"] = (base.get(key) or {}).get("ORIGINAL_TITLE")
+            row["OVERVIEW"] = (base.get(key) or {}).get("OVERVIEW")
+            row["OVERVIEW_FR"] = french.get(key)
+            row["GENRES"] = ("|" + "|".join(genres[key]) + "|") if genres.get(key) else ""
+
+
+def _list_order(sort, alias, id_col, default):
+    """ORDER BY of a movie or series list: ``sort=popularity`` (TMDb popularity, highest
+    first), else the endpoint's own order. ``alias``, ``id_col`` and ``default`` are fixed
+    code-supplied strings; ``sort`` only selects between them."""
+    if str(sort or "").strip().lower() == "popularity":
+        return f"{alias}.POPULARITY DESC, {alias}.{id_col} ASC"
+    return default
+
+
+def _synthetic_image_path(cursor, item_class, item_id):
+    """Path of the generated 2:3 card chosen for an entity (a padded logo for a company or a
+    network, a drawn plate for a genre), relative to the shared image root, or None when no
+    validated card exists. A missing table (the cards are produced by another project and may
+    not be deployed) is no card, never an error of the record."""
+    try:
+        cursor.execute("""
+            SELECT si.IMAGE_PATH
+            FROM T_WC_T2S_ENTITY_IMAGE ei
+            JOIN T_WC_T2S_SYNTHETIC_IMAGE si ON si.ID_SYNTHETIC_IMAGE = ei.ID_SYNTHETIC_IMAGE
+            WHERE ei.ITEM_CLASS = %s AND ei.ID_ITEM = %s
+              AND ei.IS_CHOSEN = 1 AND (ei.DELETED IS NULL OR ei.DELETED = 0)
+              AND si.STATUS = 'generated' AND si.IS_VALIDATED = 1 AND (si.DELETED IS NULL OR si.DELETED = 0)
+            LIMIT 1
+        """, (item_class, item_id))
+        row = cursor.fetchone()
+    except Exception:
+        return None
+    path = (row or {}).get("IMAGE_PATH")
+    return path.strip() if isinstance(path, str) and path.strip() else None
+
+
 class TextExpr(BaseModel):
     text: str
     sql_query: str = ""
@@ -9262,7 +9343,7 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
 
 
 @app.get("/companies/{id}", summary="Production company full detail", response_class=RoundedJSONResponse)
-async def get_company(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, api_key: str = Depends(get_api_key)):
+async def get_company(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, sort: Optional[str] = None, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a production company plus associated movies and TV series,
     ordered by adjusted IMDb rating. The id is ID_COMPANY.
 
@@ -9276,13 +9357,32 @@ async def get_company(id: int, ui_language: Optional[str] = "en", collection: Op
     datetime, copied verbatim from the TMDb source row by the preprocess; null when the
     record is not TMDb-sourced) and wikidata_updated_at. The wikipedia_* fields are always
     null here because this base table has no ID_WIKIDATA. Returned on the full response
-    only, not on a ?collection= targeted page."""
+    only, not on a ?collection= targeted page.
+
+    PARENT_NAME is the name of the company ID_PARENT points to (null without a parent), and
+    children lists the companies whose parent is this one (ID_COMPANY, COMPANY_NAME,
+    DESCRIPTION, HEADQUARTERS, ORIGIN_COUNTRY, by ID_COMPANY).
+
+    HTTP only, for a front that draws the page of the record: sort=popularity orders the lists
+    by TMDb popularity, highest first; row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES
+    (English names, "|Action|Drama|") to each row. SYNTHETIC_IMAGE_PATH is the generated 2:3
+    card of the record, relative to the shared image root, null when none is validated.
+    """
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
             cursor.execute("SELECT * FROM T_WC_T2S_COMPANY WHERE ID_COMPANY = %s", (id,))
             company = cursor.fetchone()
+            if company and collection is None:
+                company["PARENT_NAME"] = None
+                if company.get("ID_PARENT"):
+                    cursor.execute("SELECT COMPANY_NAME FROM T_WC_T2S_COMPANY WHERE ID_COMPANY = %s", (company["ID_PARENT"],))
+                    parent = cursor.fetchone()
+                    company["PARENT_NAME"] = parent["COMPANY_NAME"] if parent else None
+                cursor.execute("SELECT ID_COMPANY, COMPANY_NAME, DESCRIPTION, HEADQUARTERS, ORIGIN_COUNTRY FROM T_WC_T2S_COMPANY WHERE ID_PARENT = %s ORDER BY ID_COMPANY", (id,))
+                company["children"] = cursor.fetchall()
+                company["SYNTHETIC_IMAGE_PATH"] = _synthetic_image_path(cursor, "company", id)
         if not company:
             raise HTTPException(status_code=404, detail=f"Company {id} not found")
         pcollections = {
@@ -9291,18 +9391,19 @@ async def get_company(id: int, ui_language: Optional[str] = "en", collection: Op
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_COMPANY mc
                 JOIN T_WC_T2S_MOVIE m ON mc.ID_MOVIE = m.ID_MOVIE
-                WHERE mc.ID_COMPANY = %s ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC
+                WHERE mc.ID_COMPANY = %s ORDER BY """ + _list_order(sort, "m", "ID_MOVIE", "m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC") + """
             """, (id,), "movie"),
             "series": ("""
                 SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_COMPANY sc
                 JOIN T_WC_T2S_SERIE s ON sc.ID_SERIE = s.ID_SERIE
-                WHERE sc.ID_COMPANY = %s ORDER BY s.IMDB_RATING_WEIGHTED DESC, s.ID_SERIE ASC
+                WHERE sc.ID_COMPANY = %s ORDER BY """ + _list_order(sort, "s", "ID_SERIE", "s.IMDB_RATING_WEIGHTED DESC, s.ID_SERIE ASC") + """
             """, (id,), "serie"),
         }
         with conn.cursor() as cursor:
             data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
             if collection is None:
                 data_freshness = _build_data_freshness(cursor, company, RECORD_SOURCE_TMDB, ui_language)
         if collection is not None:
@@ -9317,7 +9418,7 @@ async def get_company(id: int, ui_language: Optional[str] = "en", collection: Op
 
 
 @app.get("/networks/{id}", summary="TV network full detail", response_class=RoundedJSONResponse)
-async def get_network(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, api_key: str = Depends(get_api_key)):
+async def get_network(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, sort: Optional[str] = None, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a TV network plus associated TV series, ordered by
     adjusted IMDb rating. The id is ID_NETWORK.
 
@@ -9329,13 +9430,21 @@ async def get_network(id: int, ui_language: Optional[str] = "en", collection: Op
     datetime, copied verbatim from the TMDb source row by the preprocess; null when the
     record is not TMDb-sourced) and wikidata_updated_at. The wikipedia_* fields are always
     null here because this base table has no ID_WIKIDATA. Returned on the full response
-    only, not on a ?collection= targeted page."""
+    only, not on a ?collection= targeted page.
+
+    HTTP only, for a front that draws the page of the record: sort=popularity orders the lists
+    by TMDb popularity, highest first; row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES
+    (English names, "|Action|Drama|") to each row. SYNTHETIC_IMAGE_PATH is the generated 2:3
+    card of the record, relative to the shared image root, null when none is validated.
+    """
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
             cursor.execute("SELECT * FROM T_WC_T2S_NETWORK WHERE ID_NETWORK = %s", (id,))
             network = cursor.fetchone()
+            if network and collection is None:
+                network["SYNTHETIC_IMAGE_PATH"] = _synthetic_image_path(cursor, "network", id)
         if not network:
             raise HTTPException(status_code=404, detail=f"Network {id} not found")
         pcollections = {
@@ -9344,11 +9453,12 @@ async def get_network(id: int, ui_language: Optional[str] = "en", collection: Op
                        COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_NETWORK sn
                 JOIN T_WC_T2S_SERIE s ON sn.ID_SERIE = s.ID_SERIE
-                WHERE sn.ID_NETWORK = %s ORDER BY s.IMDB_RATING_WEIGHTED DESC, s.ID_SERIE ASC
+                WHERE sn.ID_NETWORK = %s ORDER BY """ + _list_order(sort, "s", "ID_SERIE", "s.IMDB_RATING_WEIGHTED DESC, s.ID_SERIE ASC") + """
             """, (id,), "serie"),
         }
         with conn.cursor() as cursor:
             data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
             if collection is None:
                 data_freshness = _build_data_freshness(cursor, network, RECORD_SOURCE_TMDB, ui_language)
         if collection is not None:
@@ -9835,7 +9945,7 @@ async def get_technical(id: int, ui_language: Optional[str] = "en", collection: 
 
 
 @app.get("/genres/{id}", summary="Movie / TV genre full detail", response_class=RoundedJSONResponse)
-async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, api_key: str = Depends(get_api_key)):
+async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, sort: Optional[str] = None, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return the closed-vocabulary genre identified by ID_GENRE (the TMDb genre id,
     e.g. 28 = Action, 878 = Science Fiction) plus its member movies and TV series.
 
@@ -9857,7 +9967,13 @@ async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Opti
     datetime, copied verbatim from the TMDb source row by the preprocess; null when the
     record is not TMDb-sourced) and wikidata_updated_at. The wikipedia_* fields are always
     null here because this base table has no ID_WIKIDATA. Returned on the full response
-    only, not on a ?collection= targeted page."""
+    only, not on a ?collection= targeted page.
+
+    HTTP only, for a front that draws the page of the record: sort=popularity orders the lists
+    by TMDb popularity, highest first; row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES
+    (English names, "|Action|Drama|") to each row. SYNTHETIC_IMAGE_PATH is the generated 2:3
+    card of the record, relative to the shared image root, null when none is validated.
+    """
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
@@ -9870,6 +9986,8 @@ async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Opti
                 WHERE g.ID_GENRE = %s
             """, (id,))
             genre = cursor.fetchone()
+            if genre and collection is None:
+                genre["SYNTHETIC_IMAGE_PATH"] = _synthetic_image_path(cursor, "genre", id)
         if not genre:
             raise HTTPException(status_code=404, detail=f"Genre {id} not found")
         pcollections = {
@@ -9879,7 +9997,7 @@ async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Opti
                 FROM T_WC_T2S_MOVIE_GENRE mg
                 JOIN T_WC_T2S_MOVIE m ON mg.ID_MOVIE = m.ID_MOVIE
                 WHERE mg.ID_GENRE = %s
-                ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC
+                ORDER BY """ + _list_order(sort, "m", "ID_MOVIE", "m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC") + """
             """, (id,), "movie"),
             "series": ("""
                 SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
@@ -9887,11 +10005,12 @@ async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Opti
                 FROM T_WC_T2S_SERIE_GENRE sg
                 JOIN T_WC_T2S_SERIE s ON sg.ID_SERIE = s.ID_SERIE
                 WHERE sg.ID_GENRE = %s
-                ORDER BY s.IMDB_RATING_WEIGHTED DESC, s.ID_SERIE ASC
+                ORDER BY """ + _list_order(sort, "s", "ID_SERIE", "s.IMDB_RATING_WEIGHTED DESC, s.ID_SERIE ASC") + """
             """, (id,), "serie"),
         }
         with conn.cursor() as cursor:
             data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
             if collection is None:
                 data_freshness = _build_data_freshness(cursor, genre, RECORD_SOURCE_REFERENCE, ui_language)
         if collection is not None:

@@ -43,4 +43,50 @@ ok(params(3, 200) == (3, 200, 200, 400), "offset of page 3")
 ok(params(0, 0)[:2] == (1, 50), "defaults")
 ok("min(int(rows_per_page), COLLECTION_ROWS_PER_PAGE_MAX_MCP)" in SRC and ns["COLLECTION_ROWS_PER_PAGE_MAX_MCP"] == 200, "MCP stays at 200")
 
+# --- row_detail=card, sort=popularity, generated card ---------------------------------------
+exec(block("_CARD_SOURCES = ", "\nclass TextExpr"), ns)
+
+
+class FakeCursor:
+    """Answers each query from the table its FROM names; records what was asked."""
+
+    def __init__(self, answers, fail=False):
+        self.answers, self.fail, self.asked, self.rows = answers, fail, [], []
+
+    def execute(self, sql, params=()):
+        if self.fail:
+            raise RuntimeError("no such table")
+        self.asked.append(" ".join(sql.split()))
+        self.rows = next((rows for marker, rows in self.answers if marker in self.asked[-1]), [])
+
+    def fetchall(self):
+        return self.rows
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+
+cur = FakeCursor([
+    ("FROM T_WC_T2S_MOVIE_LANG", [{"ID_MOVIE": 1, "OVERVIEW": "resume"}]),
+    ("FROM T_WC_T2S_MOVIE_GENRE", [{"ID_MOVIE": 1, "GENRE_NAME": "Action"}, {"ID_MOVIE": 1, "GENRE_NAME": "Drama"}]),
+    ("FROM T_WC_T2S_MOVIE WHERE", [{"ID_MOVIE": 1, "ORIGINAL_TITLE": "o1", "OVERVIEW": "summary"}, {"ID_MOVIE": 2, "ORIGINAL_TITLE": "o2", "OVERVIEW": None}]),
+])
+data = {"movies": [{"ID_MOVIE": 1}, {"ID_MOVIE": 2}], "persons": [{"ID_PERSON": 9}]}
+ns["_attach_card_fields"](cur, data, {"movies": "movie", "persons": "person"}, None)
+ok(cur.asked == [] and data["movies"][0] == {"ID_MOVIE": 1}, "without row_detail=card nothing is read or added")
+ns["_attach_card_fields"](cur, data, {"movies": "movie", "persons": "person"}, "card")
+ok(data["movies"][0] == {"ID_MOVIE": 1, "ORIGINAL_TITLE": "o1", "OVERVIEW": "summary", "OVERVIEW_FR": "resume", "GENRES": "|Action|Drama|"}, "card fields of a row")
+ok(data["movies"][1] == {"ID_MOVIE": 2, "ORIGINAL_TITLE": "o2", "OVERVIEW": None, "OVERVIEW_FR": None, "GENRES": ""}, "no French overview, no genre")
+ok(data["persons"] == [{"ID_PERSON": 9}] and len(cur.asked) == 3, "person rows untouched, three queries for the list")
+ns["_KEEP_FR_COLUMNS"].set(False)
+ok(ns["localize_row"](dict(data["movies"][0]), "fr")["OVERVIEW"] == "resume", "French overview collapses into OVERVIEW")
+
+order = ns["_list_order"]
+ok(order("popularity", "m", "ID_MOVIE", "x") == "m.POPULARITY DESC, m.ID_MOVIE ASC", "sort=popularity")
+ok(order(None, "m", "ID_MOVIE", "x") == "x" and order("anything; DROP", "m", "ID_MOVIE", "x") == "x", "any other value keeps the endpoint's order")
+
+card = ns["_synthetic_image_path"]
+ok(card(FakeCursor([("T_WC_T2S_ENTITY_IMAGE", [{"IMAGE_PATH": " synthetic-images/genre/28.png "}])]), "genre", 28) == "synthetic-images/genre/28.png", "chosen card path")
+ok(card(FakeCursor([]), "genre", 28) is None and card(FakeCursor([], fail=True), "genre", 28) is None, "no card, or no table: None")
+
 print(f"OK: {checks} checks")
