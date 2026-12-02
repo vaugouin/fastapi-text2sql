@@ -2499,7 +2499,7 @@ def _page_language_names(cursor, codes, ui_language):
 def _page_details(cursor, kind, item_id, record, ui_language, watch_country=None):
     """The page blocks of one movie or series, to merge into its response.
 
-    Returns ORIGINAL_LANGUAGE_NAME, keywords (ID_KEYWORD, KEYWORD_NAME), production_country_names
+    Returns ORIGINAL_LANGUAGE_NAME, credits (see _page_credits), keywords (ID_KEYWORD, KEYWORD_NAME), production_country_names
     (COUNTRY_CODE, COUNTRY_NAME), spoken_language_names (LANG, LANGUAGE_NAME), finance (the
     budgets and box office of Wikidata, by place and date), watch_country and watch_providers
     (the providers of that country only, none without a country), and for a movie
@@ -2514,6 +2514,7 @@ def _page_details(cursor, kind, item_id, record, ui_language, watch_country=None
         WHERE j.{id_col} = %s ORDER BY j.DISPLAY_ORDER, k.ID_KEYWORD
     """, (item_id,))
     result["keywords"] = keywords
+    result["credits"] = _page_credits(cursor, kind, item_id)
     result["production_country_names"] = _page_rows(cursor, f"""
         SELECT UPPER(pc.COUNTRY_CODE) AS COUNTRY_CODE, {_page_country_name_sql('c')}
         FROM {country_table} pc LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = UPPER(pc.COUNTRY_CODE)
@@ -2592,6 +2593,54 @@ def _page_lang_titles(cursor, rows, table, id_col, title_col, ui_language):
             value = lang_row.get(col)
             if col in row and isinstance(value, str) and value.strip():
                 row[col] = value
+
+
+_PAGE_CREDIT_TABLES = {"movie": ("T_WC_T2S_PERSON_MOVIE", "ID_MOVIE"), "serie": ("T_WC_T2S_PERSON_SERIE", "ID_SERIE")}
+
+
+def _page_credits(cursor, kind, item_id):
+    """Every credit of a movie or a series, one row per credit as stored, cast first then
+    crew, each in its billing order: a page lists them as they come and joins the
+    consecutive rows of one person itself. The cast and crew lists of the record group by
+    person and leave out the "Self" roles of fiction; a page shows every credit."""
+    table, id_col = _PAGE_CREDIT_TABLES[kind]
+    return _page_rows(cursor, f"""
+        SELECT c.ID_PERSON, p.PERSON_NAME, p.PROFILE_PATH, c.CREDIT_TYPE, c.CAST_CHARACTER,
+               c.CREW_DEPARTMENT, c.CREW_JOB, c.DISPLAY_ORDER
+        FROM {table} c JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = c.ID_PERSON
+        WHERE c.{id_col} = %s AND COALESCE(c.DELETED, 0) = 0
+        ORDER BY CASE c.CREDIT_TYPE WHEN 'cast' THEN 0 ELSE 1 END, c.DISPLAY_ORDER, c.ID_PERSON
+    """, (item_id,))
+
+
+def _page_person_details(cursor, person_id):
+    """The page blocks of one person: also_known_as (PERSON_NAME, LANGUAGE_FAMILY, in their
+    stored order) and filmography_cast / filmography_crew, the movies and series of the
+    read-model the person is credited on, one row per credit, most recent first, then by
+    title. Each row carries ENTITY_TYPE ('movie' | 'serie'), ID_ITEM, TITLE (localized by its
+    TITLE_FR twin), ORIGINAL_TITLE, POSTER_PATH, DAT_RELEASE (first air date for a series),
+    DAT_LAST_AIR, ID_IMDB, IMDB_RATING, IMDB_VOTES and the credit (CAST_CHARACTER, or
+    CREW_DEPARTMENT and CREW_JOB)."""
+    result = {"also_known_as": _page_rows(cursor, """
+        SELECT PERSON_NAME, LANGUAGE_FAMILY FROM T_WC_T2S_PERSON_ALSO_KNOWN_AS
+        WHERE ID_PERSON = %s AND COALESCE(DELETED, 0) = 0 ORDER BY DISPLAY_ORDER, ID_ROW
+    """, (person_id,))}
+    for credit_type in ("cast", "crew"):
+        result["filmography_" + credit_type] = _page_rows(cursor, """
+            SELECT 'movie' AS ENTITY_TYPE, m.ID_MOVIE AS ID_ITEM, m.MOVIE_TITLE AS TITLE, m.MOVIE_TITLE_FR AS TITLE_FR,
+                   m.ORIGINAL_TITLE, m.POSTER_PATH, m.DAT_RELEASE, NULL AS DAT_LAST_AIR, m.ID_IMDB,
+                   m.IMDB_RATING, m.IMDB_VOTES, c.CAST_CHARACTER, c.CREW_DEPARTMENT, c.CREW_JOB
+            FROM T_WC_T2S_PERSON_MOVIE c JOIN T_WC_T2S_MOVIE m ON m.ID_MOVIE = c.ID_MOVIE
+            WHERE c.ID_PERSON = %s AND c.CREDIT_TYPE = %s AND COALESCE(c.DELETED, 0) = 0
+            UNION ALL
+            SELECT 'serie', s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR,
+                   s.ORIGINAL_TITLE, s.POSTER_PATH, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB,
+                   s.IMDB_RATING, s.IMDB_VOTES, c.CAST_CHARACTER, c.CREW_DEPARTMENT, c.CREW_JOB
+            FROM T_WC_T2S_PERSON_SERIE c JOIN T_WC_T2S_SERIE s ON s.ID_SERIE = c.ID_SERIE
+            WHERE c.ID_PERSON = %s AND c.CREDIT_TYPE = %s AND COALESCE(c.DELETED, 0) = 0
+            ORDER BY DAT_RELEASE DESC, TITLE, ID_ITEM
+        """, (person_id, credit_type, person_id, credit_type))
+    return result
 
 
 class TextExpr(BaseModel):
@@ -7958,7 +8007,7 @@ def _collection_context(cursor, entity_type, entity_id, ui_language="en"):
 
 
 @app.get("/movies/{id}", summary="Movie full detail", response_class=RoundedJSONResponse)
-async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", page_details: int = 0, watch_country: Optional[str] = None, api_key: str = Depends(get_api_key)):
+async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", page_details: int = 0, watch_country: Optional[str] = None, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a movie plus embedded relations: genres, production
     companies, production countries, spoken languages, topics, lists, collections,
     movements, technicals, awards, nominations, the works it is based on (based_on),
@@ -8259,6 +8308,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
         with conn.cursor() as cursor:
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(movie.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
             _attach_award_wins(cursor, data.get("awards"), "ID_MOVIE", entity_id=id)
+            _attach_card_fields(cursor, data, kinds, row_detail)
             if collection is None:
                 cursor.execute("""
                     SELECT g.ID_GENRE, g.GENRE_NAME, gl.GENRE_NAME AS GENRE_NAME_FR
@@ -8354,7 +8404,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
 
 
 @app.get("/series/{id}", summary="TV series full detail", response_class=RoundedJSONResponse)
-async def get_series(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", page_details: int = 0, watch_country: Optional[str] = None, api_key: str = Depends(get_api_key)):
+async def get_series(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", page_details: int = 0, watch_country: Optional[str] = None, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a TV series plus embedded relations: genres, production
     companies, networks, production countries, spoken languages, topics, lists,
     collections, movements, awards, nominations, the works it is based on (based_on),
@@ -8665,6 +8715,7 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
         }
         with conn.cursor() as cursor:
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(serie.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
             _attach_award_wins(cursor, data.get("awards"), "ID_SERIE", entity_id=id)
             if collection is None:
                 cursor.execute("""
@@ -9363,7 +9414,7 @@ async def get_episode(
 
 
 @app.get("/persons/{id}", summary="Person full detail", response_class=RoundedJSONResponse)
-async def get_person(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", api_key: str = Depends(get_api_key)):
+async def get_person(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", page_details: int = 0, api_key: str = Depends(get_api_key)):
     """Return all fields for a person plus embedded relations: movie cast and crew,
     series cast and crew, groups, causes of death, awards, and nominations.
     The id is the TMDb person ID (ID_PERSON).
@@ -9549,6 +9600,11 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
         }
         _attach_wikipedia_page(result, wikipedia_page)
         _attach_wikipedia_mentions(result, data)
+        if page_details:
+            # page_details=1 (HTTP only): also_known_as and the whole filmography, one row per
+            # credit, most recent first, as a web page lists it. See _page_person_details.
+            with conn.cursor() as cursor:
+                result.update(_page_person_details(cursor, id))
         logs.log_usage("persons", {"id": id, "response": result}, strapiversion)
         apply_localized_main_image(result, portraits, "PROFILE_PATH", ui_language)
         apply_localized_related_images(conn, _localized_image_groups(data, kinds), ui_language)
@@ -11319,6 +11375,30 @@ def _wikidata_statements_response(qid: str, ui_language: str, excluded: list) ->
             result = wikidata_statements.fetch_statements(cursor, qid, ui_language, excluded)
             result["media_resources"] = wikidata_statements.fetch_media_resources(cursor, qid)
             return result
+    finally:
+        conn.close()
+
+
+@app.get("/lookup/imdb/{imdb_id}", summary="Read-model record of an IMDb id", response_class=RoundedJSONResponse)
+async def lookup_imdb(imdb_id: str, api_key: str = Depends(get_api_key)):
+    """Return the record of the read-model an IMDb id belongs to, for a page addressed by its
+    IMDb id: {"ENTITY_TYPE": "movie" | "serie" | "person", "ID": <TMDb id>}. A title id (tt...)
+    is looked up among the movies, then the series; a name id (nm...) among the persons. 404
+    when no record of the read-model carries it, 400 for anything that is not an IMDb id."""
+    code = (imdb_id or "").strip().lower()
+    if not re.fullmatch(r"(tt|nm)\d{1,12}", code):
+        raise HTTPException(status_code=400, detail="An IMDb id is tt or nm followed by digits")
+    lookups = (("person", "T_WC_T2S_PERSON", "ID_PERSON"),) if code.startswith("nm") else (
+        ("movie", "T_WC_T2S_MOVIE", "ID_MOVIE"), ("serie", "T_WC_T2S_SERIE", "ID_SERIE"))
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            for kind, table, id_col in lookups:
+                cursor.execute(f"SELECT {id_col} AS ID FROM {table} WHERE ID_IMDB = %s AND COALESCE(DELETED, 0) = 0 ORDER BY {id_col} LIMIT 1", (code,))
+                row = cursor.fetchone()
+                if row:
+                    return {"ENTITY_TYPE": kind, "ID": row["ID"]}
+        raise HTTPException(status_code=404, detail=f"No record carries the IMDb id {code}")
     finally:
         conn.close()
 

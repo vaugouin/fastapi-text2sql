@@ -142,4 +142,11 @@ ns["_page_lang_titles"](quiet, seasons, "T_WC_T2S_SEASON_LANG", "ID_SEASON", "SE
 ok(quiet.asked == [], "English page: nothing read")
 ok('@app.get("/countries"' in SRC and "page_details: int = 0, watch_country" in SRC, "countries route and page_details option exist")
 
+cur = FakeCursor([("FROM T_WC_T2S_PERSON_MOVIE c", [{"ID_PERSON": 1, "CREDIT_TYPE": "cast", "CAST_CHARACTER": "Self"}])])
+ok(ns["_page_credits"](cur, "movie", 603)[0]["CAST_CHARACTER"] == "Self" and "ORDER BY CASE c.CREDIT_TYPE" in cur.asked[-1], "page credits: every credit, cast first")
+cur = FakeCursor([("FROM T_WC_T2S_PERSON_ALSO_KNOWN_AS", [{"PERSON_NAME": "K. Reeves"}]), ("UNION ALL", [{"ENTITY_TYPE": "movie", "ID_ITEM": 603}])])
+person_blocks = ns["_page_person_details"](cur, 6384)
+ok(person_blocks["also_known_as"][0]["PERSON_NAME"] == "K. Reeves" and person_blocks["filmography_crew"][0]["ID_ITEM"] == 603, "person: other names and filmography")
+ok('@app.get("/lookup/imdb/{imdb_id}"' in SRC and SRC.count("_attach_card_fields(cursor, data, kinds, row_detail)") >= 7, "IMDb lookup and card fields on movies and series")
+
 print(f"OK: {checks} checks")
