@@ -7875,12 +7875,13 @@ def _collection_members(cursor, cid):
     e.g. a Star Trek collection holds both the films and the TV series. Movie items carry
     ID_MOVIE / MOVIE_TITLE(+_FR); series items carry ID_SERIE / SERIE_TITLE(+_FR) with
     DAT_FIRST_AIR aliased to DAT_RELEASE; every item carries ENTITY_TYPE ('movie'/'serie'),
-    DAT_RELEASE, IMDB_RATING_WEIGHTED, POSTER_PATH.
+    DAT_RELEASE, IMDB_RATING_WEIGHTED, POSTER_PATH, and the card fields ID_IMDB, IMDB_RATING and
+    IMDB_VOTES.
     """
     cursor.execute(
         """
         SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE,
-               m.IMDB_RATING_WEIGHTED, m.POSTER_PATH
+               m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES
         FROM T_WC_T2S_MOVIE_COLLECTION mc
         JOIN T_WC_T2S_MOVIE m ON mc.ID_MOVIE = m.ID_MOVIE
         WHERE mc.ID_T2S_COLLECTION = %s AND mc.DELETED = 0
@@ -7891,7 +7892,7 @@ def _collection_members(cursor, cid):
     cursor.execute(
         """
         SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR AS DAT_RELEASE,
-               s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH
+               s.DAT_LAST_AIR, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES
         FROM T_WC_T2S_SERIE_COLLECTION sc
         JOIN T_WC_T2S_SERIE s ON sc.ID_SERIE = s.ID_SERIE
         WHERE sc.ID_T2S_COLLECTION = %s AND sc.DELETED = 0
@@ -8062,7 +8063,8 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
 
     locations (FASTAPI-TEXT2SQL-329) lists the places linked to this movie, the reverse
     of GET /locations/{id}: each element carries ID_LOCATION (links to GET
-    /locations/{ID_LOCATION}), LOCATION_NAME (localized to ui_language), LOCATION_TYPE,
+    /locations/{ID_LOCATION}), LOCATION_NAME (localized to ui_language), LOCATION_NAME_EN (the
+    English name, which a page that does not trust the French names yet shows), LOCATION_TYPE,
     POSTER_PATH, WIKIPEDIA_IMAGE_PATH, WIKIPEDIA_MAIN_IMAGE_URL (localized to ui_language),
     LOCATION_ROLE ('narrative': the story is set there; 'filming': it was shot there) and
     DISPLAY_ORDER (junction row). Ordered narrative first, then filming, then
@@ -8230,7 +8232,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
             # then the junction DISPLAY_ORDER, then name. A tombstoned place (DELETED, see
             # /locations/{id}) is left out, as is a junction row flagged DELETED.
             "locations": ("""
-                SELECT l.ID_LOCATION, l.LOCATION_NAME, l.LOCATION_NAME_FR, l.LOCATION_TYPE,
+                SELECT l.ID_LOCATION, l.LOCATION_NAME, l.LOCATION_NAME_FR, l.LOCATION_NAME AS LOCATION_NAME_EN, l.LOCATION_TYPE,
                        l.POSTER_PATH, l.WIKIPEDIA_IMAGE_PATH, l.WIKIPEDIA_MAIN_IMAGE_URL, l.WIKIPEDIA_MAIN_IMAGE_URL_FR,
                        ml.LOCATION_ROLE, ml.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_MOVIE_LOCATION ml
@@ -8455,7 +8457,8 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
 
     locations (FASTAPI-TEXT2SQL-329) lists the places linked to this series, the reverse
     of GET /locations/{id}: each element carries ID_LOCATION (links to GET
-    /locations/{ID_LOCATION}), LOCATION_NAME (localized to ui_language), LOCATION_TYPE,
+    /locations/{ID_LOCATION}), LOCATION_NAME (localized to ui_language), LOCATION_NAME_EN (the
+    English name, which a page that does not trust the French names yet shows), LOCATION_TYPE,
     POSTER_PATH, WIKIPEDIA_IMAGE_PATH, WIKIPEDIA_MAIN_IMAGE_URL (localized to ui_language),
     LOCATION_ROLE ('narrative': the story is set there; 'filming': it was shot there) and
     DISPLAY_ORDER (junction row). Ordered narrative first, then filming, then
@@ -8627,7 +8630,7 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
             # then the junction DISPLAY_ORDER, then name. A tombstoned place (DELETED, see
             # /locations/{id}) is left out, as is a junction row flagged DELETED.
             "locations": ("""
-                SELECT l.ID_LOCATION, l.LOCATION_NAME, l.LOCATION_NAME_FR, l.LOCATION_TYPE,
+                SELECT l.ID_LOCATION, l.LOCATION_NAME, l.LOCATION_NAME_FR, l.LOCATION_NAME AS LOCATION_NAME_EN, l.LOCATION_TYPE,
                        l.POSTER_PATH, l.WIKIPEDIA_IMAGE_PATH, l.WIKIPEDIA_MAIN_IMAGE_URL, l.WIKIPEDIA_MAIN_IMAGE_URL_FR,
                        sl.LOCATION_ROLE, sl.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_SERIE_LOCATION sl
@@ -9310,7 +9313,7 @@ async def get_episode(
             # T_WC_T2S_EPISODE_LOCATION, same shape and order as the `locations` list of
             # /series/{id}. Only the episode's links: the series' places are on the series.
             "locations": ("""
-                SELECT l.ID_LOCATION, l.LOCATION_NAME, l.LOCATION_NAME_FR, l.LOCATION_TYPE,
+                SELECT l.ID_LOCATION, l.LOCATION_NAME, l.LOCATION_NAME_FR, l.LOCATION_NAME AS LOCATION_NAME_EN, l.LOCATION_TYPE,
                        l.POSTER_PATH, l.WIKIPEDIA_IMAGE_PATH, l.WIKIPEDIA_MAIN_IMAGE_URL, l.WIKIPEDIA_MAIN_IMAGE_URL_FR,
                        el.LOCATION_ROLE, el.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
                 FROM T_WC_T2S_EPISODE_LOCATION el
