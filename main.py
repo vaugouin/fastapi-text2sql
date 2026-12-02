@@ -2595,18 +2595,24 @@ def _page_lang_titles(cursor, rows, table, id_col, title_col, ui_language):
                 row[col] = value
 
 
-_PAGE_CREDIT_TABLES = {"movie": ("T_WC_T2S_PERSON_MOVIE", "ID_MOVIE"), "serie": ("T_WC_T2S_PERSON_SERIE", "ID_SERIE")}
+_PAGE_CREDIT_TABLES = {
+    "movie": ("T_WC_T2S_PERSON_MOVIE", "ID_MOVIE", ""),
+    "serie": ("T_WC_T2S_PERSON_SERIE", "ID_SERIE", ""),
+    "season": ("T_WC_T2S_PERSON_SEASON", "ID_SEASON", ", c.TOTAL_EPISODE_COUNT"),
+    "episode": ("T_WC_T2S_PERSON_EPISODE", "ID_EPISODE", ""),
+}
 
 
 def _page_credits(cursor, kind, item_id):
-    """Every credit of a movie or a series, one row per credit as stored, cast first then
-    crew, each in its billing order: a page lists them as they come and joins the
-    consecutive rows of one person itself. The cast and crew lists of the record group by
-    person and leave out the "Self" roles of fiction; a page shows every credit."""
-    table, id_col = _PAGE_CREDIT_TABLES[kind]
+    """Every credit of a movie, a series, a season or an episode, one row per credit as
+    stored, cast first then crew, each in its billing order: a page lists them as they come
+    and joins the consecutive rows of one person itself. The cast and crew lists of the
+    record group by person and leave out the "Self" roles of fiction; a page shows every
+    credit. A season credit also carries TOTAL_EPISODE_COUNT, the episodes it covers."""
+    table, id_col, extra = _PAGE_CREDIT_TABLES[kind]
     return _page_rows(cursor, f"""
         SELECT c.ID_PERSON, p.PERSON_NAME, p.PROFILE_PATH, c.CREDIT_TYPE, c.CAST_CHARACTER,
-               c.CREW_DEPARTMENT, c.CREW_JOB, c.DISPLAY_ORDER
+               c.CREW_DEPARTMENT, c.CREW_JOB, c.DISPLAY_ORDER{extra}
         FROM {table} c JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = c.ID_PERSON
         WHERE c.{id_col} = %s AND COALESCE(c.DELETED, 0) = 0
         ORDER BY CASE c.CREDIT_TYPE WHEN 'cast' THEN 0 ELSE 1 END, c.DISPLAY_ORDER, c.ID_PERSON
@@ -8818,7 +8824,7 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
 
 
 @app.get("/seasons/{id_serie}/{season_number}", summary="TV series season full detail", response_class=RoundedJSONResponse)
-async def get_season(id_serie: int, season_number: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", api_key: str = Depends(get_api_key)):
+async def get_season(id_serie: int, season_number: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", page_details: int = 0, api_key: str = Depends(get_api_key)):
     """Return all fields for a TV series season plus embedded relations: cast, crew,
     posters, backdrops, and a navigation stub for the parent series. The composite
     key is (ID_SERIE, SEASON_NUMBER); season 0 is the specials season when present.
@@ -9092,6 +9098,11 @@ async def get_season(id_serie: int, season_number: int, ui_language: Optional[st
         }
         _attach_wikipedia_page(result, wikipedia_page)
         _attach_wikipedia_mentions(result, data)
+        if page_details:
+            # page_details=1 (HTTP only): every credit of the season, one row per credit, as a
+            # web page lists them. See _page_credits.
+            with conn.cursor() as cursor:
+                result["credits"] = _page_credits(cursor, "season", id_season)
         logs.log_usage(
             "seasons",
             {"id_serie": id_serie, "season_number": season_number, "response": result},
@@ -9127,6 +9138,7 @@ async def get_episode(
     page: int = 1,
     rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT,
     wikipedia_format: Optional[str] = "text",
+    page_details: int = 0,
     api_key: str = Depends(get_api_key),
 ):
     """Return all fields for a TV series episode plus embedded relations: cast, crew,
@@ -9390,6 +9402,11 @@ async def get_episode(
         }
         _attach_wikipedia_page(result, wikipedia_page)
         _attach_wikipedia_mentions(result, data)
+        if page_details:
+            # page_details=1 (HTTP only): every credit of the episode, one row per credit, as a
+            # web page lists them. See _page_credits.
+            with conn.cursor() as cursor:
+                result["credits"] = _page_credits(cursor, "episode", id_episode)
         logs.log_usage(
             "episodes",
             {
