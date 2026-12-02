@@ -89,4 +89,12 @@ card = ns["_synthetic_image_path"]
 ok(card(FakeCursor([("T_WC_T2S_ENTITY_IMAGE", [{"IMAGE_PATH": " synthetic-images/genre/28.png "}])]), "genre", 28) == "synthetic-images/genre/28.png", "chosen card path")
 ok(card(FakeCursor([]), "genre", 28) is None and card(FakeCursor([], fail=True), "genre", 28) is None, "no card, or no table: None")
 
+# --- collection or list asked by its source record ------------------------------------------
+lookup = ns["_source_record_id"]
+found = FakeCursor([("FROM T_WC_T2S_COLLECTION WHERE COLLECTION_SOURCE", [{"ID_T2S_COLLECTION": 41}])])
+ok(lookup(found, "T_WC_T2S_COLLECTION", "ID_T2S_COLLECTION", "COLLECTION_SOURCE", " Collection ", 10) == 41, "source id resolved to the read-model id")
+ok(lookup(found, "T_WC_T2S_COLLECTION", "ID_T2S_COLLECTION", "COLLECTION_SOURCE", None, 10) == 10 and len(found.asked) == 1, "without record_source the id is unchanged, nothing read")
+ok(lookup(FakeCursor([]), "T_WC_T2S_LIST", "ID_T2S_LIST", "LIST_SOURCE", "list", 10) == 0, "source record not copied: 0, which no row carries")
+ok(SRC.index('@app.get("/characters/by-name"') > 0 and '"/receptions/{id}"' in SRC, "reception and character routes exist")
+
 print(f"OK: {checks} checks")

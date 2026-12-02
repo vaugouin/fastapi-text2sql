@@ -210,4 +210,28 @@ ok("wikidata_statements.is_qid(qid)" in route and "status_code=400" in route, "r
 ok("asyncio.to_thread(_wikidata_statements_response" in route, "route runs off the event loop")
 ok("Depends(get_api_key)" in route, "route asks for the API key")
 
+# --- media resources --------------------------------------------------------------------------
+media = FakeCursor([("FROM T_WC_WIKIDATA_MEDIA_RESOURCE mr", [
+    {"ID_MEDIA_RESOURCE": 7, "ID_PROPERTY": "P1651", "SOURCE_PLATFORM": "youtube", "SOURCE_IDENTIFIER": "abc", "RESOURCE_KIND": "video",
+     "RESOURCE_TITLE": None, "FILE_EXTENSION_PRIMARY": None, "PROPERTY_LABEL": "YouTube video ID", "URL_TYPE": "embed", "URL": "https://e/abc"},
+    {"ID_MEDIA_RESOURCE": 7, "ID_PROPERTY": "P1651", "SOURCE_PLATFORM": "youtube", "SOURCE_IDENTIFIER": "abc", "RESOURCE_KIND": "video",
+     "RESOURCE_TITLE": None, "FILE_EXTENSION_PRIMARY": None, "PROPERTY_LABEL": "YouTube video ID", "URL_TYPE": "embed", "URL": "https://e/second"},
+    {"ID_MEDIA_RESOURCE": 9, "ID_PROPERTY": "P154", "SOURCE_PLATFORM": "commons", "SOURCE_IDENTIFIER": "Logo.SVG", "RESOURCE_KIND": "image",
+     "RESOURCE_TITLE": "Logo", "FILE_EXTENSION_PRIMARY": "SVG", "PROPERTY_LABEL": "logo image", "URL_TYPE": None, "URL": None},
+])])
+out = ws.fetch_media_resources(media, "Q1")
+ok([r["id"] for r in out] == [7, 9], "one element per resource, in the order read")
+ok(out[0]["urls"] == {"embed": "https://e/abc"} and out[0]["title"] == "", "first URL of a type kept, NULL title empty")
+ok(out[1] == {"id": 9, "platform": "commons", "kind": "image", "identifier": "Logo.SVG", "title": "Logo", "extension": "svg",
+              "property": "P154", "property_label": "logo image", "urls": {}}, "resource without URL, extension in lower case")
+
+
+class NoTable(FakeCursor):
+    def execute(self, sql, params=()):
+        raise RuntimeError("no such table")
+
+
+ok(ws.fetch_media_resources(NoTable([]), "Q1") == [] and ws.fetch_media_resources(FakeCursor([]), "Q1") == [], "no table, or no resource: empty list")
+ok('result["media_resources"] = wikidata_statements.fetch_media_resources(cursor, qid)' in SRC, "the route adds the media resources")
+
 print(f"OK: {checks} checks")

@@ -2393,6 +2393,25 @@ def _list_order(sort, alias, id_col, default):
     return default
 
 
+def _source_record_id(cursor, table, id_col, source_col, record_source, id_value):
+    """Identifier of a collection or a list asked by the record it was built from.
+
+    Collections and lists of the read-model have their own numbering; each row keeps where it
+    comes from (``COLLECTION_SOURCE`` / ``LIST_SOURCE``: collection, list or custom) and the
+    identifier there (``ID_RECORD``, the TMDb id for the first two). With ``record_source`` on
+    the request, the path id is that source identifier: this returns the read-model id, or 0
+    (which no row carries, so the endpoint answers 404) when the source record was not copied.
+    Without ``record_source`` the id is returned unchanged. ``table`` and the column names are
+    fixed code-supplied identifiers.
+    """
+    source = str(record_source or "").strip().lower()
+    if not source:
+        return id_value
+    cursor.execute(f"SELECT {id_col} FROM {table} WHERE {source_col} = %s AND ID_RECORD = %s ORDER BY {id_col} LIMIT 1", (source, id_value))
+    row = cursor.fetchone()
+    return row[id_col] if row else 0
+
+
 def _synthetic_image_path(cursor, item_class, item_id):
     """Path of the generated 2:3 card chosen for an entity (a padded logo for a company or a
     network, a drawn plate for a genre), relative to the shared image root, or None when no
@@ -9473,7 +9492,7 @@ async def get_network(id: int, ui_language: Optional[str] = "en", collection: Op
 
 
 @app.get("/collections/{id}", summary="Film/series collection full detail", response_class=RoundedJSONResponse)
-async def get_collection(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", api_key: str = Depends(get_api_key)):
+async def get_collection(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", record_source: Optional[str] = None, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a named collection (trilogy, saga, universe, franchise) plus
     member movies and TV series ordered by DISPLAY_ORDER. The id is ID_T2S_COLLECTION.
 
@@ -9520,11 +9539,18 @@ async def get_collection(id: int, ui_language: Optional[str] = "en", collection:
     the last crawl attempt (later than wikipedia_updated_at means recent attempts failed),
     and the language those two arrays were actually served in. The wikipedia_* fields are
     null when the entity has no ID_WIKIDATA. Returned on the full response only, not on a
-    ?collection= targeted page."""
+    ?collection= targeted page.
+
+    HTTP only, for a front that draws the page of the record: with record_source (collection,
+    list or custom) the id is the identifier of the source record (ID_RECORD, the TMDb id for
+    collection and list), not the read-model id; a source record that was not copied answers
+    404. row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES to each movie and series row.
+    """
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
+            id = _source_record_id(cursor, "T_WC_T2S_COLLECTION", "ID_T2S_COLLECTION", "COLLECTION_SOURCE", record_source, id)
             cursor.execute("SELECT * FROM T_WC_T2S_COLLECTION WHERE ID_T2S_COLLECTION = %s", (id,))
             collection_row = cursor.fetchone()
         if not collection_row:
@@ -9547,6 +9573,7 @@ async def get_collection(id: int, ui_language: Optional[str] = "en", collection:
         }
         with conn.cursor() as cursor:
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(collection_row.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
             if collection is None:
                 wikipedia_images = _fetch_wikipedia_images(cursor, collection_row.get("ID_WIKIDATA"), ui_language)
                 wikipedia_content = _fetch_wikipedia_content(cursor, collection_row.get("ID_WIKIDATA"), ui_language, wikipedia_format)
@@ -9659,7 +9686,7 @@ async def get_topic(id: int, ui_language: Optional[str] = "en", collection: Opti
 
 
 @app.get("/lists/{id}", summary="Curated list full detail", response_class=RoundedJSONResponse)
-async def get_list(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", api_key: str = Depends(get_api_key)):
+async def get_list(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", record_source: Optional[str] = None, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a named curated list plus member movies and TV series
     ordered by DISPLAY_ORDER. The id is ID_T2S_LIST.
 
@@ -9706,11 +9733,18 @@ async def get_list(id: int, ui_language: Optional[str] = "en", collection: Optio
     the last crawl attempt (later than wikipedia_updated_at means recent attempts failed),
     and the language those two arrays were actually served in. The wikipedia_* fields are
     null when the entity has no ID_WIKIDATA. Returned on the full response only, not on a
-    ?collection= targeted page."""
+    ?collection= targeted page.
+
+    HTTP only, for a front that draws the page of the record: with record_source (collection,
+    list or custom) the id is the identifier of the source record (ID_RECORD, the TMDb id for
+    collection and list), not the read-model id; a source record that was not copied answers
+    404. row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES to each movie and series row.
+    """
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
+            id = _source_record_id(cursor, "T_WC_T2S_LIST", "ID_T2S_LIST", "LIST_SOURCE", record_source, id)
             cursor.execute("SELECT * FROM T_WC_T2S_LIST WHERE ID_T2S_LIST = %s", (id,))
             lst = cursor.fetchone()
         if not lst:
@@ -9733,6 +9767,7 @@ async def get_list(id: int, ui_language: Optional[str] = "en", collection: Optio
         }
         with conn.cursor() as cursor:
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(lst.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
             if collection is None:
                 wikipedia_images = _fetch_wikipedia_images(cursor, lst.get("ID_WIKIDATA"), ui_language)
                 wikipedia_content = _fetch_wikipedia_content(cursor, lst.get("ID_WIKIDATA"), ui_language, wikipedia_format)
@@ -10953,12 +10988,140 @@ async def get_source_work(id: int, ui_language: Optional[str] = "en", collection
         conn.close()
 
 
+@app.get("/receptions/{id}", summary="Critical reception label full detail", response_class=RoundedJSONResponse)
+async def get_reception(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, api_key: str = Depends(get_api_key)):
+    """Return a critical reception label (for instance "Cult film" or "Box office bomb") and
+    the movies whose Wikipedia article states it in words. The id is ID_RECEPTION_LABEL.
+
+    The label carries LABEL_CODE, LABEL_NAME (localized to ui_language), LABEL_GROUP,
+    SCALE_VALUE, DESCRIPTION (English only), MOVIE_COUNT, ID_WIKIDATA and WIKIPEDIA_IMAGE_PATH
+    (both null for a label with no Wikidata concept, such as a critics verdict), and
+    WIKIPEDIA_MAIN_IMAGE_URL, the lead image of the concept's Wikipedia article in ui_language
+    (English otherwise), null when there is none.
+
+    other_labels lists every other label (ID_RECEPTION_LABEL, LABEL_NAME, MOVIE_COUNT) in
+    display order, for moving from one label to the next.
+
+    movies is paginated (?collection=movies), best rated first. Each row carries the usual
+    movie fields plus DETAIL (what the label covers for this movie: the scope of a record, the
+    countries of a ban; a JSON text or null) and EVIDENCE (the sentence of the article that
+    states the label).
+
+    The Wikidata statements and the Wikipedia article of the concept are served by
+    /wikidata/{qid} and /wikipedia/{qid}. data_freshness dates the payload (record_source
+    'reference'); returned on the full response only.
+    """
+    ui_language = normalize_ui_language(ui_language)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT * FROM T_WC_T2S_RECEPTION_LABEL WHERE ID_RECEPTION_LABEL = %s AND DELETED = 0", (id,))
+            label = cursor.fetchone()
+            if label and collection is None:
+                label["WIKIPEDIA_MAIN_IMAGE_URL"] = None
+                label["WIKIPEDIA_MAIN_IMAGE_URL_FR"] = None
+                if label.get("ID_WIKIDATA"):
+                    cursor.execute("SELECT LANG, MAIN_IMAGE_URL FROM T_WC_WIKIPEDIA_PAGE_LANG WHERE ID_WIKIDATA = %s AND LANG IN ('en', 'fr') AND PAGE_EXISTS = 1", (label["ID_WIKIDATA"],))
+                    for image in cursor.fetchall():
+                        label["WIKIPEDIA_MAIN_IMAGE_URL_FR" if image["LANG"] == "fr" else "WIKIPEDIA_MAIN_IMAGE_URL"] = image["MAIN_IMAGE_URL"] or None
+                cursor.execute("SELECT ID_RECEPTION_LABEL, LABEL_NAME, LABEL_NAME_FR, MOVIE_COUNT FROM T_WC_T2S_RECEPTION_LABEL WHERE DELETED = 0 AND ID_RECEPTION_LABEL <> %s ORDER BY DISPLAY_ORDER, ID_RECEPTION_LABEL", (id,))
+                other_labels = cursor.fetchall()
+        if not label:
+            raise HTTPException(status_code=404, detail=f"Reception label {id} not found")
+        pcollections = {
+            "movies": ("""
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH,
+                       j.DETAIL, j.EVIDENCE,
+                       COUNT(*) OVER() AS _TOTAL_COUNT
+                FROM T_WC_T2S_MOVIE_RECEPTION_LABEL j
+                JOIN T_WC_T2S_MOVIE m ON m.ID_MOVIE = j.ID_MOVIE
+                WHERE j.ID_RECEPTION_LABEL = %s AND j.DELETED = 0
+                ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC, j.ID_ROW ASC
+            """, (id,), "movie"),
+        }
+        with conn.cursor() as cursor:
+            data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
+            if collection is None:
+                data_freshness = _build_data_freshness(cursor, label, RECORD_SOURCE_REFERENCE, ui_language)
+        if collection is not None:
+            return _targeted_collection_response(conn, {"id": id}, collection, data, pagination, kinds, ui_language)
+        result = {**label, "other_labels": other_labels, "movies": data["movies"], "pagination": pagination, "data_freshness": data_freshness}
+        logs.log_usage("receptions", {"id": id, "response": result}, strapiversion)
+        apply_localized_related_images(conn, _localized_image_groups(data, kinds), ui_language)
+        localize_response(result, ui_language)
+        return result
+    finally:
+        conn.close()
+
+
+@app.get("/characters/by-name", summary="Movies, series and performers of a character name", response_class=RoundedJSONResponse)
+async def get_character_by_name(name: str, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return the movies and series whose cast credits carry a character name, and the persons
+    who played it. HTTP only, for a front that draws the page of a character.
+
+    name is compared to the credited character (CAST_CHARACTER) as the database compares
+    text: case and accents are ignored, the whole name must match. A name no credit carries
+    answers 200 with three empty lists, never 404; an empty name answers 400.
+
+    movies, series and persons are paginated (?collection=...), each most popular first.
+    row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES to each movie and series row.
+    Person rows carry ID_PERSON, PERSON_NAME, ID_IMDB, BIOGRAPHY (its first 201 characters),
+    BIRTHDAY, DEATHDAY, POPULARITY and PROFILE_PATH.
+    """
+    name = (name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="name must not be empty")
+    ui_language = normalize_ui_language(ui_language)
+    live = "CAST_CHARACTER = %s AND (DELETED IS NULL OR DELETED = 0)"
+    pcollections = {
+        "movies": (f"""
+            SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH,
+                   COUNT(*) OVER() AS _TOTAL_COUNT
+            FROM (SELECT DISTINCT ID_MOVIE FROM T_WC_T2S_PERSON_MOVIE WHERE {live}) c
+            JOIN T_WC_T2S_MOVIE m ON m.ID_MOVIE = c.ID_MOVIE
+            ORDER BY m.POPULARITY DESC, m.ID_MOVIE ASC
+        """, (name,), "movie"),
+        "series": (f"""
+            SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
+                   COUNT(*) OVER() AS _TOTAL_COUNT
+            FROM (SELECT DISTINCT ID_SERIE FROM T_WC_T2S_PERSON_SERIE WHERE {live}) c
+            JOIN T_WC_T2S_SERIE s ON s.ID_SERIE = c.ID_SERIE
+            ORDER BY s.POPULARITY DESC, s.ID_SERIE ASC
+        """, (name,), "serie"),
+        "persons": (f"""
+            SELECT p.ID_PERSON, p.PERSON_NAME, p.ID_IMDB, LEFT(p.BIOGRAPHY, 201) AS BIOGRAPHY, p.BIRTHDAY, p.DEATHDAY, p.POPULARITY, p.PROFILE_PATH,
+                   COUNT(*) OVER() AS _TOTAL_COUNT
+            FROM (SELECT ID_PERSON FROM T_WC_T2S_PERSON_MOVIE WHERE {live}
+                  UNION
+                  SELECT ID_PERSON FROM T_WC_T2S_PERSON_SERIE WHERE {live}) c
+            JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = c.ID_PERSON
+            ORDER BY p.POPULARITY DESC, p.ID_PERSON ASC
+        """, (name, name), "person"),
+    }
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
+        if collection is not None:
+            return _targeted_collection_response(conn, {"name": name}, collection, data, pagination, kinds, ui_language)
+        result = {"CAST_CHARACTER": name, "movies": data["movies"], "series": data["series"], "persons": data["persons"], "pagination": pagination}
+        logs.log_usage("characters", {"id": name, "response": result}, strapiversion)
+        apply_localized_related_images(conn, _localized_image_groups(data, kinds), ui_language)
+        localize_response(result, ui_language)
+        return result
+    finally:
+        conn.close()
+
+
 def _wikidata_statements_response(qid: str, ui_language: str, excluded: list) -> dict:
     """Open a connection, read the Wikidata block of one entity, close the connection."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            return wikidata_statements.fetch_statements(cursor, qid, ui_language, excluded)
+            result = wikidata_statements.fetch_statements(cursor, qid, ui_language, excluded)
+            result["media_resources"] = wikidata_statements.fetch_media_resources(cursor, qid)
+            return result
     finally:
         conn.close()
 
@@ -10990,6 +11153,11 @@ async def get_wikidata_statements(qid: str, ui_language: Optional[str] = "en", e
     source says where the statements come from: "v2" (the statement store, with qualifiers),
     "v1" (the older item-to-item view, for the items the statement store does not import:
     item values only, no qualifier) or "none".
+
+    media_resources lists the videos, audio files, images and documents resolved for the item
+    (YouTube, Wikimedia Commons, Internet Archive): id, platform, kind, identifier, title,
+    extension, property, property_label and urls (a map from URL type to URL). Empty when
+    the item has none.
 
     exclude is a comma-separated list of property ids to leave out (exclude=P915,P840), for a
     page that already shows them elsewhere. updated_min and updated_max span the update dates

@@ -493,3 +493,54 @@ def fetch_statements(cursor, qid, ui_language="en", excluded_properties=None) ->
             result["source"] = "v1"
             result["properties"], result["updated_min"], result["updated_max"] = properties, updated_min, updated_max
     return result
+
+
+def fetch_media_resources(cursor, qid) -> list:
+    """Media resources resolved for one Wikidata item: videos, audio, images and documents.
+
+    One element per active resource, with ``id``, ``platform`` (youtube, commons or
+    internet_archive), ``kind`` (video, audio, image, document), ``identifier`` (the id on the
+    platform), ``title``, ``extension`` (lower case), ``property`` and ``property_label`` (the
+    Wikidata property the resource comes from) and ``urls``, a map from the type of an active
+    URL to the URL (the first of each type in display order). Videos first, then audio, images
+    and documents, YouTube before Commons before the Internet Archive.
+
+    A missing table (the resources are loaded by another project) is an empty list, never an
+    error of the block.
+    """
+    try:
+        cursor.execute("""
+            SELECT mr.ID_MEDIA_RESOURCE, mr.ID_PROPERTY, mr.SOURCE_PLATFORM, mr.SOURCE_IDENTIFIER,
+                   mr.RESOURCE_KIND, mr.RESOURCE_TITLE, mr.FILE_EXTENSION_PRIMARY,
+                   pm.PROPERTY_LABEL, u.URL_TYPE, u.URL
+            FROM T_WC_WIKIDATA_MEDIA_RESOURCE mr
+            LEFT JOIN T_WC_WIKIDATA_MEDIA_RESOURCE_URL u ON u.ID_MEDIA_RESOURCE = mr.ID_MEDIA_RESOURCE AND u.DELETED = 0 AND u.IS_ACTIVE = 1
+            LEFT JOIN T_WC_WIKIDATA_PROPERTY_METADATA pm ON pm.ID_PROPERTY = mr.ID_PROPERTY
+            WHERE mr.ID_WIKIDATA = %s AND mr.DELETED = 0 AND mr.IS_ACTIVE = 1
+            ORDER BY FIELD(mr.SOURCE_PLATFORM, 'youtube', 'commons', 'internet_archive'),
+                     FIELD(mr.RESOURCE_KIND, 'video', 'audio', 'image', 'document'),
+                     mr.ID_MEDIA_RESOURCE, u.DISPLAY_ORDER
+        """, (qid,))
+        rows = cursor.fetchall()
+    except Exception:
+        return []
+    resources = {}
+    for row in rows:
+        key = row.get("ID_MEDIA_RESOURCE")
+        if not key:
+            continue
+        resource = resources.setdefault(key, {
+            "id": key,
+            "platform": _text(row.get("SOURCE_PLATFORM")).strip(),
+            "kind": _text(row.get("RESOURCE_KIND")).strip(),
+            "identifier": _text(row.get("SOURCE_IDENTIFIER")).strip(),
+            "title": _text(row.get("RESOURCE_TITLE")).strip(),
+            "extension": _text(row.get("FILE_EXTENSION_PRIMARY")).strip().lower(),
+            "property": _text(row.get("ID_PROPERTY")).strip(),
+            "property_label": _text(row.get("PROPERTY_LABEL")).strip(),
+            "urls": {},
+        })
+        url_type, url = _text(row.get("URL_TYPE")).strip(), _text(row.get("URL")).strip()
+        if url_type and url and url_type not in resource["urls"]:
+            resource["urls"][url_type] = url
+    return list(resources.values())
