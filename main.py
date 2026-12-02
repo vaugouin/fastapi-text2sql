@@ -2435,6 +2435,165 @@ def _synthetic_image_path(cursor, item_class, item_id):
     return path.strip() if isinstance(path, str) and path.strip() else None
 
 
+# ---------------------------------------------------------------------------
+# page_details=1: what the entity pages of a web front show beside the record
+# ---------------------------------------------------------------------------
+# The movie, series, person, season and episode pages of the web front used to read these
+# blocks from the source tables. Process 76 of tmdb-movie-preprocess copies them into the
+# read-model (keywords, watch providers, release dates, country and language names,
+# translated season and episode titles). They are served on request only, with
+# page_details=1, because a conversational client has no use for a hundred release dates
+# in its context. None of these tables is open to the text-to-SQL search
+# (generated_sql_guard.READ_MODEL_TABLES). A table not built yet gives an empty block,
+# never an error of the record.
+
+_PAGE_DETAILS_WORK = {
+    "movie": ("ID_MOVIE", "T_WC_T2S_MOVIE_KEYWORD", "T_WC_T2S_MOVIE_PRODUCTION_COUNTRY",
+              "T_WC_T2S_MOVIE_SPOKEN_LANGUAGE", "T_WC_T2S_MOVIE_WATCH_PROVIDER"),
+    "serie": ("ID_SERIE", "T_WC_T2S_SERIE_KEYWORD", "T_WC_T2S_SERIE_PRODUCTION_COUNTRY",
+              "T_WC_T2S_SERIE_SPOKEN_LANGUAGE", "T_WC_T2S_SERIE_WATCH_PROVIDER"),
+}
+
+
+def _page_rows(cursor, sql, params=()):
+    """Rows of a page block; a table not built yet (MySQL error 1146) reads as no row."""
+    try:
+        cursor.execute(sql, params)
+        return list(cursor.fetchall())
+    except pymysql.err.ProgrammingError as exc:
+        if exc.args and exc.args[0] == 1146:
+            return []
+        raise
+
+
+def _page_country_code(value):
+    """A two-letter country code in upper case, or None for anything else."""
+    code = (value or "").strip().upper()
+    return code if len(code) == 2 and code.isalpha() else None
+
+
+def _page_country_name_sql(alias):
+    """The country name in the language of the page is chosen by localize_row: the English
+    name is the base column and the French one its _FR twin."""
+    return f"{alias}.COUNTRY_NAME_EN AS COUNTRY_NAME, {alias}.COUNTRY_NAME_FR AS COUNTRY_NAME_FR"
+
+
+def _page_language_names(cursor, codes, ui_language):
+    """Name of each language code, written in the language of the page, else in English,
+    else None (the caller then shows the code)."""
+    codes = sorted({c for c in codes if c})
+    if not codes:
+        return {}
+    marks = ", ".join(["%s"] * len(codes))
+    rows = _page_rows(cursor, f"""
+        SELECT LANG, LANG_DISPLAY, LANGUAGE_NAME FROM T_WC_T2S_LANGUAGE
+        WHERE LANG IN ({marks}) AND LANG_DISPLAY IN (%s, 'en')
+    """, (*codes, ui_language))
+    names = {}
+    for row in sorted(rows, key=lambda r: r["LANG_DISPLAY"] != ui_language):
+        if row.get("LANGUAGE_NAME") and row["LANG"] not in names:
+            names[row["LANG"]] = row["LANGUAGE_NAME"]
+    return names
+
+
+def _page_details(cursor, kind, item_id, record, ui_language, watch_country=None):
+    """The page blocks of one movie or series, to merge into its response.
+
+    Returns ORIGINAL_LANGUAGE_NAME, keywords (ID_KEYWORD, KEYWORD_NAME), production_country_names
+    (COUNTRY_CODE, COUNTRY_NAME), spoken_language_names (LANG, LANGUAGE_NAME), finance (the
+    budgets and box office of Wikidata, by place and date), watch_country and watch_providers
+    (the providers of that country only, none without a country), and for a movie
+    release_dates (every country, the watch country first) and reception (labels stated by the
+    Wikipedia article, with the sentence that states each, and the CinemaScore grade).
+    Names follow ui_language, the English one where no translation exists."""
+    id_col, keyword_table, country_table, language_table, provider_table = _PAGE_DETAILS_WORK[kind]
+    result = {}
+    keywords = _page_rows(cursor, f"""
+        SELECT k.ID_KEYWORD, k.KEYWORD_NAME, k.KEYWORD_NAME_FR
+        FROM {keyword_table} j JOIN T_WC_T2S_KEYWORD k ON k.ID_KEYWORD = j.ID_KEYWORD
+        WHERE j.{id_col} = %s ORDER BY j.DISPLAY_ORDER, k.ID_KEYWORD
+    """, (item_id,))
+    result["keywords"] = keywords
+    result["production_country_names"] = _page_rows(cursor, f"""
+        SELECT UPPER(pc.COUNTRY_CODE) AS COUNTRY_CODE, {_page_country_name_sql('c')}
+        FROM {country_table} pc LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = UPPER(pc.COUNTRY_CODE)
+        WHERE pc.{id_col} = %s AND COALESCE(pc.DELETED, 0) = 0 ORDER BY pc.ID_ROW
+    """, (item_id,))
+    spoken = _page_rows(cursor, f"""
+        SELECT SPOKEN_LANGUAGE FROM {language_table}
+        WHERE {id_col} = %s AND COALESCE(DELETED, 0) = 0 ORDER BY DISPLAY_ORDER, ID_ROW
+    """, (item_id,))
+    original = record.get("ORIGINAL_LANGUAGE")
+    names = _page_language_names(cursor, [r["SPOKEN_LANGUAGE"] for r in spoken] + [original], ui_language)
+    result["ORIGINAL_LANGUAGE_NAME"] = names.get(original)
+    result["spoken_language_names"] = [
+        {"LANG": r["SPOKEN_LANGUAGE"], "LANGUAGE_NAME": names.get(r["SPOKEN_LANGUAGE"])} for r in spoken]
+    result["finance"] = _page_rows(cursor, """
+        SELECT f.FINANCE_KIND, f.AMOUNT, f.CURRENCY_CODE, f.ID_CURRENCY, f.ID_PLACE_WIKIDATA, f.ID_LOCATION,
+               f.IS_WORLDWIDE, f.DAT_POINT, f.POINT_PRECISION, f.DAT_START, f.DAT_END,
+               l.LOCATION_NAME, l.LOCATION_NAME_FR
+        FROM T_WC_T2S_WORK_FINANCE f LEFT JOIN T_WC_T2S_LOCATION l ON l.ID_LOCATION = f.ID_LOCATION
+        WHERE f.ITEM_TYPE = %s AND f.ID_ITEM = %s AND f.AMOUNT > 0
+        ORDER BY f.FINANCE_KIND DESC, f.IS_WORLDWIDE DESC, f.ID_PLACE_WIKIDATA IS NULL, f.AMOUNT DESC
+    """, (kind, item_id))
+    country = _page_country_code(watch_country)
+    result["watch_country"] = country
+    result["watch_providers"] = _page_rows(cursor, f"""
+        SELECT ID_PROVIDER, PROVIDER_NAME, LOGO_PATH, MONETIZATION_TYPE, PROVIDER_DISPLAY_PRIORITY,
+               TMDB_LINK, DISPLAY_ORDER, TIM_PROVIDER_UPDATED
+        FROM {provider_table}
+        WHERE {id_col} = %s AND COUNTRY_CODE = %s
+        ORDER BY CASE MONETIZATION_TYPE WHEN 'flatrate' THEN 1 WHEN 'free' THEN 2 WHEN 'ads' THEN 3
+                 WHEN 'rent' THEN 4 WHEN 'buy' THEN 5 ELSE 6 END,
+                 COALESCE(PROVIDER_DISPLAY_PRIORITY, 2147483647), COALESCE(DISPLAY_ORDER, 2147483647), ID_PROVIDER
+    """, (item_id, country)) if country else []
+    if kind == "movie":
+        result["release_dates"] = _page_rows(cursor, f"""
+            SELECT r.COUNTRY_CODE, {_page_country_name_sql('c')}, r.LANG, r.CERTIFICATION, r.NOTE,
+                   r.RELEASE_DATE_RAW, r.TIM_RELEASE, r.RELEASE_TYPE, r.DESCRIPTORS_JSON, r.DISPLAY_ORDER
+            FROM T_WC_T2S_MOVIE_RELEASE_DATE r LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = r.COUNTRY_CODE
+            WHERE r.ID_MOVIE = %s
+            ORDER BY CASE WHEN r.COUNTRY_CODE = %s THEN 0 ELSE 1 END, r.COUNTRY_CODE, r.RELEASE_TYPE,
+                     CASE WHEN r.TIM_RELEASE IS NULL THEN 1 ELSE 0 END, r.TIM_RELEASE, r.DISPLAY_ORDER, r.ID_SOURCE_ROW
+        """, (item_id, country or ""))
+        labels = _page_rows(cursor, """
+            SELECT d.ID_RECEPTION_LABEL, d.LABEL_CODE, d.LABEL_NAME, d.LABEL_NAME_FR, l.DETAIL, l.EVIDENCE
+            FROM T_WC_T2S_MOVIE_RECEPTION_LABEL l
+            JOIN T_WC_T2S_RECEPTION_LABEL d ON d.ID_RECEPTION_LABEL = l.ID_RECEPTION_LABEL
+            WHERE l.ID_MOVIE = %s AND l.DELETED = 0 AND d.DELETED = 0
+            ORDER BY d.DISPLAY_ORDER, d.ID_RECEPTION_LABEL
+        """, (item_id,))
+        grade = _page_rows(cursor, """
+            SELECT CINEMASCORE FROM T_WC_T2S_MOVIE_RECEPTION
+            WHERE ID_MOVIE = %s AND DELETED = 0 ORDER BY ID_ROW LIMIT 1
+        """, (item_id,))
+        result["reception"] = {"labels": labels, "CINEMASCORE": (grade[0]["CINEMASCORE"] if grade else None)}
+    return result
+
+
+def _page_lang_titles(cursor, rows, table, id_col, title_col, ui_language):
+    """Put the translated title and overview of each row (seasons or episodes) in place of the
+    English ones, for a page in another language. A row with no translation, or an empty one,
+    keeps its English text."""
+    if ui_language == DEFAULT_UI_LANGUAGE or not rows:
+        return
+    ids = [r[id_col] for r in rows if isinstance(r, dict) and r.get(id_col) is not None]
+    if not ids:
+        return
+    marks = ", ".join(["%s"] * len(ids))
+    found = {r[id_col]: r for r in _page_rows(cursor, f"""
+        SELECT {id_col}, {title_col}, OVERVIEW FROM {table} WHERE LANG = %s AND {id_col} IN ({marks})
+    """, (ui_language, *ids))}
+    for row in rows:
+        lang_row = found.get(row.get(id_col)) if isinstance(row, dict) else None
+        if not lang_row:
+            continue
+        for col in (title_col, "OVERVIEW"):
+            value = lang_row.get(col)
+            if col in row and isinstance(value, str) and value.strip():
+                row[col] = value
+
+
 class TextExpr(BaseModel):
     text: str
     sql_query: str = ""
@@ -7799,7 +7958,7 @@ def _collection_context(cursor, entity_type, entity_id, ui_language="en"):
 
 
 @app.get("/movies/{id}", summary="Movie full detail", response_class=RoundedJSONResponse)
-async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", api_key: str = Depends(get_api_key)):
+async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", page_details: int = 0, watch_country: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a movie plus embedded relations: genres, production
     companies, production countries, spoken languages, topics, lists, collections,
     movements, technicals, awards, nominations, the works it is based on (based_on),
@@ -7920,7 +8079,16 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
     the last crawl attempt (later than wikipedia_updated_at means recent attempts failed),
     and the language those two arrays were actually served in. The wikipedia_* fields are
     null when the entity has no ID_WIKIDATA. Returned on the full response only, not on a
-    ?collection= targeted page."""
+    ?collection= targeted page.
+
+    page_details=1 adds the blocks a web page shows beside the record (HTTP only, not on a
+    ?collection= targeted page): ORIGINAL_LANGUAGE_NAME, keywords, production_country_names,
+    spoken_language_names, finance (Wikidata budgets and box office by place and date),
+    watch_country and watch_providers (the providers of the two-letter country given in
+    watch_country, none without one), and for a movie release_dates (every country, the watch
+    country first) and reception (labels with the sentence of the article that states each,
+    and the CinemaScore grade). Names follow ui_language, the English one where no
+    translation exists. See _page_details."""
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
@@ -8172,6 +8340,9 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
         }
         _attach_wikipedia_page(result, wikipedia_page)
         _attach_wikipedia_mentions(result, data)
+        if page_details:
+            with conn.cursor() as cursor:
+                result.update(_page_details(cursor, "movie", id, movie, ui_language, watch_country))
         logs.log_usage("movies", {"id": id, "response": result}, strapiversion)
         apply_localized_main_image(result, posters, "POSTER_PATH", ui_language)
         apply_localized_related_images(conn, _localized_image_groups(data, kinds), ui_language)
@@ -8183,7 +8354,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
 
 
 @app.get("/series/{id}", summary="TV series full detail", response_class=RoundedJSONResponse)
-async def get_series(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", api_key: str = Depends(get_api_key)):
+async def get_series(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", page_details: int = 0, watch_country: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a TV series plus embedded relations: genres, production
     companies, networks, production countries, spoken languages, topics, lists,
     collections, movements, awards, nominations, the works it is based on (based_on),
@@ -8309,7 +8480,15 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
     the last crawl attempt (later than wikipedia_updated_at means recent attempts failed),
     and the language those two arrays were actually served in. The wikipedia_* fields are
     null when the entity has no ID_WIKIDATA. Returned on the full response only, not on a
-    ?collection= targeted page."""
+    ?collection= targeted page.
+
+    page_details=1 adds the blocks a web page shows beside the record (HTTP only, not on a
+    ?collection= targeted page): ORIGINAL_LANGUAGE_NAME, keywords, production_country_names,
+    spoken_language_names, finance (Wikidata budgets and box office by place and date),
+    watch_country and watch_providers (the providers of the two-letter country given in
+    watch_country, none without one). Names follow ui_language, the English one where no
+    translation exists. The seasons carry their translated SEASON_TITLE and OVERVIEW when the
+    page is in another language and a translation exists. See _page_details."""
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
@@ -8569,10 +8748,15 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
         }
         _attach_wikipedia_page(result, wikipedia_page)
         _attach_wikipedia_mentions(result, data)
+        if page_details:
+            with conn.cursor() as cursor:
+                result.update(_page_details(cursor, "serie", id, serie, ui_language, watch_country))
         logs.log_usage("series", {"id": id, "response": result}, strapiversion)
         apply_localized_main_image(result, posters, "POSTER_PATH", ui_language)
         apply_localized_related_images(conn, _localized_image_groups(data, kinds), ui_language)
         apply_localized_text(result, conn, "T_WC_T2S_SERIE_LANG", "ID_SERIE", id, ui_language)
+        with conn.cursor() as cursor:
+            _page_lang_titles(cursor, result.get("seasons"), "T_WC_T2S_SEASON_LANG", "ID_SEASON", "SEASON_TITLE", ui_language)
         localize_response(result, ui_language)
         return _strip_tmdb_rating(result)
     finally:
@@ -8863,6 +9047,12 @@ async def get_season(id_serie: int, season_number: int, ui_language: Optional[st
         groups = _localized_image_groups(data, kinds)
         groups.setdefault("serie", []).append(result["series"])
         apply_localized_related_images(conn, groups, ui_language)
+        # Translated season and episode titles and overviews (process 76 of the preprocess),
+        # the English ones where no translation exists.
+        with conn.cursor() as cursor:
+            _page_lang_titles(cursor, [result, *(result.get("seasons") or []), result.get("season_previous"), result.get("season_next")],
+                              "T_WC_T2S_SEASON_LANG", "ID_SEASON", "SEASON_TITLE", ui_language)
+            _page_lang_titles(cursor, result.get("episodes"), "T_WC_T2S_EPISODE_LANG", "ID_EPISODE", "EPISODE_TITLE", ui_language)
         localize_response(result, ui_language)
         return _strip_tmdb_rating(result)
     finally:
@@ -9160,6 +9350,12 @@ async def get_episode(
         groups.setdefault("season", []).append(result["season"])
         groups.setdefault("serie", []).append(result["series"])
         apply_localized_related_images(conn, groups, ui_language)
+        # Translated episode and season titles and overviews (process 76 of the preprocess),
+        # the English ones where no translation exists.
+        with conn.cursor() as cursor:
+            _page_lang_titles(cursor, [result, result.get("episode_previous"), result.get("episode_next")],
+                              "T_WC_T2S_EPISODE_LANG", "ID_EPISODE", "EPISODE_TITLE", ui_language)
+            _page_lang_titles(cursor, [result.get("season")], "T_WC_T2S_SEASON_LANG", "ID_SEASON", "SEASON_TITLE", ui_language)
         localize_response(result, ui_language)
         return _strip_tmdb_rating(result)
     finally:
@@ -11123,6 +11319,28 @@ def _wikidata_statements_response(qid: str, ui_language: str, excluded: list) ->
             result = wikidata_statements.fetch_statements(cursor, qid, ui_language, excluded)
             result["media_resources"] = wikidata_statements.fetch_media_resources(cursor, qid)
             return result
+    finally:
+        conn.close()
+
+
+@app.get("/countries", summary="Country names, for a country selector", response_class=RoundedJSONResponse)
+async def get_countries(ui_language: Optional[str] = "en", api_key: str = Depends(get_api_key)):
+    """Return every country a page may offer in a country selector (the watch providers of a
+    movie or a series are given per country): COUNTRY_CODE (two letters, upper case) and
+    COUNTRY_NAME in ui_language (French for fr, English otherwise, the other one when a name
+    is missing), sorted by that name. The list is T_WC_T2S_COUNTRY, copied by process 76 of
+    tmdb-movie-preprocess; it is empty before that process has run once."""
+    ui_language = normalize_ui_language(ui_language)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            rows = _page_rows(cursor, f"SELECT COUNTRY_CODE, {_page_country_name_sql('c')} FROM T_WC_T2S_COUNTRY c")
+        for row in rows:
+            localize_row(row, ui_language)
+            if not (row.get("COUNTRY_NAME") or "").strip():
+                row["COUNTRY_NAME"] = row["COUNTRY_CODE"]
+        rows.sort(key=lambda r: (r["COUNTRY_NAME"].casefold(), r["COUNTRY_CODE"]))
+        return {"countries": rows}
     finally:
         conn.close()
 

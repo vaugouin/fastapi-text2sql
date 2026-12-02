@@ -97,4 +97,49 @@ ok(lookup(found, "T_WC_T2S_COLLECTION", "ID_T2S_COLLECTION", "COLLECTION_SOURCE"
 ok(lookup(FakeCursor([]), "T_WC_T2S_LIST", "ID_T2S_LIST", "LIST_SOURCE", "list", 10) == 0, "source record not copied: 0, which no row carries")
 ok(SRC.index('@app.get("/characters/by-name"') > 0 and '"/receptions/{id}"' in SRC, "reception and character routes exist")
 
+# --- page_details=1: the page blocks of a movie or a series ---------------------------------
+import types
+
+
+class MissingTable(Exception):
+    pass
+
+
+ns["pymysql"] = types.SimpleNamespace(err=types.SimpleNamespace(ProgrammingError=MissingTable))
+ns["DEFAULT_UI_LANGUAGE"] = "en"
+cur = FakeCursor([
+    ("FROM T_WC_T2S_MOVIE_KEYWORD", [{"ID_KEYWORD": 5, "KEYWORD_NAME": "heist", "KEYWORD_NAME_FR": "braquage"}]),
+    ("FROM T_WC_T2S_MOVIE_PRODUCTION_COUNTRY", [{"COUNTRY_CODE": "US", "COUNTRY_NAME": "United States", "COUNTRY_NAME_FR": "Etats-Unis"}]),
+    ("FROM T_WC_T2S_MOVIE_SPOKEN_LANGUAGE", [{"SPOKEN_LANGUAGE": "en"}, {"SPOKEN_LANGUAGE": "xx"}]),
+    ("FROM T_WC_T2S_LANGUAGE", [{"LANG": "en", "LANG_DISPLAY": "en", "LANGUAGE_NAME": "English"},
+                                {"LANG": "en", "LANG_DISPLAY": "fr", "LANGUAGE_NAME": "Anglais"}]),
+    ("FROM T_WC_T2S_MOVIE_WATCH_PROVIDER", [{"ID_PROVIDER": 8, "PROVIDER_NAME": "Netflix"}]),
+    ("FROM T_WC_T2S_MOVIE_RECEPTION WHERE", [{"CINEMASCORE": "A"}]),
+])
+blocks = ns["_page_details"](cur, "movie", 603, {"ORIGINAL_LANGUAGE": "en"}, "fr", " fr ")
+ok(blocks["ORIGINAL_LANGUAGE_NAME"] == "Anglais", "language name in the language of the page first")
+ok(blocks["spoken_language_names"] == [{"LANG": "en", "LANGUAGE_NAME": "Anglais"}, {"LANG": "xx", "LANGUAGE_NAME": None}], "unknown language: no name, the code stays")
+ok(blocks["watch_country"] == "FR" and blocks["watch_providers"][0]["PROVIDER_NAME"] == "Netflix", "providers of the watch country")
+ok(any("COUNTRY_CODE = %s" in q and "WATCH_PROVIDER" in q for q in cur.asked), "providers filtered on the country")
+ok(blocks["reception"]["CINEMASCORE"] == "A" and "release_dates" in blocks, "movie: release dates and reception")
+ok(ns["localize_row"](dict(blocks["keywords"][0]), "fr")["KEYWORD_NAME"] == "braquage", "keyword name collapses to French")
+none = ns["_page_details"](FakeCursor([]), "serie", 1, {}, "en", "France")
+ok(none["watch_country"] is None and none["watch_providers"] == [] and "release_dates" not in none, "no valid country: no provider; a series has no release dates")
+
+
+class MissingCursor(FakeCursor):
+    def execute(self, sql, params=()):
+        raise MissingTable(1146, "Table doesn't exist")
+
+
+ok(ns["_page_details"](MissingCursor([]), "movie", 1, {}, "en", "US")["keywords"] == [], "table not built yet: empty block")
+seasons = [{"ID_SEASON": 1, "SEASON_TITLE": "Season 1", "OVERVIEW": "en"}, {"ID_SEASON": 2, "SEASON_TITLE": "Season 2", "OVERVIEW": "en2"}, None]
+ns["_page_lang_titles"](FakeCursor([("FROM T_WC_T2S_SEASON_LANG", [{"ID_SEASON": 1, "SEASON_TITLE": "Saison 1", "OVERVIEW": ""}])]),
+                        seasons, "T_WC_T2S_SEASON_LANG", "ID_SEASON", "SEASON_TITLE", "fr")
+ok(seasons[0] == {"ID_SEASON": 1, "SEASON_TITLE": "Saison 1", "OVERVIEW": "en"} and seasons[1]["SEASON_TITLE"] == "Season 2", "translated title, empty overview keeps English")
+quiet = FakeCursor([])
+ns["_page_lang_titles"](quiet, seasons, "T_WC_T2S_SEASON_LANG", "ID_SEASON", "SEASON_TITLE", "en")
+ok(quiet.asked == [], "English page: nothing read")
+ok('@app.get("/countries"' in SRC and "page_details: int = 0, watch_country" in SRC, "countries route and page_details option exist")
+
 print(f"OK: {checks} checks")
