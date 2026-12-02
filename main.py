@@ -2358,7 +2358,8 @@ def _attach_card_fields(cursor, data, kinds, row_detail):
     if str(row_detail or "").strip().lower() != "card":
         return
     for name, rows in data.items():
-        source = _CARD_SOURCES.get(kinds.get(name))
+        # Only the record's own lists: the Wikipedia mention lists are link lists, never cards.
+        source = None if name.startswith("mention") else _CARD_SOURCES.get(kinds.get(name))
         if not source or not rows:
             continue
         table, lang_table, genre_table, id_col = source
