@@ -112,6 +112,28 @@ CREATE TABLE `T_WC_T2S_CACHE` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_CASTING_STATUS` (
+  `ID_CASTING_STATUS` int(11) NOT NULL AUTO_INCREMENT,
+  `STATUS_CODE` varchar(20) NOT NULL,
+  `STATUS_NAME` varchar(100) DEFAULT NULL,
+  `STATUS_NAME_FR` varchar(100) DEFAULT NULL,
+  `DESCRIPTION` varchar(500) DEFAULT NULL,
+  `CANDIDATE_COUNT` int(11) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_CASTING_STATUS`),
+  UNIQUE KEY `STATUS_CODE` (`STATUS_CODE`),
+  KEY `DELETED` (`DELETED`),
+  KEY `DISPLAY_ORDER` (`DISPLAY_ORDER`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_CHARACTER` (
   `ID_CHARACTER` int(11) NOT NULL AUTO_INCREMENT,
   `CAST_CHARACTER` varchar(600) DEFAULT NULL,
@@ -597,13 +619,13 @@ CREATE TABLE `T_WC_T2S_EVALUATION` (
   `ASSERTIONS_QUERY_RESULT` mediumtext DEFAULT NULL,
   `ASSERTIONS_ENTITY_EXTRACTION` mediumtext DEFAULT NULL,
   `ASSERTIONS_SQL_QUERY` mediumtext DEFAULT NULL,
-  `ASSERTIONS_RESULT_SHAPE` mediumtext DEFAULT NULL COMMENT 'FASTAPI-TEXT2SQL-349 : assertion sur l indice de rendu (result_kind / representation / unit), hors score, lue par check-result-shape.py',
+  `ASSERTIONS_RESULT_SHAPE` mediumtext DEFAULT NULL COMMENT 'Assertion sur l indice de rendu (result_kind / representation / unit), hors score, lue par check-result-shape.py',
   `ASSERTION_REFRESH_SQL` mediumtext DEFAULT NULL COMMENT 'SQL canonique (SELECT une colonne ID ... ORDER BY ... LIMIT N) rejoue chaque jour pour reconstruire ASSERTIONS_QUERY_RESULT ; NULL = eval statique',
   `ASSERTION_REFRESH_LAST` datetime DEFAULT NULL COMMENT 'Date du dernier passage du job de refresh (fraicheur de l assertion)',
   `RESOLUTION_MODE` varchar(10) DEFAULT NULL COMMENT 'Mode qui doit resoudre la question : standard (sans escalade), complex (escalade indispensable), any (aucune attente). NULL = any.',
-  `INPUT_KIND` varchar(10) DEFAULT NULL COMMENT 'FASTAPI-TEXT2SQL-277 : image = la question part de INPUT_IMAGE_PATH ; NULL = question texte',
-  `INPUT_IMAGE_PATH` varchar(255) DEFAULT NULL COMMENT 'FASTAPI-TEXT2SQL-277 : chemin de l image relatif a la racine des fixtures de l evaluateur (vision/<fichier>), jamais un image_ref de l API',
-  `ASSERTIONS_VISION_IDENTIFICATION` mediumtext DEFAULT NULL COMMENT 'FASTAPI-TEXT2SQL-277 : identification attendue (JSON type, id, title, original_title, year), notee hors ASSERTIONS_TOTAL_SCORE',
+  `INPUT_KIND` varchar(10) DEFAULT NULL COMMENT 'image = la question part de INPUT_IMAGE_PATH ; NULL = question texte',
+  `INPUT_IMAGE_PATH` varchar(255) DEFAULT NULL COMMENT 'Chemin de l image relatif a la racine des fixtures de l evaluateur (vision/<fichier>), jamais un image_ref de l API',
+  `ASSERTIONS_VISION_IDENTIFICATION` mediumtext DEFAULT NULL COMMENT 'Identification attendue (JSON type, id, title, original_title, year), notee hors ASSERTIONS_TOTAL_SCORE',
   PRIMARY KEY (`ID_T2S_EVALUATION`),
   KEY `IS_SAMPLE` (`IS_SAMPLE`),
   KEY `ID_T2S_EVALUATION_CATEGORY` (`ID_T2S_EVALUATION_CATEGORY`),
@@ -666,10 +688,10 @@ CREATE TABLE `T_WC_T2S_EVALUATION_EXECUTION` (
   `COMPLEX_MODEL` varchar(50) DEFAULT NULL,
   `RESULT_ENTITY_MODEL` varchar(50) DEFAULT NULL COMMENT 'Modele de la tache result_entity pour ce passage (-234). NULL = ligne ecrite avant que la colonne existe, pas gpt-4o.',
   `ANSWER_SINGLE_VALUE_MODEL` varchar(50) DEFAULT NULL COMMENT 'Modele de la tache answer_single_value pour ce passage (-234). NULL = ligne ecrite avant que la colonne existe, pas gpt-4o.',
-  `VISION_MODEL` varchar(50) DEFAULT NULL COMMENT 'FASTAPI-TEXT2SQL-277 : modele de vision du passage. NULL = evaluation texte ou ligne anterieure a la colonne.',
-  `CACHE_PASS` tinyint(1) DEFAULT NULL COMMENT 'TEXT2SQL-EVAL-007 : 1 = reponse servie par le cache apres un appel de chauffe (--cache-pass). NULL ou 0 = passage normal.',
-  `FLEX_PROCESSING` tinyint(1) DEFAULT NULL COMMENT 'Campagne lancee en OpenAI Flex processing (TEXT2SQL-EVAL-002). 1 = Flex ; NULL ou 0 = tarif standard.',
-  `FLEX_FALLBACK_COUNT` smallint(6) DEFAULT NULL COMMENT 'Appels LLM de la requete passes au tarif standard apres echec des essais Flex (TEXT2SQL-EVAL-002). NULL = pas de Flex.',
+  `VISION_MODEL` varchar(50) DEFAULT NULL COMMENT 'Modele de vision du passage. NULL = evaluation texte ou ligne anterieure a la colonne.',
+  `CACHE_PASS` tinyint(1) DEFAULT NULL COMMENT '1 = reponse servie par le cache apres un appel de chauffe (--cache-pass). NULL ou 0 = passage normal.',
+  `FLEX_PROCESSING` tinyint(1) DEFAULT NULL COMMENT 'Campagne lancee en OpenAI Flex processing. 1 = Flex ; NULL ou 0 = tarif standard.',
+  `FLEX_FALLBACK_COUNT` smallint(6) DEFAULT NULL COMMENT 'Appels LLM de la requete passes au tarif standard apres echec des essais Flex. NULL = pas de Flex.',
   `JSON_RESULT` mediumtext DEFAULT NULL,
   `TIM_EXECUTION` datetime DEFAULT NULL,
   `ENTITY_EXTRACTION_COST` double DEFAULT NULL,
@@ -688,7 +710,7 @@ CREATE TABLE `T_WC_T2S_EVALUATION_EXECUTION` (
   `COMPLEX_QUESTION_PROCESSING_TIME` double DEFAULT NULL,
   `COMPLEX_MODEL_USED` int(5) DEFAULT NULL COMMENT 'L escalade vers le modele fort a-t-elle servi (1/0). Couvre les chemins que COMPLEX_QUESTION_PROCESSING_TIME rate, dont la reponse scalaire directe.',
   `ANSWER_SINGLE_VALUE_PROCESSING_TIME` double DEFAULT NULL COMMENT 'Temps de la reponse scalaire directe, quand le SQL a rendu une cellule unique valant 0. 0 quand ce chemin n a pas tire.',
-  `VISION_IDENTIFICATION_PROCESSING_TIME` double DEFAULT NULL COMMENT 'FASTAPI-TEXT2SQL-277 : temps de la tache de vision, en secondes',
+  `VISION_IDENTIFICATION_PROCESSING_TIME` double DEFAULT NULL COMMENT 'Temps de la tache de vision, en secondes',
   `RESOLUTION_MODE` varchar(10) DEFAULT NULL COMMENT 'Mode declare par la banque AU MOMENT DE CE PASSAGE. Copie exprès : requalifier une evaluation plus tard ne doit pas reecrire le sens des campagnes deja jouees.',
   `RESOLUTION_MODE_RESPECTED` int(5) DEFAULT NULL COMMENT 'Le mode declare a-t-il ete respecte (1/0). NULL quand le mode vaut any ou n est pas declare. Volontairement separe de ASSERTIONS_TOTAL_SCORE, qui doit rester comparable entre campagnes.',
   `FIRST_PASS_FAILURE_CODE` varchar(120) DEFAULT NULL,
@@ -703,7 +725,7 @@ CREATE TABLE `T_WC_T2S_EVALUATION_EXECUTION` (
   `ASSERTIONS_SQL_QUERY_SCORE` double DEFAULT NULL,
   `ASSERTIONS_RESULT_SCORE` double DEFAULT NULL,
   `ASSERTIONS_TOTAL_SCORE` double DEFAULT NULL,
-  `ASSERTIONS_VISION_IDENTIFICATION_SCORE` double DEFAULT NULL COMMENT 'FASTAPI-TEXT2SQL-277 : 1/0 sur ASSERTIONS_VISION_IDENTIFICATION, hors ASSERTIONS_TOTAL_SCORE. NULL = pas d assertion de vision.',
+  `ASSERTIONS_VISION_IDENTIFICATION_SCORE` double DEFAULT NULL COMMENT '1/0 sur ASSERTIONS_VISION_IDENTIFICATION, hors ASSERTIONS_TOTAL_SCORE. NULL = pas d assertion de vision.',
   `ASSERTIONS_RESULT_DETAILED` varchar(2000) DEFAULT NULL,
   `DELETED` int(5) DEFAULT NULL,
   `DISPLAY_ORDER` int(5) DEFAULT NULL,
@@ -790,8 +812,8 @@ CREATE TABLE `T_WC_T2S_FEEDBACK` (
   `TIM_CREATED` datetime DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL COMMENT 'Back-office audit column, written by the update and soft delete of the t2s-back screen',
-  `QUESTION_HTML` varchar(2000) GENERATED ALWAYS AS (replace(replace(replace(replace(replace(replace(left(`QUESTION`,300),'&','&amp;'),'#','&#035;'),'{','&#123;'),'<','&lt;'),'>','&gt;'),'"','&quot;')) VIRTUAL COMMENT 'Escaped start of QUESTION for the t2s-back list (T2S-BACK-011)',
-  `COMMENT_HTML` varchar(2000) GENERATED ALWAYS AS (replace(replace(replace(replace(replace(replace(left(`COMMENT`,300),'&','&amp;'),'#','&#035;'),'{','&#123;'),'<','&lt;'),'>','&gt;'),'"','&quot;')) VIRTUAL COMMENT 'Escaped start of COMMENT for the t2s-back list (T2S-BACK-011)',
+  `QUESTION_HTML` varchar(2000) GENERATED ALWAYS AS (replace(replace(replace(replace(replace(replace(left(`QUESTION`,300),'&','&amp;'),'#','&#035;'),'{','&#123;'),'<','&lt;'),'>','&gt;'),'"','&quot;')) VIRTUAL COMMENT 'Escaped start of QUESTION for the back-office list',
+  `COMMENT_HTML` varchar(2000) GENERATED ALWAYS AS (replace(replace(replace(replace(replace(replace(left(`COMMENT`,300),'&','&amp;'),'#','&#035;'),'{','&#123;'),'<','&lt;'),'>','&gt;'),'"','&quot;')) VIRTUAL COMMENT 'Escaped start of COMMENT for the back-office list',
   PRIMARY KEY (`ID_FEEDBACK`),
   KEY `QUESTION_HASHED` (`QUESTION_HASHED`),
   KEY `REQUEST_ID` (`REQUEST_ID`),
@@ -918,6 +940,27 @@ CREATE TABLE `T_WC_T2S_GROUP_SERIE` (
   KEY `ID_SERIE` (`ID_SERIE`),
   KEY `DELETED` (`DELETED`),
   KEY `MEMBER_COUNT` (`MEMBER_COUNT`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_INFLUENCE_RELATION` (
+  `ID_INFLUENCE_RELATION` int(11) NOT NULL AUTO_INCREMENT,
+  `RELATION_CODE` varchar(20) NOT NULL,
+  `RELATION_NAME` varchar(100) DEFAULT NULL,
+  `RELATION_NAME_FR` varchar(100) DEFAULT NULL,
+  `DESCRIPTION` varchar(500) DEFAULT NULL,
+  `ROW_COUNT` int(11) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_INFLUENCE_RELATION`),
+  UNIQUE KEY `RELATION_CODE` (`RELATION_CODE`),
+  KEY `DELETED` (`DELETED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -1276,6 +1319,39 @@ CREATE TABLE `T_WC_T2S_MOVIE_AWARD` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_CASTING_CANDIDATE` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_MOVIE.ID_MOVIE, NULL when the Wikipedia page has no movie there',
+  `ID_WIKIDATA` varchar(20) NOT NULL COMMENT 'Qid of the film',
+  `ID_CASTING_STATUS` int(11) NOT NULL,
+  `PERSON_NAME` varchar(200) NOT NULL COMMENT 'name as written on the page',
+  `ID_PERSON` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_PERSON.ID_PERSON when resolved',
+  `PERSON_ID_WIKIDATA` varchar(20) DEFAULT NULL COMMENT 'Qid of the person, from a link of the page',
+  `CHARACTER_NAME` varchar(300) DEFAULT NULL COMMENT 'the role as the page names it (a character, or the lead, the villain); NULL when unnamed',
+  `TAKEN_BY_NAME` varchar(200) DEFAULT NULL COMMENT 'who finally played the role, when the page says so in the same passage',
+  `TAKEN_BY_ID_PERSON` int(11) DEFAULT NULL,
+  `TAKEN_BY_ID_WIKIDATA` varchar(20) DEFAULT NULL,
+  `EVIDENCE` text DEFAULT NULL COMMENT 'clause of the page that states the row, word for word',
+  `LANG` varchar(2) DEFAULT NULL COMMENT 'language of the page read',
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_WIKIDATA_PERSON_STATUS` (`ID_WIKIDATA`,`PERSON_NAME`(150),`ID_CASTING_STATUS`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_PERSON` (`ID_PERSON`),
+  KEY `PERSON_ID_WIKIDATA` (`PERSON_ID_WIKIDATA`),
+  KEY `ID_CASTING_STATUS` (`ID_CASTING_STATUS`),
+  KEY `TAKEN_BY_ID_PERSON` (`TAKEN_BY_ID_PERSON`),
+  KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_MOVIE_CHARACTER` (
   `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
   `ID_MOVIE` int(11) NOT NULL,
@@ -1552,6 +1628,56 @@ CREATE TABLE `T_WC_T2S_MOVIE_PRODUCTION_COUNTRY` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_PRODUCTION_LABEL` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_MOVIE.ID_MOVIE, NULL when the Wikipedia page has no movie there',
+  `ID_WIKIDATA` varchar(20) NOT NULL,
+  `ID_PRODUCTION_LABEL` int(11) NOT NULL,
+  `DETAIL` varchar(500) DEFAULT NULL COMMENT 'who replaced whom, who was hurt, cause of a halt',
+  `EVIDENCE` text DEFAULT NULL COMMENT 'clause of the page that states the event, word for word',
+  `LANG` varchar(2) DEFAULT NULL COMMENT 'language of the page read',
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_WIKIDATA_LABEL` (`ID_WIKIDATA`,`ID_PRODUCTION_LABEL`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_PRODUCTION_LABEL` (`ID_PRODUCTION_LABEL`),
+  KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_PRODUCTION_READ` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_MOVIE.ID_MOVIE, NULL when the Wikipedia page has no movie there',
+  `ID_WIKIDATA` varchar(20) NOT NULL,
+  `LANG` varchar(2) NOT NULL COMMENT 'language of the page read',
+  `TEXT_HASH` char(64) DEFAULT NULL COMMENT 'SHA-256 of the text sent to the model (lead and production sections)',
+  `MODEL` varchar(50) DEFAULT NULL,
+  `PROMPT_VERSION` varchar(20) DEFAULT NULL,
+  `TIM_READ` datetime DEFAULT NULL,
+  `CANDIDATE_COUNT` int(5) DEFAULT NULL,
+  `LABEL_COUNT` int(5) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_WIKIDATA_LANG` (`ID_WIKIDATA`,`LANG`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `TIM_READ` (`TIM_READ`),
+  KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_MOVIE_RECEPTION` (
   `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
   `ID_MOVIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_MOVIE.ID_MOVIE, NULL when the Wikipedia page has no movie there',
@@ -1676,6 +1802,32 @@ CREATE TABLE `T_WC_T2S_MOVIE_SIMILAR` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_SONG` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_MOVIE.ID_MOVIE',
+  `MOVIE_ID_WIKIDATA` varchar(20) NOT NULL,
+  `ID_SONG` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_SONG.ID_SONG',
+  `SONG_ID_WIKIDATA` varchar(20) NOT NULL,
+  `SOURCE` varchar(20) NOT NULL COMMENT 'wikipedia_link, wikidata or llm',
+  `LANG` varchar(2) DEFAULT NULL COMMENT 'language of the Wikipedia page for wikipedia_link and llm',
+  `EVIDENCE` text DEFAULT NULL COMMENT 'clause of the page, for llm',
+  `DELETED` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_MOVIE_SONG` (`MOVIE_ID_WIKIDATA`,`SONG_ID_WIKIDATA`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_SONG` (`ID_SONG`),
+  KEY `SONG_ID_WIKIDATA` (`SONG_ID_WIKIDATA`),
+  KEY `SOURCE` (`SOURCE`),
+  KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_MOVIE_SOURCE_WORK` (
   `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
   `ID_MOVIE` int(11) NOT NULL,
@@ -1792,6 +1944,33 @@ CREATE TABLE `T_WC_T2S_MOVIE_TOPIC` (
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
   KEY `DAT_CREAT` (`DAT_CREAT`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_VERSION` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) DEFAULT NULL,
+  `ID_WIKIDATA` varchar(20) NOT NULL,
+  `ID_VERSION_TYPE` int(11) NOT NULL,
+  `RUNTIME_MINUTES` smallint(6) DEFAULT NULL,
+  `VERSION_YEAR` smallint(6) DEFAULT NULL,
+  `DETAIL` varchar(500) DEFAULT NULL COMMENT 'where, by whom, what changed',
+  `EVIDENCE` text DEFAULT NULL,
+  `LANG` varchar(2) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_WIKIDATA` (`ID_WIKIDATA`),
+  KEY `ID_VERSION_TYPE` (`ID_VERSION_TYPE`),
+  KEY `RUNTIME_MINUTES` (`RUNTIME_MINUTES`),
+  KEY `DELETED` (`DELETED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -2390,6 +2569,31 @@ CREATE TABLE `T_WC_T2S_PERSON_SERIE` (
   KEY `CREW_JOB` (`CREW_JOB`),
   KEY `IDX_T2S_PERSON_SERIE_CASTKEY_SERIE` (`CREDIT_TYPE`,`DELETED`,`CAST_CHARACTER_KEY`,`ID_SERIE`,`DISPLAY_ORDER`),
   KEY `IDX_T2S_PERSON_SERIE_CASTKEY_PERSON` (`CREDIT_TYPE`,`DELETED`,`CAST_CHARACTER_KEY`,`ID_PERSON`,`DISPLAY_ORDER`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_PRODUCTION_LABEL` (
+  `ID_PRODUCTION_LABEL` int(11) NOT NULL AUTO_INCREMENT,
+  `LABEL_CODE` varchar(40) NOT NULL,
+  `LABEL_NAME` varchar(100) DEFAULT NULL,
+  `LABEL_NAME_FR` varchar(100) DEFAULT NULL,
+  `ID_WIKIDATA` varchar(20) DEFAULT NULL COMMENT 'Qid of the concept, when one exists (filled later, as for the reception labels)',
+  `DESCRIPTION` varchar(500) DEFAULT NULL,
+  `MOVIE_COUNT` int(11) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_PRODUCTION_LABEL`),
+  UNIQUE KEY `LABEL_CODE` (`LABEL_CODE`),
+  KEY `ID_WIKIDATA` (`ID_WIKIDATA`),
+  KEY `MOVIE_COUNT` (`MOVIE_COUNT`),
+  KEY `DELETED` (`DELETED`),
+  KEY `DISPLAY_ORDER` (`DISPLAY_ORDER`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3046,6 +3250,32 @@ CREATE TABLE `T_WC_T2S_SERIE_SIMILAR` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_SERIE_SONG` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_SERIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_SERIE.ID_SERIE',
+  `SERIE_ID_WIKIDATA` varchar(20) NOT NULL,
+  `ID_SONG` int(11) DEFAULT NULL,
+  `SONG_ID_WIKIDATA` varchar(20) NOT NULL,
+  `SOURCE` varchar(20) NOT NULL,
+  `LANG` varchar(2) DEFAULT NULL,
+  `EVIDENCE` text DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_SERIE_SONG` (`SERIE_ID_WIKIDATA`,`SONG_ID_WIKIDATA`),
+  KEY `ID_SERIE` (`ID_SERIE`),
+  KEY `ID_SONG` (`ID_SONG`),
+  KEY `SONG_ID_WIKIDATA` (`SONG_ID_WIKIDATA`),
+  KEY `SOURCE` (`SOURCE`),
+  KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_SERIE_SOURCE_WORK` (
   `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
   `ID_SERIE` int(11) NOT NULL,
@@ -3182,6 +3412,33 @@ CREATE TABLE `T_WC_T2S_SERIE_VIDEO` (
   KEY `DAT_PUBLISHED` (`DAT_PUBLISHED`),
   KEY `ID_CREDIT` (`ID_CREDIT`),
   KEY `OFFICIAL` (`OFFICIAL`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_SONG` (
+  `ID_SONG` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_WIKIDATA` varchar(20) NOT NULL,
+  `TITLE` varchar(500) DEFAULT NULL COMMENT 'English label of the Wikidata item',
+  `TITLE_FR` varchar(500) DEFAULT NULL COMMENT 'French label, NULL when Wikidata has none',
+  `SONG_KIND` varchar(10) DEFAULT NULL COMMENT 'song or single (single wins when both)',
+  `RELEASE_YEAR` smallint(6) DEFAULT NULL COMMENT 'year of P577 publication date',
+  `MOVIE_COUNT` int(11) DEFAULT NULL,
+  `SERIE_COUNT` int(11) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_SONG`),
+  UNIQUE KEY `ID_WIKIDATA` (`ID_WIKIDATA`),
+  KEY `TITLE` (`TITLE`(191)),
+  KEY `TITLE_FR` (`TITLE_FR`(191)),
+  KEY `RELEASE_YEAR` (`RELEASE_YEAR`),
+  KEY `MOVIE_COUNT` (`MOVIE_COUNT`),
+  KEY `DELETED` (`DELETED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3495,6 +3752,27 @@ CREATE TABLE `T_WC_T2S_TOPIC` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_VERSION_TYPE` (
+  `ID_VERSION_TYPE` int(11) NOT NULL AUTO_INCREMENT,
+  `TYPE_CODE` varchar(20) NOT NULL,
+  `TYPE_NAME` varchar(100) DEFAULT NULL,
+  `TYPE_NAME_FR` varchar(100) DEFAULT NULL,
+  `DESCRIPTION` varchar(500) DEFAULT NULL,
+  `MOVIE_COUNT` int(11) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_VERSION_TYPE`),
+  UNIQUE KEY `TYPE_CODE` (`TYPE_CODE`),
+  KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_VISION_CACHE` (
   `ID_ROW` bigint(20) NOT NULL AUTO_INCREMENT,
   `IMAGE_MD5` char(32) NOT NULL,
@@ -3575,5 +3853,36 @@ CREATE TABLE `T_WC_T2S_WORK_FINANCE` (
   KEY `IS_WORLDWIDE` (`IS_WORLDWIDE`),
   KEY `DAT_POINT` (`DAT_POINT`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_WORK_INFLUENCE` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_MOVIE.ID_MOVIE of the film whose page states the relation',
+  `ID_WIKIDATA` varchar(20) NOT NULL COMMENT 'Qid of that film',
+  `ID_INFLUENCE_RELATION` int(11) NOT NULL,
+  `TARGET_TITLE` varchar(300) NOT NULL COMMENT 'the other work as the page names it',
+  `TARGET_YEAR` smallint(6) DEFAULT NULL,
+  `TARGET_KIND` varchar(10) DEFAULT NULL COMMENT 'film or series',
+  `TARGET_ID_WIKIDATA` varchar(20) DEFAULT NULL,
+  `TARGET_ID_MOVIE` int(11) DEFAULT NULL,
+  `TARGET_ID_SERIE` int(11) DEFAULT NULL,
+  `EVIDENCE` text DEFAULT NULL,
+  `LANG` varchar(2) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_WORK_TARGET_RELATION` (`ID_WIKIDATA`,`TARGET_TITLE`(150),`ID_INFLUENCE_RELATION`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_INFLUENCE_RELATION` (`ID_INFLUENCE_RELATION`),
+  KEY `TARGET_ID_WIKIDATA` (`TARGET_ID_WIKIDATA`),
+  KEY `TARGET_ID_MOVIE` (`TARGET_ID_MOVIE`),
+  KEY `TARGET_ID_SERIE` (`TARGET_ID_SERIE`),
+  KEY `DELETED` (`DELETED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
