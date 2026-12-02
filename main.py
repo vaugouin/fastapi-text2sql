@@ -9951,7 +9951,8 @@ async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Opti
 
     The genre is stored in the T2S reference table T_WC_T2S_GENRE, whose columns
     already have the API's canonical shape:
-    ID_GENRE, GENRE_NAME (localized to ui_language via T_WC_T2S_GENRE_LANG, English
+    ID_GENRE, GENRE_NAME_EN (the English name, whatever the language asked),
+    GENRE_NAME (localized to ui_language via T_WC_T2S_GENRE_LANG, English
     fallback), APPLIES_TO_MOVIE, APPLIES_TO_SERIE. The APPLIES_TO_* flags say which
     side the genre is valid for (8 ids apply to both; the rest are movie- or TV-only).
 
@@ -9979,7 +9980,7 @@ async def get_genre(id: int, ui_language: Optional[str] = "en", collection: Opti
     try:
         with conn.cursor() as cursor:
             cursor.execute("""
-                SELECT g.ID_GENRE, g.GENRE_NAME, gl.GENRE_NAME AS GENRE_NAME_FR,
+                SELECT g.ID_GENRE, g.GENRE_NAME, g.GENRE_NAME AS GENRE_NAME_EN, gl.GENRE_NAME AS GENRE_NAME_FR,
                        g.APPLIES_TO_MOVIE, g.APPLIES_TO_SERIE
                 FROM T_WC_T2S_GENRE g
                 LEFT JOIN T_WC_T2S_GENRE_LANG gl ON gl.ID_GENRE = g.ID_GENRE AND gl.LANG = 'fr'
