@@ -2603,19 +2603,46 @@ _PAGE_CREDIT_TABLES = {
 }
 
 
+_PAGE_CREDIT_FULL_TABLES = {
+    "movie": "T_WC_T2S_MOVIE_CREDIT_FULL",
+    "serie": "T_WC_T2S_SERIE_CREDIT_FULL",
+    "season": "T_WC_T2S_SEASON_CREDIT_FULL",
+    "episode": "T_WC_T2S_EPISODE_CREDIT_FULL",
+}
+
+
 def _page_credits(cursor, kind, item_id):
     """Every credit of a movie, a series, a season or an episode, one row per credit as
     stored, cast first then crew, each in its billing order: a page lists them as they come
     and joins the consecutive rows of one person itself. The cast and crew lists of the
     record group by person and leave out the "Self" roles of fiction; a page shows every
-    credit. A season credit also carries TOTAL_EPISODE_COUNT, the episodes it covers."""
+    credit. A season credit also carries TOTAL_EPISODE_COUNT, the episodes it covers.
+
+    The credits come from the full TMDb copy (T_WC_T2S_<WORK>_CREDIT_FULL, built by the
+    preprocess, never read by the search) when it exists and holds the title: it also
+    lists the persons outside the read-model. IN_READ_MODEL is 1 for a person of
+    T_WC_T2S_PERSON, whose page exists, and 0 otherwise, so that a page shows the name
+    without a link. Without the full copy, the read-model credits answer, every person
+    with IN_READ_MODEL 1."""
     table, id_col, extra = _PAGE_CREDIT_TABLES[kind]
+    order = "ORDER BY CASE c.CREDIT_TYPE WHEN 'cast' THEN 0 ELSE 1 END, c.DISPLAY_ORDER"
+    rows = _page_rows(cursor, f"""
+        SELECT c.ID_PERSON, COALESCE(t.PERSON_NAME, c.PERSON_NAME) AS PERSON_NAME,
+               COALESCE(t.PROFILE_PATH, c.PROFILE_PATH) AS PROFILE_PATH, c.CREDIT_TYPE, c.CAST_CHARACTER,
+               c.CREW_DEPARTMENT, c.CREW_JOB, c.DISPLAY_ORDER{extra},
+               CASE WHEN t.ID_PERSON IS NULL THEN 0 ELSE 1 END AS IN_READ_MODEL
+        FROM {_PAGE_CREDIT_FULL_TABLES[kind]} c LEFT JOIN T_WC_T2S_PERSON t ON t.ID_PERSON = c.ID_PERSON
+        WHERE c.{id_col} = %s
+        {order}, c.ID_SOURCE_ROW
+    """, (item_id,))
+    if rows:
+        return rows
     return _page_rows(cursor, f"""
         SELECT c.ID_PERSON, p.PERSON_NAME, p.PROFILE_PATH, c.CREDIT_TYPE, c.CAST_CHARACTER,
-               c.CREW_DEPARTMENT, c.CREW_JOB, c.DISPLAY_ORDER{extra}
+               c.CREW_DEPARTMENT, c.CREW_JOB, c.DISPLAY_ORDER{extra}, 1 AS IN_READ_MODEL
         FROM {table} c JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = c.ID_PERSON
         WHERE c.{id_col} = %s AND COALESCE(c.DELETED, 0) = 0
-        ORDER BY CASE c.CREDIT_TYPE WHEN 'cast' THEN 0 ELSE 1 END, c.DISPLAY_ORDER, c.ID_PERSON
+        {order}, c.ID_PERSON
     """, (item_id,))
 
 

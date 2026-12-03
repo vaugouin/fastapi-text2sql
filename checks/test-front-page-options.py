@@ -144,6 +144,12 @@ ok('@app.get("/countries"' in SRC and "page_details: int = 0, watch_country" in 
 
 cur = FakeCursor([("FROM T_WC_T2S_PERSON_MOVIE c", [{"ID_PERSON": 1, "CREDIT_TYPE": "cast", "CAST_CHARACTER": "Self"}])])
 ok(ns["_page_credits"](cur, "movie", 603)[0]["CAST_CHARACTER"] == "Self" and "ORDER BY CASE c.CREDIT_TYPE" in cur.asked[-1], "page credits: every credit, cast first")
+ok("T_WC_T2S_MOVIE_CREDIT_FULL" in cur.asked[0] and "1 AS IN_READ_MODEL" in cur.asked[-1], "full credits tried first, read-model credits when the full copy has none")
+cur = FakeCursor([("FROM T_WC_T2S_SEASON_CREDIT_FULL c", [{"ID_PERSON": 9, "IN_READ_MODEL": 0, "TOTAL_EPISODE_COUNT": 3}])])
+full = ns["_page_credits"](cur, "season", 7)
+ok(full[0]["IN_READ_MODEL"] == 0 and len(cur.asked) == 1 and "c.TOTAL_EPISODE_COUNT" in cur.asked[0], "full credits answer alone, with the read-model flag")
+ok(ns["_page_credits"](MissingCursor([]), "episode", 1) == [], "neither table built: no credit")
+ok("_CREDIT_FULL" not in open(Path(__file__).resolve().parents[1] / "generated_sql_guard.py", encoding="utf-8").read(), "full credits stay out of the search tables")
 cur = FakeCursor([("FROM T_WC_T2S_PERSON_ALSO_KNOWN_AS", [{"PERSON_NAME": "K. Reeves"}]), ("UNION ALL", [{"ENTITY_TYPE": "movie", "ID_ITEM": 603}])])
 person_blocks = ns["_page_person_details"](cur, 6384)
 ok(person_blocks["also_known_as"][0]["PERSON_NAME"] == "K. Reeves" and person_blocks["filmography_crew"][0]["ID_ITEM"] == 603, "person: other names and filmography")
