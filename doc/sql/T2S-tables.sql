@@ -225,6 +225,7 @@ CREATE TABLE `T_WC_T2S_COLLECTION` (
   `MOVIE_COUNT` int(11) DEFAULT NULL,
   `SERIE_COUNT` int(11) DEFAULT NULL,
   `POSTER_PATH` varchar(200) DEFAULT NULL,
+  `BACKDROP_PATH` varchar(200) DEFAULT NULL,
   `WIKIPEDIA_IMAGE_PATH` varchar(500) DEFAULT NULL,
   `IMDB_RATING` double DEFAULT NULL,
   `IMDB_RATING_WEIGHTED` double DEFAULT NULL,
@@ -258,6 +259,7 @@ CREATE TABLE `T_WC_T2S_COLLECTION` (
   KEY `TIM_WIKIDATA_COMPLETED` (`TIM_WIKIDATA_COMPLETED`),
   KEY `IDX_T2S_COLLECTION_NAME_NORM` (`COLLECTION_NAME_NORM`),
   KEY `IDX_T2S_COLLECTION_NAME_KEY` (`COLLECTION_NAME_KEY`),
+  KEY `BACKDROP_PATH` (`BACKDROP_PATH`),
   FULLTEXT KEY `ft_collection_name_norm` (`COLLECTION_NAME_NORM`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -272,8 +274,10 @@ CREATE TABLE `T_WC_T2S_COMPANY` (
   `HEADQUARTERS` varchar(200) DEFAULT NULL,
   `ORIGIN_COUNTRY` varchar(2) DEFAULT NULL,
   `ID_PARENT` int(11) DEFAULT NULL,
+  `ID_WIKIDATA` varchar(50) DEFAULT NULL,
   `DELETED` int(5) DEFAULT NULL,
   `TIM_CREDITS_DOWNLOADED` datetime DEFAULT NULL,
+  `TIM_CREDITS_COMPLETED` datetime DEFAULT NULL,
   `DAT_CREAT` date DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `MOVIE_COUNT` int(11) DEFAULT NULL,
@@ -296,7 +300,9 @@ CREATE TABLE `T_WC_T2S_COMPANY` (
   KEY `SERIE_COUNT` (`SERIE_COUNT`),
   KEY `IMDB_RATING_WEIGHTED` (`IMDB_RATING_WEIGHTED`),
   KEY `POPULARITY` (`POPULARITY`),
-  KEY `IMDB_RATING` (`IMDB_RATING`)
+  KEY `IMDB_RATING` (`IMDB_RATING`),
+  KEY `ID_WIKIDATA` (`ID_WIKIDATA`),
+  KEY `TIM_CREDITS_COMPLETED` (`TIM_CREDITS_COMPLETED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -336,6 +342,15 @@ CREATE TABLE `T_WC_T2S_COMPANY_IMAGE` (
   KEY `HEIGHT` (`HEIGHT`),
   KEY `VOTE_AVERAGE` (`VOTE_AVERAGE`),
   KEY `VOTE_COUNT` (`VOTE_COUNT`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_COUNTRY` (
+  `COUNTRY_CODE` char(2) NOT NULL,
+  `COUNTRY_NAME_EN` varchar(100) DEFAULT NULL,
+  `COUNTRY_NAME_FR` varchar(100) DEFAULT NULL,
+  PRIMARY KEY (`COUNTRY_CODE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -460,6 +475,7 @@ CREATE TABLE `T_WC_T2S_EPISODE` (
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
   `WIKIPEDIA_MAIN_IMAGE_URL` varchar(1000) DEFAULT NULL,
   `WIKIPEDIA_MAIN_IMAGE_URL_FR` varchar(1000) DEFAULT NULL,
+  `TIM_CREDITS_COMPLETED` datetime DEFAULT NULL,
   PRIMARY KEY (`ID_EPISODE`),
   KEY `ID_SERIE` (`ID_SERIE`),
   KEY `ID_SEASON` (`ID_SEASON`),
@@ -488,6 +504,25 @@ CREATE TABLE `T_WC_T2S_EPISODE` (
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`),
   KEY `PRODUCTION_CODE` (`PRODUCTION_CODE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_EPISODE_CREDIT_FULL` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_EPISODE` int(11) NOT NULL,
+  `ID_PERSON` int(11) NOT NULL,
+  `PERSON_NAME` varchar(200) DEFAULT NULL,
+  `PROFILE_PATH` varchar(200) DEFAULT NULL,
+  `CREDIT_TYPE` varchar(10) DEFAULT NULL,
+  `CAST_CHARACTER` varchar(600) DEFAULT NULL,
+  `CREW_DEPARTMENT` varchar(200) DEFAULT NULL,
+  `CREW_JOB` varchar(200) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_SOURCE_ROW` int(11) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `ID_EPISODE` (`ID_EPISODE`),
+  KEY `ID_PERSON` (`ID_PERSON`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -526,6 +561,17 @@ CREATE TABLE `T_WC_T2S_EPISODE_IMAGE` (
   KEY `TYPE_IMAGE` (`TYPE_IMAGE`),
   KEY `LANG` (`LANG`),
   KEY `IMAGE_PATH` (`IMAGE_PATH`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_EPISODE_LANG` (
+  `ID_EPISODE` int(11) NOT NULL,
+  `LANG` varchar(10) NOT NULL,
+  `EPISODE_TITLE` varchar(250) DEFAULT NULL,
+  `OVERVIEW` mediumtext DEFAULT NULL,
+  PRIMARY KEY (`ID_EPISODE`,`LANG`),
+  KEY `LANG` (`LANG`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -1001,6 +1047,25 @@ CREATE TABLE `T_WC_T2S_ITEM` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_KEYWORD` (
+  `ID_KEYWORD` int(11) NOT NULL,
+  `KEYWORD_NAME` varchar(250) DEFAULT NULL,
+  `KEYWORD_NAME_FR` varchar(250) DEFAULT NULL,
+  PRIMARY KEY (`ID_KEYWORD`),
+  KEY `KEYWORD_NAME` (`KEYWORD_NAME`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_LANGUAGE` (
+  `LANG` varchar(10) NOT NULL,
+  `LANG_DISPLAY` varchar(10) NOT NULL,
+  `LANGUAGE_NAME` varchar(100) DEFAULT NULL,
+  PRIMARY KEY (`LANG`,`LANG_DISPLAY`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_LIST` (
   `ID_T2S_LIST` int(11) NOT NULL AUTO_INCREMENT,
   `ID_RECORD` int(11) DEFAULT NULL,
@@ -1238,6 +1303,17 @@ CREATE TABLE `T_WC_T2S_MOVIE` (
   `INSTANCE_OF` varchar(50) DEFAULT NULL,
   `WIKIPEDIA_MAIN_IMAGE_URL` varchar(1000) DEFAULT NULL,
   `WIKIPEDIA_MAIN_IMAGE_URL_FR` varchar(1000) DEFAULT NULL,
+  `TIM_CREDITS_COMPLETED` datetime DEFAULT NULL,
+  `TIM_RELEASE_DATES_COMPLETED` datetime DEFAULT NULL,
+  `TIM_WATCH_PROVIDERS_COMPLETED` datetime DEFAULT NULL,
+  `WIKIPEDIA_FORMAT_LINE` mediumtext DEFAULT NULL,
+  `DAT_WIKIPEDIA_FORMAT_LINE` datetime DEFAULT NULL,
+  `FACEBOOK_ID` varchar(100) DEFAULT NULL,
+  `INSTAGRAM_ID` varchar(100) DEFAULT NULL,
+  `TWITTER_ID` varchar(100) DEFAULT NULL,
+  `TIM_EXTERNAL_IDS` datetime DEFAULT NULL,
+  `OMDB_AWARDS` varchar(1000) DEFAULT NULL,
+  `OMDB_BOX_OFFICE_USD` bigint(20) DEFAULT NULL,
   PRIMARY KEY (`ID_MOVIE`),
   KEY `MOVIE_TITLE` (`MOVIE_TITLE`),
   KEY `ORIGINAL_TITLE` (`ORIGINAL_TITLE`),
@@ -1427,6 +1503,25 @@ CREATE TABLE `T_WC_T2S_MOVIE_COMPANY` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_CREDIT_FULL` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) NOT NULL,
+  `ID_PERSON` int(11) NOT NULL,
+  `PERSON_NAME` varchar(200) DEFAULT NULL,
+  `PROFILE_PATH` varchar(200) DEFAULT NULL,
+  `CREDIT_TYPE` varchar(10) DEFAULT NULL,
+  `CAST_CHARACTER` varchar(600) DEFAULT NULL,
+  `CREW_DEPARTMENT` varchar(200) DEFAULT NULL,
+  `CREW_JOB` varchar(200) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_SOURCE_ROW` int(11) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_PERSON` (`ID_PERSON`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_MOVIE_GENRE` (
   `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
   `ID_MOVIE` int(11) NOT NULL,
@@ -1487,6 +1582,18 @@ CREATE TABLE `T_WC_T2S_MOVIE_IMAGE` (
   KEY `HEIGHT` (`HEIGHT`),
   KEY `VOTE_AVERAGE` (`VOTE_AVERAGE`),
   KEY `VOTE_COUNT` (`VOTE_COUNT`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_KEYWORD` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) NOT NULL,
+  `ID_KEYWORD` int(11) NOT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_KEYWORD` (`ID_KEYWORD`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -1781,6 +1888,25 @@ CREATE TABLE `T_WC_T2S_MOVIE_RECOMMENDATION` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_RELEASE_DATE` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) NOT NULL,
+  `COUNTRY_CODE` char(2) DEFAULT NULL,
+  `LANG` varchar(10) DEFAULT NULL,
+  `CERTIFICATION` varchar(100) DEFAULT NULL,
+  `NOTE` mediumtext DEFAULT NULL,
+  `RELEASE_DATE_RAW` varchar(40) DEFAULT NULL,
+  `TIM_RELEASE` datetime DEFAULT NULL,
+  `RELEASE_TYPE` int(5) DEFAULT NULL,
+  `DESCRIPTORS_JSON` mediumtext DEFAULT NULL,
+  `DISPLAY_ORDER` int(11) DEFAULT NULL,
+  `ID_SOURCE_ROW` int(11) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `ID_MOVIE` (`ID_MOVIE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_MOVIE_SIMILAR` (
   `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
   `ID_MOVIE` int(11) NOT NULL,
@@ -2020,6 +2146,24 @@ CREATE TABLE `T_WC_T2S_MOVIE_VIDEO` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_WATCH_PROVIDER` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) NOT NULL,
+  `COUNTRY_CODE` char(2) NOT NULL,
+  `MONETIZATION_TYPE` varchar(20) DEFAULT NULL,
+  `ID_PROVIDER` int(11) DEFAULT NULL,
+  `PROVIDER_NAME` varchar(250) DEFAULT NULL,
+  `LOGO_PATH` varchar(200) DEFAULT NULL,
+  `PROVIDER_DISPLAY_PRIORITY` int(11) DEFAULT NULL,
+  `TMDB_LINK` varchar(1000) DEFAULT NULL,
+  `DISPLAY_ORDER` int(11) DEFAULT NULL,
+  `TIM_PROVIDER_UPDATED` datetime DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `MOVIE_COUNTRY` (`ID_MOVIE`,`COUNTRY_CODE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_NETWORK` (
   `ID_NETWORK` int(11) NOT NULL,
   `NETWORK_NAME` varchar(250) DEFAULT NULL,
@@ -2173,6 +2317,14 @@ CREATE TABLE `T_WC_T2S_PERSON` (
   `PERSON_NAME_KEY` varchar(220) GENERATED ALWAYS AS (replace(trim(regexp_replace(lcase(regexp_replace(`PERSON_NAME`,'[^[:alnum:] ]',' ')),' +',' ')),' ','')) STORED,
   `WIKIPEDIA_MAIN_IMAGE_URL` varchar(1000) DEFAULT NULL,
   `WIKIPEDIA_MAIN_IMAGE_URL_FR` varchar(1000) DEFAULT NULL,
+  `PLACE_OF_BIRTH` varchar(200) DEFAULT NULL,
+  `TIM_CREDITS_COMPLETED` datetime DEFAULT NULL,
+  `FACEBOOK_ID` varchar(100) DEFAULT NULL,
+  `INSTAGRAM_ID` varchar(100) DEFAULT NULL,
+  `TWITTER_ID` varchar(100) DEFAULT NULL,
+  `TIKTOK_ID` varchar(100) DEFAULT NULL,
+  `YOUTUBE_ID` varchar(100) DEFAULT NULL,
+  `TIM_EXTERNAL_IDS` datetime DEFAULT NULL,
   PRIMARY KEY (`ID_PERSON`),
   KEY `PERSON_NAME` (`PERSON_NAME`),
   KEY `ID_IMDB` (`ID_IMDB`),
@@ -2689,6 +2841,7 @@ CREATE TABLE `T_WC_T2S_SEASON` (
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
   `WIKIPEDIA_MAIN_IMAGE_URL` varchar(1000) DEFAULT NULL,
   `WIKIPEDIA_MAIN_IMAGE_URL_FR` varchar(1000) DEFAULT NULL,
+  `TIM_CREDITS_COMPLETED` datetime DEFAULT NULL,
   PRIMARY KEY (`ID_SEASON`),
   KEY `ID_SERIE` (`ID_SERIE`),
   KEY `SEASON_NUMBER` (`SEASON_NUMBER`),
@@ -2712,6 +2865,26 @@ CREATE TABLE `T_WC_T2S_SEASON` (
   KEY `ID_OWNER` (`ID_OWNER`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_SEASON_CREDIT_FULL` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_SEASON` int(11) NOT NULL,
+  `ID_PERSON` int(11) NOT NULL,
+  `PERSON_NAME` varchar(200) DEFAULT NULL,
+  `PROFILE_PATH` varchar(200) DEFAULT NULL,
+  `CREDIT_TYPE` varchar(10) DEFAULT NULL,
+  `CAST_CHARACTER` varchar(600) DEFAULT NULL,
+  `CREW_DEPARTMENT` varchar(200) DEFAULT NULL,
+  `CREW_JOB` varchar(200) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `TOTAL_EPISODE_COUNT` int(5) DEFAULT NULL,
+  `ID_SOURCE_ROW` int(11) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `ID_SEASON` (`ID_SEASON`),
+  KEY `ID_PERSON` (`ID_PERSON`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -2748,6 +2921,17 @@ CREATE TABLE `T_WC_T2S_SEASON_IMAGE` (
   KEY `TYPE_IMAGE` (`TYPE_IMAGE`),
   KEY `LANG` (`LANG`),
   KEY `IMAGE_PATH` (`IMAGE_PATH`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_SEASON_LANG` (
+  `ID_SEASON` int(11) NOT NULL,
+  `LANG` varchar(10) NOT NULL,
+  `SEASON_TITLE` varchar(250) DEFAULT NULL,
+  `OVERVIEW` mediumtext DEFAULT NULL,
+  PRIMARY KEY (`ID_SEASON`,`LANG`),
+  KEY `LANG` (`LANG`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -2836,6 +3020,16 @@ CREATE TABLE `T_WC_T2S_SERIE` (
   `INSTANCE_OF` varchar(50) DEFAULT NULL,
   `WIKIPEDIA_MAIN_IMAGE_URL` varchar(1000) DEFAULT NULL,
   `WIKIPEDIA_MAIN_IMAGE_URL_FR` varchar(1000) DEFAULT NULL,
+  `TIM_CREDITS_COMPLETED` datetime DEFAULT NULL,
+  `TIM_WATCH_PROVIDERS_COMPLETED` datetime DEFAULT NULL,
+  `FACEBOOK_ID` varchar(100) DEFAULT NULL,
+  `INSTAGRAM_ID` varchar(100) DEFAULT NULL,
+  `TWITTER_ID` varchar(100) DEFAULT NULL,
+  `TIM_EXTERNAL_IDS` datetime DEFAULT NULL,
+  `RT_SCORE` int(11) DEFAULT NULL,
+  `METACRITIC_SCORE` int(11) DEFAULT NULL,
+  `OMDB_AWARDS` varchar(1000) DEFAULT NULL,
+  `OMDB_BOX_OFFICE_USD` bigint(20) DEFAULT NULL,
   PRIMARY KEY (`ID_SERIE`),
   KEY `SERIE_TITLE` (`SERIE_TITLE`),
   KEY `FIRST_AIR_YEAR` (`FIRST_AIR_YEAR`),
@@ -2982,6 +3176,25 @@ CREATE TABLE `T_WC_T2S_SERIE_COMPANY` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_SERIE_CREDIT_FULL` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_SERIE` int(11) NOT NULL,
+  `ID_PERSON` int(11) NOT NULL,
+  `PERSON_NAME` varchar(200) DEFAULT NULL,
+  `PROFILE_PATH` varchar(200) DEFAULT NULL,
+  `CREDIT_TYPE` varchar(10) DEFAULT NULL,
+  `CAST_CHARACTER` varchar(600) DEFAULT NULL,
+  `CREW_DEPARTMENT` varchar(200) DEFAULT NULL,
+  `CREW_JOB` varchar(200) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_SOURCE_ROW` int(11) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `ID_SERIE` (`ID_SERIE`),
+  KEY `ID_PERSON` (`ID_PERSON`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_SERIE_GENRE` (
   `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
   `ID_SERIE` int(11) NOT NULL,
@@ -3042,6 +3255,18 @@ CREATE TABLE `T_WC_T2S_SERIE_IMAGE` (
   KEY `HEIGHT` (`HEIGHT`),
   KEY `VOTE_AVERAGE` (`VOTE_AVERAGE`),
   KEY `VOTE_COUNT` (`VOTE_COUNT`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_SERIE_KEYWORD` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_SERIE` int(11) NOT NULL,
+  `ID_KEYWORD` int(11) NOT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `ID_SERIE` (`ID_SERIE`),
+  KEY `ID_KEYWORD` (`ID_KEYWORD`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3412,6 +3637,24 @@ CREATE TABLE `T_WC_T2S_SERIE_VIDEO` (
   KEY `DAT_PUBLISHED` (`DAT_PUBLISHED`),
   KEY `ID_CREDIT` (`ID_CREDIT`),
   KEY `OFFICIAL` (`OFFICIAL`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_SERIE_WATCH_PROVIDER` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_SERIE` int(11) NOT NULL,
+  `COUNTRY_CODE` char(2) NOT NULL,
+  `MONETIZATION_TYPE` varchar(20) DEFAULT NULL,
+  `ID_PROVIDER` int(11) DEFAULT NULL,
+  `PROVIDER_NAME` varchar(250) DEFAULT NULL,
+  `LOGO_PATH` varchar(200) DEFAULT NULL,
+  `PROVIDER_DISPLAY_PRIORITY` int(11) DEFAULT NULL,
+  `TMDB_LINK` varchar(1000) DEFAULT NULL,
+  `DISPLAY_ORDER` int(11) DEFAULT NULL,
+  `TIM_PROVIDER_UPDATED` datetime DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `SERIE_COUNTRY` (`ID_SERIE`,`COUNTRY_CODE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3808,6 +4051,61 @@ CREATE TABLE `T_WC_T2S_VOCAB_MAP` (
   UNIQUE KEY `DIM_WIKIDATA` (`DIMENSION`,`ID_WIKIDATA`),
   KEY `DIMENSION` (`DIMENSION`),
   KEY `CANONICAL_CODE` (`CANONICAL_CODE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_WIKIPEDIA_LLM_READ` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `TASK` varchar(20) NOT NULL COMMENT 'influence, versions, songs',
+  `ID_WIKIDATA` varchar(20) NOT NULL COMMENT 'the work whose page was read',
+  `LANG` varchar(2) NOT NULL COMMENT 'language of the page read',
+  `TEXT_HASH` char(64) DEFAULT NULL COMMENT 'SHA-256 of the exact text sent to the model; the page is read again when it changes',
+  `MODEL` varchar(50) DEFAULT NULL,
+  `PROMPT_VERSION` varchar(20) DEFAULT NULL,
+  `TIM_READ` datetime DEFAULT NULL,
+  `ROW_COUNT` int(5) DEFAULT NULL COMMENT 'rows kept after the quote check',
+  `DELETED` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_TASK_WIKIDATA_LANG` (`TASK`,`ID_WIKIDATA`,`LANG`),
+  KEY `ID_WIKIDATA` (`ID_WIKIDATA`),
+  KEY `TIM_READ` (`TIM_READ`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_WIKIPEDIA_SONG` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_WIKIDATA` varchar(20) NOT NULL COMMENT 'the work whose page names the song',
+  `ITEM_TYPE` varchar(10) NOT NULL COMMENT 'movie or serie',
+  `ID_MOVIE` int(11) DEFAULT NULL,
+  `ID_SERIE` int(11) DEFAULT NULL,
+  `SONG_TITLE` varchar(300) NOT NULL COMMENT 'as the page writes it',
+  `PERFORMER` varchar(300) DEFAULT NULL COMMENT 'as the page writes it, NULL when it gives none',
+  `SONG_YEAR` smallint(6) DEFAULT NULL COMMENT 'original release, when the page gives it',
+  `USAGE_CODE` varchar(30) NOT NULL COMMENT 'theme, original, end_credits, performed_on_screen, featured, soundtrack_album',
+  `EVIDENCE` text DEFAULT NULL,
+  `SONG_ID_WIKIDATA` varchar(20) DEFAULT NULL COMMENT 'the song item, once matched',
+  `PERFORMER_ID_WIKIDATA` varchar(20) DEFAULT NULL,
+  `LANG` varchar(2) DEFAULT NULL COMMENT 'language of the page that gave the row',
+  `DELETED` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_WORK_SONG` (`ID_WIKIDATA`,`SONG_TITLE`(150)),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_SERIE` (`ID_SERIE`),
+  KEY `SONG_ID_WIKIDATA` (`SONG_ID_WIKIDATA`),
+  KEY `USAGE_CODE` (`USAGE_CODE`),
+  KEY `DELETED` (`DELETED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
