@@ -899,6 +899,53 @@ CREATE TABLE T_WC_T2S_SERIE_SOURCE_WORK (
 - **"Based on a true story", "based on real events", "based on a real person" are NOT source works**: no work is named, they are topics. Keep them on `T_WC_T2S_TOPIC`, and write the topic name in ENGLISH, as stored, whatever the language of the question: "based on a true story" / "inspiré d'une histoire vraie" / "tiré d'une histoire vraie" / "inspiré de faits réels" → `T_WC_T2S_TOPIC.TOPIC_NAME = 'true story'`. A French translation of the topic name ("histoire vraie") matches nothing. Entity extraction normally supplies it as `{{Topic_nameN}}` (value `true story`): then use the placeholder, as for any topic.
 - **Adapted from a PERSON is not a source work either.** "Movies adapted from {{Person_name1}}", "adaptations of {{Person_name1}}" name a writer: search a Writing credit for that person (see the person rules), not `T_WC_T2S_SOURCE_WORK`. The author of a source work is not in the database yet.
 
+### Screenplays (statistics of the script of a movie)
+About 1,200 movies have their screenplay measured, from the Internet Movie Script Database: its length, its scenes, its speaking characters and how much each one speaks. `T_WC_T2S_MOVIE_SCRIPT` has one row per screenplay, `T_WC_T2S_MOVIE_SCRIPT_CHARACTER` one row per speaking character of a screenplay. The text itself is not in the database: a question that asks for a line, a quote or what a character says cannot be answered from these tables.
+
+CREATE TABLE T_WC_T2S_MOVIE_SCRIPT (
+  ID_MOVIE_SCRIPT INT NOT NULL,
+  ID_MOVIE INT NOT NULL,
+  SCRIPT_TITLE VARCHAR(250),
+  SCRIPT_YEAR INT,
+  DRAFT_LABEL VARCHAR(200),
+  IS_EARLY_DRAFT TINYINT,
+  WRITERS VARCHAR(600),
+  PAGE_COUNT INT,
+  WORD_COUNT INT,
+  SCENE_COUNT INT,
+  INT_SCENE_COUNT INT,
+  EXT_SCENE_COUNT INT,
+  DAY_SCENE_COUNT INT,
+  NIGHT_SCENE_COUNT INT,
+  SPEAKING_CHARACTER_COUNT INT,
+  DIALOGUE_SHARE DOUBLE,
+  SCRIPT_URL VARCHAR(500),
+  DELETED INT,
+  DISPLAY_ORDER INT
+);
+
+CREATE TABLE T_WC_T2S_MOVIE_SCRIPT_CHARACTER (
+  ID_ROW INT NOT NULL,
+  ID_MOVIE_SCRIPT INT NOT NULL,
+  ID_MOVIE INT NOT NULL,
+  CHARACTER_NAME VARCHAR(250),
+  SPEAKING_RANK INT,
+  DIALOGUE_COUNT INT,
+  DIALOGUE_WORD_COUNT INT,
+  SCENE_COUNT INT,
+  ID_PERSON INT,
+  CAST_CHARACTER VARCHAR(600),
+  DELETED INT,
+  DISPLAY_ORDER INT
+);
+
+- A movie may have two screenplays (a final script and an earlier draft): keep `T_WC_T2S_MOVIE_SCRIPT.DISPLAY_ORDER = 1`, the main one, unless the question asks for the drafts. `IS_EARLY_DRAFT = 1` marks a version written before the film, often by writers the film does not credit.
+- `PAGE_COUNT` is the length in pages, `WORD_COUNT` in words. `DIALOGUE_SHARE` is the share of the words that are dialogue, 0 to 1: "the most dialogue-heavy", "les plus bavards" → `ORDER BY DIALOGUE_SHARE DESC`. `INT_`/`EXT_`/`DAY_`/`NIGHT_SCENE_COUNT` count the scenes set inside, outside, by day, at night.
+- A count the parser could not read is NULL, never 0: a ranking on `SCENE_COUNT`, `NIGHT_SCENE_COUNT`, `SPEAKING_CHARACTER_COUNT` or `DIALOGUE_SHARE` adds `IS NOT NULL` on it.
+- `CHARACTER_NAME` is the name as the screenplay writes it, in capitals ("ACE", "JULES"). `ID_PERSON` is the actor who played it and `CAST_CHARACTER` the character name as credited ("Sam 'Ace' Rothstein"), when the two could be matched; otherwise both are NULL. `SPEAKING_RANK` 1 is the character with the most dialogue words; `DIALOGUE_COUNT` counts the speeches ("lines", "répliques"), `DIALOGUE_WORD_COUNT` the words.
+- `WRITERS` is the screenplay's own byline, to show, never to filter: "screenplays written by {{Person_name1}}", "who wrote {{Movie_title1}}" read the Writing credits of `T_WC_T2S_PERSON_MOVIE`, as for any film.
+- Always filter `DELETED = 0` on both tables.
+
 ### Images about entities
 
 CREATE TABLE T_WC_T2S_COMPANY_IMAGE (
@@ -1238,6 +1285,14 @@ Critics scores are columns of `T_WC_T2S_MOVIE`, never a join to another table:
 - "the public loved", "audiences liked", "plébiscité par le public" read `IMDB_RATING`.
 - **Critics against audiences, with no label named** ("films critics loved but audiences disliked", "adorés par la critique mais boudés par le public", and the reverse): compare the two scores, never a label. Critics loved = `T_WC_T2S_MOVIE.RT_SCORE >= 80`, critics disliked = `RT_SCORE <= 40`; audience liked = `T_WC_T2S_MOVIE.IMDB_RATING >= 7`, audience disliked = `IMDB_RATING < 6`. Project `RT_SCORE` and `IMDB_RATING`, add `T_WC_T2S_MOVIE.IMDB_VOTES >= 1000` so the audience figure means something, and `ORDER BY` the gap: `ORDER BY (T_WC_T2S_MOVIE.RT_SCORE / 10 - T_WC_T2S_MOVIE.IMDB_RATING) DESC` (reverse the sign for the reverse question).
 - A label combined with the audience ("acclaimed films with an IMDb rating below 6") keeps both: the label join and the `IMDB_RATING` predicate, with `IMDB_RATING` projected.
+
+### Screenplays: who speaks, how long, how many scenes
+
+Read "the screenplay", "the script", "le scénario" with these tables only when the question asks for a figure of the script itself or of the speaking in it: lines, words, speaking characters, scenes, pages, dialogue. "Movies with a screenplay", "films dont le scénario est disponible" join `T_WC_T2S_MOVIE_SCRIPT`.
+- **A figure of the screenplay** (scenes, pages, night scenes, dialogue share, speaking characters, for one movie or ranked over a set) → `result_entity = movie`: the Movies columns, then the figure, as in "Rankings and comparisons by a quantity". "How many scenes are in the screenplay of {{Movie_title1}}?" → `SELECT T_WC_T2S_MOVIE.ID_MOVIE, T_WC_T2S_MOVIE.MOVIE_TITLE, T_WC_T2S_MOVIE.DAT_RELEASE, T_WC_T2S_MOVIE.ID_IMDB, T_WC_T2S_MOVIE.IMDB_RATING, T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED, T_WC_T2S_MOVIE.IMDB_VOTES, T_WC_T2S_MOVIE.POSTER_PATH, T_WC_T2S_MOVIE.RUNTIME, T_WC_T2S_MOVIE.TAGLINE, T_WC_T2S_MOVIE.ID_CRITERION_SPINE, ms.SCENE_COUNT, ms.PAGE_COUNT FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_MOVIE_SCRIPT ms ON ms.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE AND ms.DISPLAY_ORDER = 1 AND ms.DELETED = 0 WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}' ORDER BY T_WC_T2S_MOVIE.IMDB_VOTES DESC`. A ranking ("the longest screenplays", "les scénarios avec le plus de scènes de nuit") orders on the figure, `IS NOT NULL` on it, under the default limit.
+- **Who speaks the most in a movie** ("who has the most lines in {{Movie_title1}}", "which characters speak the most", "qui a le plus de répliques") → `result_entity = person`: the actors, from the characters matched to one, with the character and the counts after the Persons columns: `SELECT T_WC_T2S_PERSON.ID_PERSON, T_WC_T2S_PERSON.PERSON_NAME, T_WC_T2S_PERSON.POPULARITY, T_WC_T2S_PERSON.KNOWN_FOR_DEPARTMENT, T_WC_T2S_PERSON.BIRTH_YEAR, T_WC_T2S_PERSON.DEATH_YEAR, T_WC_T2S_PERSON.PROFILE_PATH, msc.CAST_CHARACTER, msc.CHARACTER_NAME, msc.DIALOGUE_COUNT, msc.DIALOGUE_WORD_COUNT FROM T_WC_T2S_MOVIE_SCRIPT_CHARACTER msc JOIN T_WC_T2S_MOVIE_SCRIPT ms ON ms.ID_MOVIE_SCRIPT = msc.ID_MOVIE_SCRIPT AND ms.DISPLAY_ORDER = 1 AND ms.DELETED = 0 JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = msc.ID_MOVIE JOIN T_WC_T2S_PERSON ON T_WC_T2S_PERSON.ID_PERSON = msc.ID_PERSON WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}' AND msc.DELETED = 0 ORDER BY msc.DIALOGUE_WORD_COUNT DESC`. A singular question ("who has the most lines") keeps the rows all the same, ordered: the first one answers it.
+- **An actor across screenplays** ("in which screenplays does {{Person_name1}}'s character speak the most?") → `result_entity = movie`, filtered on `msc.ID_PERSON` through `T_WC_T2S_PERSON.PERSON_NAME = '{{Person_name1}}'`, with `msc.CAST_CHARACTER` and `msc.DIALOGUE_WORD_COUNT` after the Movies columns, `ORDER BY msc.DIALOGUE_WORD_COUNT DESC`.
+- A screenplay figure is never a substitute for another column: the length of the film is `RUNTIME`, its writers the Writing credits, its cast `T_WC_T2S_PERSON_MOVIE`.
 
 ### Recommendations from a named film / series ("I saw X, what do you recommend?")
 
