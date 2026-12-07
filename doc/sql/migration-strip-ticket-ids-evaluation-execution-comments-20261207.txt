@@ -1,0 +1,8 @@
+-- migration-strip-ticket-ids-evaluation-execution-comments.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-07 16:31:19 +0100
+--
++--------------------------------+
+| T2S_COMMENTS_WITH_TICKET_LABEL |
++--------------------------------+
+|                              5 |
++--------------------------------+

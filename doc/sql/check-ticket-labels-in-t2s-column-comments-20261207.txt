@@ -1,0 +1,12 @@
+-- check-ticket-labels-in-t2s-column-comments.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-07 16:33:17 +0100
+--
++--------------------------------+------------------+---------------------+-------------+----------------+--------------------------------------------------------------------------------------------------------------------+
+| TABLE_NAME                     | COLUMN_NAME      | COLUMN_TYPE         | IS_NULLABLE | COLUMN_DEFAULT | COLUMN_COMMENT                                                                                                     |
++--------------------------------+------------------+---------------------+-------------+----------------+--------------------------------------------------------------------------------------------------------------------+
+| T_WC_T2S_MOVIE                 | RT_SCORE         | tinyint(3) unsigned | YES         | NULL           | Rotten Tomatoes 0-100: OMDb, else the figure quoted by the English Wikipedia page                                  |
+| T_WC_T2S_MOVIE                 | METACRITIC_SCORE | tinyint(3) unsigned | YES         | NULL           | Metacritic 0-100, from OMDb                                                                                        |
+| T_WC_T2S_MOVIE_PRODUCTION_READ | TEXT_HASH        | char(64)            | YES         | NULL           | SHA-256 of the text sent to the model (lead and production sections)                                               |
+| T_WC_T2S_MOVIE_RECEPTION       | TEXT_HASH        | char(64)            | YES         | NULL           | SHA-256 of the exact text sent to the model (reception_labels.py build_text); a film is read again when it changes |
+| T_WC_T2S_WIKIPEDIA_LLM_READ    | TEXT_HASH        | char(64)            | YES         | NULL           | SHA-256 of the exact text sent to the model; the page is read again when it changes                                |
++--------------------------------+------------------+---------------------+-------------+----------------+--------------------------------------------------------------------------------------------------------------------+
