@@ -1907,6 +1907,65 @@ CREATE TABLE `T_WC_T2S_MOVIE_RELEASE_DATE` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_SCRIPT` (
+  `ID_MOVIE_SCRIPT` int(11) NOT NULL COMMENT 'T_WC_IMSDB_SCRIPT.ID_IMSDB_SCRIPT',
+  `ID_MOVIE` int(11) NOT NULL,
+  `SCRIPT_TITLE` varchar(250) DEFAULT NULL COMMENT 'title on IMSDb, may differ from the movie title',
+  `SCRIPT_YEAR` int(5) DEFAULT NULL COMMENT 'year of the draft, when IMSDb gives it',
+  `DRAFT_LABEL` varchar(200) DEFAULT NULL COMMENT 'as written on the title page: "Final draft", "Revised", ...',
+  `IS_EARLY_DRAFT` tinyint(4) NOT NULL DEFAULT 0 COMMENT '1: an earlier or uncredited version, not by the credited writers of the film',
+  `WRITERS` varchar(600) DEFAULT NULL COMMENT 'as IMSDb lists them, comma-separated',
+  `PAGE_COUNT` int(5) DEFAULT NULL COMMENT 'estimate, 55 lines a page',
+  `WORD_COUNT` int(11) DEFAULT NULL,
+  `SCENE_COUNT` int(5) DEFAULT NULL COMMENT 'NULL when the scene headings could not be read',
+  `INT_SCENE_COUNT` int(5) DEFAULT NULL,
+  `EXT_SCENE_COUNT` int(5) DEFAULT NULL,
+  `DAY_SCENE_COUNT` int(5) DEFAULT NULL,
+  `NIGHT_SCENE_COUNT` int(5) DEFAULT NULL,
+  `SPEAKING_CHARACTER_COUNT` int(5) DEFAULT NULL COMMENT 'NULL when the dialogue could not be read',
+  `DIALOGUE_SHARE` double DEFAULT NULL COMMENT 'share of the words that are dialogue, 0 to 1; NULL as above',
+  `SCRIPT_URL` varchar(500) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL COMMENT '1 for the main screenplay of the movie, 2.. for other drafts',
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  PRIMARY KEY (`ID_MOVIE_SCRIPT`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `SCRIPT_YEAR` (`SCRIPT_YEAR`),
+  KEY `PAGE_COUNT` (`PAGE_COUNT`),
+  KEY `SCENE_COUNT` (`SCENE_COUNT`),
+  KEY `SPEAKING_CHARACTER_COUNT` (`SPEAKING_CHARACTER_COUNT`),
+  KEY `DIALOGUE_SHARE` (`DIALOGUE_SHARE`),
+  KEY `DELETED` (`DELETED`),
+  KEY `DISPLAY_ORDER` (`DISPLAY_ORDER`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_SCRIPT_CHARACTER` (
+  `ID_ROW` int(11) NOT NULL COMMENT 'T_WC_IMSDB_SCRIPT_CHARACTER.ID_ROW',
+  `ID_MOVIE_SCRIPT` int(11) NOT NULL,
+  `ID_MOVIE` int(11) NOT NULL,
+  `CHARACTER_NAME` varchar(250) NOT NULL COMMENT 'the cue as written in the screenplay, mostly upper case: COLE, RAILLY',
+  `SPEAKING_RANK` int(5) DEFAULT NULL COMMENT '1 = the character with the most dialogue words',
+  `DIALOGUE_COUNT` int(5) DEFAULT NULL COMMENT 'number of speeches (lines)',
+  `DIALOGUE_WORD_COUNT` int(11) DEFAULT NULL,
+  `SCENE_COUNT` int(5) DEFAULT NULL COMMENT 'scenes where the character speaks',
+  `ID_PERSON` int(11) DEFAULT NULL COMMENT 'actor, when the cue matches a TMDb cast character of the movie',
+  `CAST_CHARACTER` varchar(600) DEFAULT NULL COMMENT 'that TMDb cast character: James Cole',
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  KEY `ID_MOVIE_SCRIPT` (`ID_MOVIE_SCRIPT`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `CHARACTER_NAME` (`CHARACTER_NAME`),
+  KEY `SPEAKING_RANK` (`SPEAKING_RANK`),
+  KEY `DIALOGUE_WORD_COUNT` (`DIALOGUE_WORD_COUNT`),
+  KEY `ID_PERSON` (`ID_PERSON`),
+  KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_MOVIE_SIMILAR` (
   `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
   `ID_MOVIE` int(11) NOT NULL,
