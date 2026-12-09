@@ -155,4 +155,54 @@ person_blocks = ns["_page_person_details"](cur, 6384)
 ok(person_blocks["also_known_as"][0]["PERSON_NAME"] == "K. Reeves" and person_blocks["filmography_crew"][0]["ID_ITEM"] == 603, "person: other names and filmography")
 ok('@app.get("/lookup/imdb/{imdb_id}"' in SRC and SRC.count("_attach_card_fields(cursor, data, kinds, row_detail)") >= 7, "IMDb lookup and card fields on movies and series")
 
+# --- /lookup/tmdb: which TMDb ids of a TMDb search have a page -------------------------------
+import asyncio
+from typing import Optional
+
+
+class LookupHTTPException(Exception):
+    def __init__(self, status_code, detail):
+        self.status_code, self.detail = status_code, detail
+
+
+class LookupApp:
+    def get(self, *args, **kwargs):
+        return lambda f: f
+
+
+class LookupConn:
+    def __init__(self, cur):
+        self.cur, self.closed = cur, False
+
+    def cursor(self):
+        cur = self.cur
+
+        class Ctx:
+            def __enter__(self):
+                return cur
+
+            def __exit__(self, *exc):
+                return False
+        return Ctx()
+
+    def close(self):
+        self.closed = True
+
+
+lookup_cur = FakeCursor([("FROM T_WC_T2S_MOVIE", [{"ID": 603}]), ("FROM T_WC_T2S_PERSON", []), ("FROM T_WC_T2S_COLLECTION", [{"ID_RECORD": 2344, "ID": 17}])])
+lookup_conn = LookupConn(lookup_cur)
+lookup_ns = {"Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: lookup_conn}
+exec(block("_LOOKUP_TMDB_MAX_IDS = ", '\n@app.get("/countries"'), lookup_ns)
+parse = lookup_ns["_lookup_tmdb_ids"]
+ok(parse(" 603, 604,603,,", "movies") == [603, 604] and parse(None, "movies") == [], "ids parsed, duplicates and blanks dropped")
+for bad in ("603,abc", "0", "-1", ",".join(str(i) for i in range(1, 102))):
+    try:
+        parse(bad, "movies")
+        ok(False, f"{bad[:20]} refused")
+    except LookupHTTPException as exc:
+        ok(exc.status_code == 400, f"{bad[:20]} refused with 400")
+answer = asyncio.run(lookup_ns["lookup_tmdb"](movies="604,603", persons="1", collections="2344,999", api_key=None))
+ok(answer == {"movies": [603], "series": [], "persons": [], "collections": {"2344": 17}, "lists": {}}, "known ids only, collections mapped to their page id")
+ok(len(lookup_cur.asked) == 3 and "COLLECTION_SOURCE = %s" in lookup_cur.asked[2] and lookup_conn.closed, "one query per asked kind, connection closed")
+
 print(f"OK: {checks} checks")

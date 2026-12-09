@@ -11450,6 +11450,66 @@ async def lookup_imdb(imdb_id: str, api_key: str = Depends(get_api_key)):
         conn.close()
 
 
+_LOOKUP_TMDB_MAX_IDS = 100
+
+
+def _lookup_tmdb_ids(raw: Optional[str], name: str) -> list:
+    """Parse one comma-separated list of TMDb ids of /lookup/tmdb: 400 on anything that is not
+    a positive integer or past _LOOKUP_TMDB_MAX_IDS ids, duplicates dropped, order kept."""
+    ids = []
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if not part.isdigit() or int(part) <= 0:
+            raise HTTPException(status_code=400, detail=f"{name} takes positive integer TMDb ids separated by commas")
+        if int(part) not in ids:
+            ids.append(int(part))
+    if len(ids) > _LOOKUP_TMDB_MAX_IDS:
+        raise HTTPException(status_code=400, detail=f"{name} takes at most {_LOOKUP_TMDB_MAX_IDS} ids")
+    return ids
+
+
+@app.get("/lookup/tmdb", summary="Which TMDb ids have a page in the read-model", response_class=RoundedJSONResponse)
+async def lookup_tmdb(movies: Optional[str] = None, series: Optional[str] = None, persons: Optional[str] = None, collections: Optional[str] = None, lists: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Tell a front which of the TMDb ids it got from TMDb itself (a search, the trending
+    lists) have a record in the read-model, so that it links those to their page and prints
+    the others without a link. Each parameter is a comma-separated list of at most 100 TMDb ids.
+
+    movies, series and persons answer the list of the ids that have a record (the TMDb id is
+    also the id of the page). collections (TMDb collections) and lists (TMDb lists) answer an
+    object from the TMDb id to ID_T2S_COLLECTION, the id of the collection page, since the
+    read-model numbers its collections itself. An omitted parameter answers an empty value."""
+    asked = {
+        "movies": _lookup_tmdb_ids(movies, "movies"),
+        "series": _lookup_tmdb_ids(series, "series"),
+        "persons": _lookup_tmdb_ids(persons, "persons"),
+        "collections": _lookup_tmdb_ids(collections, "collections"),
+        "lists": _lookup_tmdb_ids(lists, "lists"),
+    }
+    result = {"movies": [], "series": [], "persons": [], "collections": {}, "lists": {}}
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            for key, table, id_col in (("movies", "T_WC_T2S_MOVIE", "ID_MOVIE"), ("series", "T_WC_T2S_SERIE", "ID_SERIE"), ("persons", "T_WC_T2S_PERSON", "ID_PERSON")):
+                if asked[key]:
+                    marks = ",".join(["%s"] * len(asked[key]))
+                    cursor.execute(f"SELECT {id_col} AS ID FROM {table} WHERE {id_col} IN ({marks}) AND COALESCE(DELETED, 0) = 0", tuple(asked[key]))
+                    found = {int(row["ID"]) for row in cursor.fetchall()}
+                    result[key] = [i for i in asked[key] if i in found]
+            # COLLECTION_SOURCE says where process 76 copied the collection from: 'collection'
+            # for a TMDb collection, 'list' for a TMDb list, ID_RECORD being the TMDb id.
+            for key, source in (("collections", "collection"), ("lists", "list")):
+                if asked[key]:
+                    marks = ",".join(["%s"] * len(asked[key]))
+                    cursor.execute(f"SELECT ID_RECORD, MIN(ID_T2S_COLLECTION) AS ID FROM T_WC_T2S_COLLECTION WHERE COLLECTION_SOURCE = %s AND ID_RECORD IN ({marks}) AND COALESCE(DELETED, 0) = 0 GROUP BY ID_RECORD", (source, *asked[key]))
+                    found = {int(row["ID_RECORD"]): int(row["ID"]) for row in cursor.fetchall()}
+                    result[key] = {str(i): found[i] for i in asked[key] if i in found}
+        return result
+    finally:
+        conn.close()
+
+
 @app.get("/countries", summary="Country names, for a country selector", response_class=RoundedJSONResponse)
 async def get_countries(ui_language: Optional[str] = "en", api_key: str = Depends(get_api_key)):
     """Return every country a page may offer in a country selector (the watch providers of a
