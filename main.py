@@ -12158,7 +12158,9 @@ async def _mcp_sql_search(
     production companies, TV networks, topics (themes), characters (cast credits),
     curated lists (rankings, canons), collections (trilogies, sagas, universes, franchises),
     film movements, person groups, causes of death, awards, nominations, locations
-    (narrative or filming), and source works (what a movie or series is based on).
+    (narrative or filming), source works (what a movie or series is based on), and
+    screenplay statistics for about 1,200 movies (scenes, pages, share of dialogue, who
+    speaks the most).
 
     The result returns rows with entity IDs and key fields (title, release date,
     IMDb rating, poster path), plus a plain-language `answer` field generated in
@@ -12950,6 +12952,9 @@ async def _mcp_database_scope() -> str:
     - Based on: T_WC_T2S_MOVIE_SOURCE_WORK \u2192 T_WC_T2S_SOURCE_WORK
         the work the movie is adapted from (novel, manga, play, game, or a movie / series:
         then T_WC_T2S_SOURCE_WORK.ID_MOVIE / ID_SERIE points to it)
+    - Screenplay: T_WC_T2S_MOVIE_SCRIPT (ID_MOVIE, DISPLAY_ORDER = 1 the main one) →
+        T_WC_T2S_MOVIE_SCRIPT_CHARACTER (lines, words, ID_PERSON of the actor);
+        statistics of about 1,200 IMSDb screenplays, never their text
 
     ## Relationships \u2014 TV Series
     Same structure as movies with T_WC_T2S_SERIE_* equivalents for all join tables.
