@@ -189,7 +189,7 @@ class LookupConn:
         self.closed = True
 
 
-lookup_cur = FakeCursor([("FROM T_WC_T2S_MOVIE", [{"ID": 603}]), ("FROM T_WC_T2S_PERSON", []), ("FROM T_WC_T2S_COLLECTION", [{"ID_RECORD": 2344, "ID": 17}])])
+lookup_cur = FakeCursor([("FROM T_WC_T2S_MOVIE", [{"ID": 603, "ID_IMDB": "tt0133093", "IMDB_RATING": 8.7, "IMDB_VOTES": 2100000}]), ("FROM T_WC_T2S_PERSON", []), ("FROM T_WC_T2S_COLLECTION", [{"ID_RECORD": 2344, "ID": 17}])])
 lookup_conn = LookupConn(lookup_cur)
 lookup_ns = {"Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: lookup_conn}
 exec(block("_LOOKUP_TMDB_MAX_IDS = ", '\n@app.get("/countries"'), lookup_ns)
@@ -202,7 +202,7 @@ for bad in ("603,abc", "0", "-1", ",".join(str(i) for i in range(1, 102))):
     except LookupHTTPException as exc:
         ok(exc.status_code == 400, f"{bad[:20]} refused with 400")
 answer = asyncio.run(lookup_ns["lookup_tmdb"](movies="604,603", persons="1", collections="2344,999", api_key=None))
-ok(answer == {"movies": [603], "series": [], "persons": [], "collections": {"2344": 17}, "lists": {}}, "known ids only, collections mapped to their page id")
+ok(answer == {"movies": {"603": {"ID_IMDB": "tt0133093", "IMDB_RATING": 8.7, "IMDB_VOTES": 2100000}}, "series": {}, "persons": {}, "collections": {"2344": 17}, "lists": {}}, "known ids only, with their IMDb fields; collections mapped to their page id")
 ok(len(lookup_cur.asked) == 3 and "COLLECTION_SOURCE = %s" in lookup_cur.asked[2] and lookup_conn.closed, "one query per asked kind, connection closed")
 
 print(f"OK: {checks} checks")

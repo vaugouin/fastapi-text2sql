@@ -11476,10 +11476,12 @@ async def lookup_tmdb(movies: Optional[str] = None, series: Optional[str] = None
     lists) have a record in the read-model, so that it links those to their page and prints
     the others without a link. Each parameter is a comma-separated list of at most 100 TMDb ids.
 
-    movies, series and persons answer the list of the ids that have a record (the TMDb id is
-    also the id of the page). collections (TMDb collections) and lists (TMDb lists) answer an
-    object from the TMDb id to ID_T2S_COLLECTION, the id of the collection page, since the
-    read-model numbers its collections itself. An omitted parameter answers an empty value."""
+    Every kind answers an object keyed by the TMDb ids that have a record, in the order asked;
+    an id without a record is absent. movies and series map to {ID_IMDB, IMDB_RATING,
+    IMDB_VOTES} and persons to {ID_IMDB} (the TMDb id is also the id of the page), so the front
+    needs no other source for its cards. collections (TMDb collections) and lists (TMDb lists)
+    map to ID_T2S_COLLECTION, the id of the collection page, since the read-model numbers its
+    collections itself. An omitted parameter answers an empty object."""
     asked = {
         "movies": _lookup_tmdb_ids(movies, "movies"),
         "series": _lookup_tmdb_ids(series, "series"),
@@ -11487,16 +11489,17 @@ async def lookup_tmdb(movies: Optional[str] = None, series: Optional[str] = None
         "collections": _lookup_tmdb_ids(collections, "collections"),
         "lists": _lookup_tmdb_ids(lists, "lists"),
     }
-    result = {"movies": [], "series": [], "persons": [], "collections": {}, "lists": {}}
+    result = {"movies": {}, "series": {}, "persons": {}, "collections": {}, "lists": {}}
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            for key, table, id_col in (("movies", "T_WC_T2S_MOVIE", "ID_MOVIE"), ("series", "T_WC_T2S_SERIE", "ID_SERIE"), ("persons", "T_WC_T2S_PERSON", "ID_PERSON")):
+            rating = ", IMDB_RATING, IMDB_VOTES"
+            for key, table, id_col, cols in (("movies", "T_WC_T2S_MOVIE", "ID_MOVIE", rating), ("series", "T_WC_T2S_SERIE", "ID_SERIE", rating), ("persons", "T_WC_T2S_PERSON", "ID_PERSON", "")):
                 if asked[key]:
                     marks = ",".join(["%s"] * len(asked[key]))
-                    cursor.execute(f"SELECT {id_col} AS ID FROM {table} WHERE {id_col} IN ({marks}) AND COALESCE(DELETED, 0) = 0", tuple(asked[key]))
-                    found = {int(row["ID"]) for row in cursor.fetchall()}
-                    result[key] = [i for i in asked[key] if i in found]
+                    cursor.execute(f"SELECT {id_col} AS ID, ID_IMDB{cols} FROM {table} WHERE {id_col} IN ({marks}) AND COALESCE(DELETED, 0) = 0", tuple(asked[key]))
+                    found = {int(row.pop("ID")): row for row in cursor.fetchall()}
+                    result[key] = {str(i): found[i] for i in asked[key] if i in found}
             # COLLECTION_SOURCE says where process 76 copied the collection from: 'collection'
             # for a TMDb collection, 'list' for a TMDb list, ID_RECORD being the TMDb id.
             for key, source in (("collections", "collection"), ("lists", "list")):
