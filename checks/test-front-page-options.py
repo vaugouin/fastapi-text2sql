@@ -216,10 +216,10 @@ prov_cur = FakeCursor([
 ])
 prov_conn = LookupConn(prov_cur)
 prov_ns = {"Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: prov_conn,
-           "_page_rows": ns["_page_rows"], "_page_country_code": ns["_page_country_code"], "_page_country_name_sql": ns["_page_country_name_sql"], "localize_row": ns["localize_row"], "normalize_ui_language": lambda v: v if v in ("en", "fr") else "en"}
+           "_page_rows": ns["_page_rows"], "_page_country_code": ns["_page_country_code"], "_page_country_name_sql": ns["_page_country_name_sql"], "localize_row": ns["localize_row"], "_synthetic_image_path": lambda cur, cls, i: "synthetic-images/p.png" if (cls, i) == ("provider", 8) else None, "normalize_ui_language": lambda v: v if v in ("en", "fr") else "en"}
 exec(block("_PROVIDER_WORKS = {", '\n@app.get("/countries"'), prov_ns)
 answer = asyncio.run(prov_ns["get_provider"](8, watch_country="us", ui_language="fr", movie_page=9, serie_page=1, rows_per_page=2, api_key=None))
-ok(answer["provider"]["PROVIDER_NAME"] == "Netflix" and answer["watch_country"] == "US", "provider identity from its titles, country upper case")
+ok(answer["provider"]["SYNTHETIC_IMAGE_PATH"] == "synthetic-images/p.png" and answer["provider"]["PROVIDER_NAME"] == "Netflix" and answer["watch_country"] == "US", "provider identity from its titles, country upper case")
 ok([(r["CONTENT_TYPE"], r["COUNTRY_CODE"], r["COUNTRY_NAME"]) for r in answer["regions"]] == [("movie", "FR", "France"), ("movie", "US", "États-Unis"), ("serie", "ZZ", "ZZ")], "regions: movies first, sorted by name as /countries does, code when no name")
 ok(answer["movies"]["page"] == 2 and answer["movies"]["total_pages"] == 2 and answer["movies"]["rows"][0]["WORK_TITLE"] == "Matrix", "page brought back to the last one, title in the page language")
 ok(answer["series"] == {"total_rows": 0, "page": 1, "total_pages": 1, "rows_per_page": 2, "rows": []}, "no series: no page query")

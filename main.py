@@ -11556,7 +11556,8 @@ async def get_provider(provider_id: int, watch_country: Optional[str] = None, ui
     tmdb-movie-preprocess). A provider is known only through the titles it offers: one with
     no title in the read-model answers 404.
 
-    provider: ID_PROVIDER, PROVIDER_NAME, LOGO_PATH, TIM_PROVIDER_UPDATED.
+    provider: ID_PROVIDER, PROVIDER_NAME, LOGO_PATH, TIM_PROVIDER_UPDATED and
+    SYNTHETIC_IMAGE_PATH (the generated 2:3 card, relative to the shared image root, or null).
     regions: one row per kind (movie, serie) and country where the provider offers a title:
     CONTENT_TYPE, COUNTRY_CODE, COUNTRY_NAME (in ui_language) and WORKS, the number of titles.
     watch_country: the two-letter country asked, upper case, or null.
@@ -11581,6 +11582,7 @@ async def get_provider(provider_id: int, watch_country: Optional[str] = None, ui
                     break
             if identity is None:
                 raise HTTPException(status_code=404, detail="No title of the read-model is offered by this provider")
+            identity["SYNTHETIC_IMAGE_PATH"] = _synthetic_image_path(cursor, "provider", provider_id)
             regions = []
             for kind, (association, _parent, id_col, _title_col, _date_col) in _PROVIDER_WORKS.items():
                 for row in _page_rows(cursor, f"""
