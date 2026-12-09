@@ -11478,7 +11478,8 @@ async def lookup_tmdb(movies: Optional[str] = None, series: Optional[str] = None
 
     Every kind answers an object keyed by the TMDb ids that have a record, in the order asked;
     an id without a record is absent. movies and series map to {ID_IMDB, IMDB_RATING,
-    IMDB_VOTES} and persons to {ID_IMDB} (the TMDb id is also the id of the page), so the front
+    IMDB_VOTES} and persons to {ID_IMDB, BIOGRAPHY (its first 201 characters), BIRTHDAY,
+    DEATHDAY} (the TMDb id is also the id of the page), so the front
     needs no other source for its cards. collections (TMDb collections) and lists (TMDb lists)
     map to ID_T2S_COLLECTION, the id of the collection page, since the read-model numbers its
     collections itself. An omitted parameter answers an empty object."""
@@ -11494,7 +11495,7 @@ async def lookup_tmdb(movies: Optional[str] = None, series: Optional[str] = None
     try:
         with conn.cursor() as cursor:
             rating = ", IMDB_RATING, IMDB_VOTES"
-            for key, table, id_col, cols in (("movies", "T_WC_T2S_MOVIE", "ID_MOVIE", rating), ("series", "T_WC_T2S_SERIE", "ID_SERIE", rating), ("persons", "T_WC_T2S_PERSON", "ID_PERSON", "")):
+            for key, table, id_col, cols in (("movies", "T_WC_T2S_MOVIE", "ID_MOVIE", rating), ("series", "T_WC_T2S_SERIE", "ID_SERIE", rating), ("persons", "T_WC_T2S_PERSON", "ID_PERSON", ", LEFT(BIOGRAPHY, 201) AS BIOGRAPHY, BIRTHDAY, DEATHDAY")):
                 if asked[key]:
                     marks = ",".join(["%s"] * len(asked[key]))
                     cursor.execute(f"SELECT {id_col} AS ID, ID_IMDB{cols} FROM {table} WHERE {id_col} IN ({marks}) AND COALESCE(DELETED, 0) = 0", tuple(asked[key]))
