@@ -205,4 +205,33 @@ answer = asyncio.run(lookup_ns["lookup_tmdb"](movies="604,603", persons="1", col
 ok(answer == {"movies": {"603": {"ID_IMDB": "tt0133093", "IMDB_RATING": 8.7, "IMDB_VOTES": 2100000}}, "series": {}, "persons": {}, "collections": {"2344": 17}, "lists": {}}, "known ids only, with their IMDb fields; collections mapped to their page id")
 ok(len(lookup_cur.asked) == 3 and "COLLECTION_SOURCE = %s" in lookup_cur.asked[2] and lookup_conn.closed, "one query per asked kind, connection closed")
 
+# --- /providers/{id}: the provider page, read from the watch providers of the read-model -----
+prov_cur = FakeCursor([
+    ("FROM T_WC_T2S_MOVIE_WATCH_PROVIDER WHERE ID_PROVIDER", [{"ID_PROVIDER": 8, "PROVIDER_NAME": "Netflix", "LOGO_PATH": "/n.jpg", "TIM_PROVIDER_UPDATED": None}]),
+    ("COUNT(DISTINCT a.ID_MOVIE) AS WORKS", [{"COUNTRY_CODE": "US", "WORKS": 2, "COUNTRY_NAME": "United States", "COUNTRY_NAME_FR": "États-Unis"}, {"COUNTRY_CODE": "FR", "WORKS": 1, "COUNTRY_NAME": "France", "COUNTRY_NAME_FR": "France"}]),
+    ("COUNT(DISTINCT a.ID_SERIE) AS WORKS", [{"COUNTRY_CODE": "ZZ", "WORKS": 1, "COUNTRY_NAME": None, "COUNTRY_NAME_FR": None}]),
+    ("COUNT(DISTINCT a.ID_MOVIE) AS TOTAL", [{"TOTAL": 3}]),
+    ("COUNT(DISTINCT a.ID_SERIE) AS TOTAL", [{"TOTAL": 0}]),
+    ("AS MONETIZATION_TYPES FROM T_WC_T2S_MOVIE_WATCH_PROVIDER", [{"ID_WORK": 603, "WORK_TITLE": "The Matrix", "WORK_TITLE_FR": "Matrix", "MONETIZATION_TYPES": "flatrate"}]),
+])
+prov_conn = LookupConn(prov_cur)
+prov_ns = {"Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: prov_conn,
+           "_page_rows": ns["_page_rows"], "_page_country_code": ns["_page_country_code"], "_page_country_name_sql": ns["_page_country_name_sql"], "localize_row": ns["localize_row"], "normalize_ui_language": lambda v: v if v in ("en", "fr") else "en"}
+exec(block("_PROVIDER_WORKS = {", '\n@app.get("/countries"'), prov_ns)
+answer = asyncio.run(prov_ns["get_provider"](8, watch_country="us", ui_language="fr", movie_page=9, serie_page=1, rows_per_page=2, api_key=None))
+ok(answer["provider"]["PROVIDER_NAME"] == "Netflix" and answer["watch_country"] == "US", "provider identity from its titles, country upper case")
+ok([(r["CONTENT_TYPE"], r["COUNTRY_CODE"], r["COUNTRY_NAME"]) for r in answer["regions"]] == [("movie", "FR", "France"), ("movie", "US", "États-Unis"), ("serie", "ZZ", "ZZ")], "regions: movies first, sorted by name as /countries does, code when no name")
+ok(answer["movies"]["page"] == 2 and answer["movies"]["total_pages"] == 2 and answer["movies"]["rows"][0]["WORK_TITLE"] == "Matrix", "page brought back to the last one, title in the page language")
+ok(answer["series"] == {"total_rows": 0, "page": 1, "total_pages": 1, "rows_per_page": 2, "rows": []}, "no series: no page query")
+ok(any("LIMIT %s OFFSET %s" in q for q in prov_cur.asked) and not any("FROM T_WC_T2S_SERIE_WATCH_PROVIDER WHERE ID_PROVIDER" in q for q in prov_cur.asked) and prov_conn.closed, "paged query, series identity not asked once the movies answer, connection closed")
+no_country = asyncio.run(prov_ns["get_provider"](8, api_key=None))
+ok("movies" not in no_country and no_country["watch_country"] is None, "no country: no title list")
+empty_ns = dict(prov_ns, get_db_connection=lambda: LookupConn(FakeCursor([])))
+exec(block("_PROVIDER_WORKS = {", '\n@app.get("/countries"'), empty_ns)
+try:
+    asyncio.run(empty_ns["get_provider"](9, api_key=None))
+    ok(False, "unknown provider answers 404")
+except LookupHTTPException as exc:
+    ok(exc.status_code == 404, "unknown provider answers 404")
+
 print(f"OK: {checks} checks")

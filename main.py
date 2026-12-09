@@ -11514,6 +11514,96 @@ async def lookup_tmdb(movies: Optional[str] = None, series: Optional[str] = None
         conn.close()
 
 
+_PROVIDER_WORKS = {
+    "movie": ("T_WC_T2S_MOVIE_WATCH_PROVIDER", "T_WC_T2S_MOVIE", "ID_MOVIE", "MOVIE_TITLE", "DAT_RELEASE"),
+    "serie": ("T_WC_T2S_SERIE_WATCH_PROVIDER", "T_WC_T2S_SERIE", "ID_SERIE", "SERIE_TITLE", "DAT_FIRST_AIR"),
+}
+_PROVIDER_ROWS_PER_PAGE_MAX = 100
+
+
+def _provider_works(cursor, kind, provider_id, country, page, rows_per_page, ui_language):
+    """One page of the titles of a provider in one country, most popular first, with the
+    ways each can be watched there. The page is brought back within the last one."""
+    association, parent, id_col, title_col, date_col = _PROVIDER_WORKS[kind]
+    rows = _page_rows(cursor, f"""
+        SELECT COUNT(DISTINCT a.{id_col}) AS TOTAL FROM {association} a
+        JOIN {parent} p ON p.{id_col} = a.{id_col}
+        WHERE a.ID_PROVIDER = %s AND a.COUNTRY_CODE = %s AND COALESCE(p.DELETED, 0) = 0
+    """, (provider_id, country))
+    total = int((rows[0] if rows else {}).get("TOTAL") or 0)
+    pages = max(1, -(-total // rows_per_page))
+    page = min(max(1, page), pages)
+    works = _page_rows(cursor, f"""
+        SELECT a.{id_col} AS ID_WORK, p.{title_col} AS WORK_TITLE, p.{title_col}_FR AS WORK_TITLE_FR,
+               p.POSTER_PATH, p.{date_col} AS WORK_DATE,
+               GROUP_CONCAT(DISTINCT a.MONETIZATION_TYPE ORDER BY FIELD(a.MONETIZATION_TYPE,
+                   'flatrate', 'free', 'ads', 'rent', 'buy') SEPARATOR ',') AS MONETIZATION_TYPES
+        FROM {association} a JOIN {parent} p ON p.{id_col} = a.{id_col}
+        WHERE a.ID_PROVIDER = %s AND a.COUNTRY_CODE = %s AND COALESCE(p.DELETED, 0) = 0
+        GROUP BY a.{id_col}, p.{title_col}, p.{title_col}_FR, p.POSTER_PATH, p.{date_col}, p.POPULARITY
+        ORDER BY p.POPULARITY DESC, a.{id_col}
+        LIMIT %s OFFSET %s
+    """, (provider_id, country, rows_per_page, (page - 1) * rows_per_page)) if total else []
+    for work in works:
+        localize_row(work, ui_language)
+    return {"total_rows": total, "page": page, "total_pages": pages, "rows_per_page": rows_per_page, "rows": works}
+
+
+@app.get("/providers/{provider_id}", summary="A watch provider and its titles in one country", response_class=RoundedJSONResponse)
+async def get_provider(provider_id: int, watch_country: Optional[str] = None, ui_language: Optional[str] = "en", movie_page: int = 1, serie_page: int = 1, rows_per_page: int = 50, api_key: str = Depends(get_api_key)):
+    """Return what the provider page of a web front shows, read from the watch providers of
+    the read-model titles (T_WC_T2S_MOVIE_WATCH_PROVIDER and _SERIE_, copied by process 76 of
+    tmdb-movie-preprocess). A provider is known only through the titles it offers: one with
+    no title in the read-model answers 404.
+
+    provider: ID_PROVIDER, PROVIDER_NAME, LOGO_PATH, TIM_PROVIDER_UPDATED.
+    regions: one row per kind (movie, serie) and country where the provider offers a title:
+    CONTENT_TYPE, COUNTRY_CODE, COUNTRY_NAME (in ui_language) and WORKS, the number of titles.
+    watch_country: the two-letter country asked, upper case, or null.
+    movies and series, given only with a watch_country: total_rows, page, total_pages,
+    rows_per_page and rows (ID_WORK, WORK_TITLE in ui_language, POSTER_PATH, WORK_DATE,
+    MONETIZATION_TYPES: a comma-separated list of flatrate, free, ads, rent and buy), most
+    popular first. movie_page and serie_page page each list on its own; rows_per_page is at
+    most 100."""
+    ui_language = normalize_ui_language(ui_language)
+    rows_per_page = min(max(1, rows_per_page), _PROVIDER_ROWS_PER_PAGE_MAX)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            identity = None
+            for association, _parent, _id_col, _title_col, _date_col in _PROVIDER_WORKS.values():
+                rows = _page_rows(cursor, f"""
+                    SELECT ID_PROVIDER, PROVIDER_NAME, LOGO_PATH, TIM_PROVIDER_UPDATED
+                    FROM {association} WHERE ID_PROVIDER = %s LIMIT 1
+                """, (provider_id,))
+                if rows:
+                    identity = rows[0]
+                    break
+            if identity is None:
+                raise HTTPException(status_code=404, detail="No title of the read-model is offered by this provider")
+            regions = []
+            for kind, (association, _parent, id_col, _title_col, _date_col) in _PROVIDER_WORKS.items():
+                for row in _page_rows(cursor, f"""
+                    SELECT a.COUNTRY_CODE, COUNT(DISTINCT a.{id_col}) AS WORKS, {_page_country_name_sql('c')}
+                    FROM {association} a LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = a.COUNTRY_CODE
+                    WHERE a.ID_PROVIDER = %s
+                    GROUP BY a.COUNTRY_CODE, c.COUNTRY_NAME_EN, c.COUNTRY_NAME_FR
+                """, (provider_id,)):
+                    localize_row(row, ui_language)
+                    if not (row.get("COUNTRY_NAME") or "").strip():
+                        row["COUNTRY_NAME"] = row["COUNTRY_CODE"]
+                    regions.append({"CONTENT_TYPE": kind, **row})
+            regions.sort(key=lambda r: (r["CONTENT_TYPE"] != "movie", r["COUNTRY_NAME"].casefold(), r["COUNTRY_CODE"]))
+            country = _page_country_code(watch_country)
+            result = {"provider": identity, "regions": regions, "watch_country": country}
+            if country:
+                result["movies"] = _provider_works(cursor, "movie", provider_id, country, movie_page, rows_per_page, ui_language)
+                result["series"] = _provider_works(cursor, "serie", provider_id, country, serie_page, rows_per_page, ui_language)
+        return result
+    finally:
+        conn.close()
+
+
 @app.get("/countries", summary="Country names, for a country selector", response_class=RoundedJSONResponse)
 async def get_countries(ui_language: Optional[str] = "en", api_key: str = Depends(get_api_key)):
     """Return every country a page may offer in a country selector (the watch providers of a
