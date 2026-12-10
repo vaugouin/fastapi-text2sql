@@ -11559,7 +11559,8 @@ async def get_provider(provider_id: int, watch_country: Optional[str] = None, ui
     provider: ID_PROVIDER, PROVIDER_NAME, LOGO_PATH, TIM_PROVIDER_UPDATED and
     SYNTHETIC_IMAGE_PATH (the generated 2:3 card, relative to the shared image root, or null).
     regions: one row per kind (movie, serie) and country where the provider offers a title:
-    CONTENT_TYPE, COUNTRY_CODE, COUNTRY_NAME (in ui_language) and WORKS, the number of titles.
+    CONTENT_TYPE, COUNTRY_CODE, COUNTRY_NAME (in ui_language) and WORKS, the number of titles,
+    from T_WC_T2S_WATCH_PROVIDER_COUNTRY (counted by process 76; empty before its first run).
     watch_country: the two-letter country asked, upper case, or null.
     movies and series, given only with a watch_country: total_rows, page, total_pages,
     rows_per_page and rows (ID_WORK, WORK_TITLE in ui_language, POSTER_PATH, WORK_DATE,
@@ -11583,18 +11584,17 @@ async def get_provider(provider_id: int, watch_country: Optional[str] = None, ui
             if identity is None:
                 raise HTTPException(status_code=404, detail="No title of the read-model is offered by this provider")
             identity["SYNTHETIC_IMAGE_PATH"] = _synthetic_image_path(cursor, "provider", provider_id)
-            regions = []
-            for kind, (association, _parent, id_col, _title_col, _date_col) in _PROVIDER_WORKS.items():
-                for row in _page_rows(cursor, f"""
-                    SELECT a.COUNTRY_CODE, COUNT(DISTINCT a.{id_col}) AS WORKS, {_page_country_name_sql('c')}
-                    FROM {association} a LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = a.COUNTRY_CODE
-                    WHERE a.ID_PROVIDER = %s
-                    GROUP BY a.COUNTRY_CODE, c.COUNTRY_NAME_EN, c.COUNTRY_NAME_FR
-                """, (provider_id,)):
-                    localize_row(row, ui_language)
-                    if not (row.get("COUNTRY_NAME") or "").strip():
-                        row["COUNTRY_NAME"] = row["COUNTRY_CODE"]
-                    regions.append({"CONTENT_TYPE": kind, **row})
+            # Counted once a night by process 76 of tmdb-movie-preprocess: counting on each view
+            # took 3.4 s for Netflix and 23.8 s for the provider with the most rows (2026-12-10).
+            regions = _page_rows(cursor, f"""
+                SELECT r.CONTENT_TYPE, r.COUNTRY_CODE, r.WORKS, {_page_country_name_sql('c')}
+                FROM T_WC_T2S_WATCH_PROVIDER_COUNTRY r LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = r.COUNTRY_CODE
+                WHERE r.ID_PROVIDER = %s
+            """, (provider_id,))
+            for row in regions:
+                localize_row(row, ui_language)
+                if not (row.get("COUNTRY_NAME") or "").strip():
+                    row["COUNTRY_NAME"] = row["COUNTRY_CODE"]
             regions.sort(key=lambda r: (r["CONTENT_TYPE"] != "movie", r["COUNTRY_NAME"].casefold(), r["COUNTRY_CODE"]))
             country = _page_country_code(watch_country)
             result = {"provider": identity, "regions": regions, "watch_country": country}

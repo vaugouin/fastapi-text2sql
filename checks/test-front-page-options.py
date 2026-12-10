@@ -208,8 +208,7 @@ ok(len(lookup_cur.asked) == 3 and "COLLECTION_SOURCE = %s" in lookup_cur.asked[2
 # --- /providers/{id}: the provider page, read from the watch providers of the read-model -----
 prov_cur = FakeCursor([
     ("FROM T_WC_T2S_MOVIE_WATCH_PROVIDER WHERE ID_PROVIDER", [{"ID_PROVIDER": 8, "PROVIDER_NAME": "Netflix", "LOGO_PATH": "/n.jpg", "TIM_PROVIDER_UPDATED": None}]),
-    ("COUNT(DISTINCT a.ID_MOVIE) AS WORKS", [{"COUNTRY_CODE": "US", "WORKS": 2, "COUNTRY_NAME": "United States", "COUNTRY_NAME_FR": "États-Unis"}, {"COUNTRY_CODE": "FR", "WORKS": 1, "COUNTRY_NAME": "France", "COUNTRY_NAME_FR": "France"}]),
-    ("COUNT(DISTINCT a.ID_SERIE) AS WORKS", [{"COUNTRY_CODE": "ZZ", "WORKS": 1, "COUNTRY_NAME": None, "COUNTRY_NAME_FR": None}]),
+    ("FROM T_WC_T2S_WATCH_PROVIDER_COUNTRY r", [{"CONTENT_TYPE": "movie", "COUNTRY_CODE": "US", "WORKS": 2, "COUNTRY_NAME": "United States", "COUNTRY_NAME_FR": "États-Unis"}, {"CONTENT_TYPE": "serie", "COUNTRY_CODE": "ZZ", "WORKS": 1, "COUNTRY_NAME": None, "COUNTRY_NAME_FR": None}, {"CONTENT_TYPE": "movie", "COUNTRY_CODE": "FR", "WORKS": 1, "COUNTRY_NAME": "France", "COUNTRY_NAME_FR": "France"}]),
     ("COUNT(DISTINCT a.ID_MOVIE) AS TOTAL", [{"TOTAL": 3}]),
     ("COUNT(DISTINCT a.ID_SERIE) AS TOTAL", [{"TOTAL": 0}]),
     ("AS MONETIZATION_TYPES FROM T_WC_T2S_MOVIE_WATCH_PROVIDER", [{"ID_WORK": 603, "WORK_TITLE": "The Matrix", "WORK_TITLE_FR": "Matrix", "MONETIZATION_TYPES": "flatrate"}]),
