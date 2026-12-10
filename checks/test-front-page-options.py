@@ -209,9 +209,8 @@ ok(len(lookup_cur.asked) == 3 and "COLLECTION_SOURCE = %s" in lookup_cur.asked[2
 prov_cur = FakeCursor([
     ("FROM T_WC_T2S_MOVIE_WATCH_PROVIDER WHERE ID_PROVIDER", [{"ID_PROVIDER": 8, "PROVIDER_NAME": "Netflix", "LOGO_PATH": "/n.jpg", "TIM_PROVIDER_UPDATED": None}]),
     ("FROM T_WC_T2S_WATCH_PROVIDER_COUNTRY r", [{"CONTENT_TYPE": "movie", "COUNTRY_CODE": "US", "WORKS": 2, "COUNTRY_NAME": "United States", "COUNTRY_NAME_FR": "États-Unis"}, {"CONTENT_TYPE": "serie", "COUNTRY_CODE": "ZZ", "WORKS": 1, "COUNTRY_NAME": None, "COUNTRY_NAME_FR": None}, {"CONTENT_TYPE": "movie", "COUNTRY_CODE": "FR", "WORKS": 1, "COUNTRY_NAME": "France", "COUNTRY_NAME_FR": "France"}]),
-    ("COUNT(DISTINCT a.ID_MOVIE) AS TOTAL", [{"TOTAL": 3}]),
-    ("COUNT(DISTINCT a.ID_SERIE) AS TOTAL", [{"TOTAL": 0}]),
-    ("AS MONETIZATION_TYPES FROM T_WC_T2S_MOVIE_WATCH_PROVIDER", [{"ID_WORK": 603, "WORK_TITLE": "The Matrix", "WORK_TITLE_FR": "Matrix", "MONETIZATION_TYPES": "flatrate"}]),
+    ("TOTAL FROM T_WC_T2S_WATCH_PROVIDER_WORK", [{"TOTAL": 3}]),
+    ("w.MONETIZATION_TYPES FROM T_WC_T2S_WATCH_PROVIDER_WORK w JOIN T_WC_T2S_MOVIE p", [{"ID_WORK": 603, "WORK_TITLE": "The Matrix", "WORK_TITLE_FR": "Matrix", "MONETIZATION_TYPES": "flatrate"}]),
 ])
 prov_conn = LookupConn(prov_cur)
 prov_ns = {"Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: prov_conn,
@@ -221,7 +220,7 @@ answer = asyncio.run(prov_ns["get_provider"](8, watch_country="us", ui_language=
 ok(answer["provider"]["SYNTHETIC_IMAGE_PATH"] == "synthetic-images/p.png" and answer["provider"]["PROVIDER_NAME"] == "Netflix" and answer["watch_country"] == "US", "provider identity from its titles, country upper case")
 ok([(r["CONTENT_TYPE"], r["COUNTRY_CODE"], r["COUNTRY_NAME"]) for r in answer["regions"]] == [("movie", "FR", "France"), ("movie", "US", "États-Unis"), ("serie", "ZZ", "ZZ")], "regions: movies first, sorted by name as /countries does, code when no name")
 ok(answer["movies"]["page"] == 2 and answer["movies"]["total_pages"] == 2 and answer["movies"]["rows"][0]["WORK_TITLE"] == "Matrix", "page brought back to the last one, title in the page language")
-ok(answer["series"] == {"total_rows": 0, "page": 1, "total_pages": 1, "rows_per_page": 2, "rows": []}, "no series: no page query")
+ok(answer["series"]["total_rows"] == 3 and answer["series"]["rows"] == [], "series counted from the same table, its page query answers nothing here")
 ok(any("LIMIT %s OFFSET %s" in q for q in prov_cur.asked) and not any("FROM T_WC_T2S_SERIE_WATCH_PROVIDER WHERE ID_PROVIDER" in q for q in prov_cur.asked) and prov_conn.closed, "paged query, series identity not asked once the movies answer, connection closed")
 no_country = asyncio.run(prov_ns["get_provider"](8, api_key=None))
 ok("movies" not in no_country and no_country["watch_country"] is None, "no country: no title list")

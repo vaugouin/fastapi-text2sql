@@ -11523,27 +11523,26 @@ _PROVIDER_ROWS_PER_PAGE_MAX = 100
 
 def _provider_works(cursor, kind, provider_id, country, page, rows_per_page, ui_language):
     """One page of the titles of a provider in one country, most popular first, with the
-    ways each can be watched there. The page is brought back within the last one."""
-    association, parent, id_col, title_col, date_col = _PROVIDER_WORKS[kind]
-    rows = _page_rows(cursor, f"""
-        SELECT COUNT(DISTINCT a.{id_col}) AS TOTAL FROM {association} a
-        JOIN {parent} p ON p.{id_col} = a.{id_col}
-        WHERE a.ID_PROVIDER = %s AND a.COUNTRY_CODE = %s AND COALESCE(p.DELETED, 0) = 0
-    """, (provider_id, country))
+    ways each can be watched there. The page is brought back within the last one.
+    T_WC_T2S_WATCH_PROVIDER_WORK, built by process 76 of tmdb-movie-preprocess, holds them in
+    page order: sorting the watch provider rows on each view took 16.5 s for the 51k movies
+    of the Apple TV Store in the United States (2026-12-10). Empty before its first run."""
+    _association, parent, id_col, title_col, date_col = _PROVIDER_WORKS[kind]
+    rows = _page_rows(cursor, """
+        SELECT COUNT(*) AS TOTAL FROM T_WC_T2S_WATCH_PROVIDER_WORK
+        WHERE ID_PROVIDER = %s AND CONTENT_TYPE = %s AND COUNTRY_CODE = %s
+    """, (provider_id, kind, country))
     total = int((rows[0] if rows else {}).get("TOTAL") or 0)
     pages = max(1, -(-total // rows_per_page))
     page = min(max(1, page), pages)
     works = _page_rows(cursor, f"""
-        SELECT a.{id_col} AS ID_WORK, p.{title_col} AS WORK_TITLE, p.{title_col}_FR AS WORK_TITLE_FR,
-               p.POSTER_PATH, p.{date_col} AS WORK_DATE,
-               GROUP_CONCAT(DISTINCT a.MONETIZATION_TYPE ORDER BY FIELD(a.MONETIZATION_TYPE,
-                   'flatrate', 'free', 'ads', 'rent', 'buy') SEPARATOR ',') AS MONETIZATION_TYPES
-        FROM {association} a JOIN {parent} p ON p.{id_col} = a.{id_col}
-        WHERE a.ID_PROVIDER = %s AND a.COUNTRY_CODE = %s AND COALESCE(p.DELETED, 0) = 0
-        GROUP BY a.{id_col}, p.{title_col}, p.{title_col}_FR, p.POSTER_PATH, p.{date_col}, p.POPULARITY
-        ORDER BY p.POPULARITY DESC, a.{id_col}
+        SELECT w.ID_WORK, p.{title_col} AS WORK_TITLE, p.{title_col}_FR AS WORK_TITLE_FR,
+               p.POSTER_PATH, p.{date_col} AS WORK_DATE, w.MONETIZATION_TYPES
+        FROM T_WC_T2S_WATCH_PROVIDER_WORK w JOIN {parent} p ON p.{id_col} = w.ID_WORK
+        WHERE w.ID_PROVIDER = %s AND w.CONTENT_TYPE = %s AND w.COUNTRY_CODE = %s
+        ORDER BY w.POPULARITY DESC, w.ID_WORK DESC
         LIMIT %s OFFSET %s
-    """, (provider_id, country, rows_per_page, (page - 1) * rows_per_page)) if total else []
+    """, (provider_id, kind, country, rows_per_page, (page - 1) * rows_per_page)) if total else []
     for work in works:
         localize_row(work, ui_language)
     return {"total_rows": total, "page": page, "total_pages": pages, "rows_per_page": rows_per_page, "rows": works}
