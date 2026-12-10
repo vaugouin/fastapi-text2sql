@@ -258,7 +258,7 @@ def _read_place_coordinates(ids, rows, ui_language):
 
 
 # Change API version each time the prompt file in the data folder is updated and text2sql API container is restarted
-strapiversion = "1.1.21"
+strapiversion = "1.1.22"
 strapiversionformatted = format_api_version(strapiversion)
 
 # FASTAPI-TEXT2SQL-412: one instance, one port, declared in its own .env and nowhere else.
@@ -559,7 +559,7 @@ if intcleanupenabled:
     cleanup.cleanup_sql_cache(connection, strapiversion)
     print(f"[startup] SQL cache cleanup done in {time.perf_counter() - _t0:.2f}s.", flush=True)
 
-print("[startup] Loading closed-vocabulary canonicals from DB (Status_name, Serie_type, Department_name, Movie_genre, Serie_genre, Technical_format, Reception_label)...", flush=True)
+print("[startup] Loading closed-vocabulary canonicals from DB (Status_name, Serie_type, Department_name, Movie_genre, Serie_genre, Technical_format, Reception_label, Casting_status, Production_label, Influence_relation, Version_type)...", flush=True)
 _t0 = time.perf_counter()
 closed_vocab.init(connection)
 print(f"[startup] Closed-vocabulary canonicals loaded in {time.perf_counter() - _t0:.2f}s.", flush=True)
