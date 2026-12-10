@@ -46,6 +46,7 @@ import feedback
 import wikidata_statements
 import wikipedia_block
 import openai_key
+import question_decline
 
 load_dotenv()
 
@@ -3558,6 +3559,17 @@ async def search_text2sql(
     # declaring itself unable. Only the free-text reason told them apart, which no campaign can
     # group by. Set wherever the flag is raised, read once by the routing block below.
     complex_resolution_code = ""
+    # FASTAPI-TEXT2SQL-295. A question this pass declines (no SQL to run after the complex
+    # routing) used to leave with one internal sentence in `error`. These three carry what the
+    # response assembly needs to answer the person instead: the flag, the routing code at the
+    # moment of the decision, and what the stronger model said when it gave no question to
+    # retry (None when it was not asked on this pass). Worded by question_decline.py.
+    intquestiondeclined = 0
+    strdeclineroutingcode = ""
+    dctcomplexdecline = None
+    # The refusal Text2SQL wrote in its own `error` field when it returned no SQL, "" otherwise.
+    # It names what the database lacks, but in the words of the anonymized question.
+    strtext2sqlrefusal = ""
     # FASTAPI-TEXT2SQL-241: why the execution block failed, when it did, so the retry that
     # follows can record it. Set by the except branches of the execution block.
     sql_execution_failure_code = ""
@@ -4867,6 +4879,7 @@ async def search_text2sql(
                 answer_anonymized = answer
                 dropped_clause = (json_content.get('dropped_clause') or "").strip()
                 error_text2sql = json_content.get('error') or 'Text2SQL failed to return sql_query'
+                strtext2sqlrefusal = question_decline.model_refusal(json_content)  # -295
                 messages.append(TextMessage(
                     position=position_counter,
                     text=f"Text2SQL failed using LLM model '{strtext2sqlmodel}': {error_text2sql}"
@@ -5110,7 +5123,7 @@ async def search_text2sql(
         written to the messages here, and onto the returned response once the inner pass has
         produced it, so the record survives in the response and in the log file.
         """
-        nonlocal position_counter, complex_model_used, complex_question_processing_time
+        nonlocal position_counter, complex_model_used, complex_question_processing_time, dctcomplexdecline
         complex_model_used = True
         messages.append(TextMessage(
             position=position_counter,
@@ -5533,6 +5546,9 @@ async def search_text2sql(
                 text=empty_question_message
             ))
             position_counter += 1
+            # FASTAPI-TEXT2SQL-295: keep what the model said (its justification, an
+            # authoritative empty) for the response; the last call of the request wins.
+            dctcomplexdecline = question_decline.read_decline(retry_payload)
             return None
 
         messages.append(TextMessage(
@@ -5540,6 +5556,9 @@ async def search_text2sql(
             text=error_message
         ))
         position_counter += 1
+        # FASTAPI-TEXT2SQL-295: the model's `error` is, by its prompt, a request for
+        # clarification addressed to the user. It used to be dropped here.
+        dctcomplexdecline = question_decline.read_decline(retry_payload)
         return None
 
     # FASTAPI-TEXT2SQL-252. Prompts reduce model mistakes but cannot enforce provenance.
@@ -5634,7 +5653,17 @@ async def search_text2sql(
             position_counter += 1
 
         ambiguous_question_for_text2sql = 1
-        error_text2sql = error_text2sql or "Complex entity resolution is required before SQL generation"
+        if not error_text2sql:
+            # FASTAPI-TEXT2SQL-295. The question is declined: nothing will run. `error` stays
+            # non-empty, because everything below and every client reads it as "no result to
+            # show", but it is now a text a visitor may read, with a stable `error_code` and
+            # an `answer` set at response assembly. It used to be "Complex entity resolution
+            # is required before SQL generation", printed as is by the web front of the
+            # public demo (3 of 100 questions on 2026-12-07).
+            intquestiondeclined = 1
+            strdeclineroutingcode = complex_resolution_code or "requires_complex_resolution"
+            error_text2sql = question_decline.response_fields(
+                strdeclineroutingcode, dctcomplexdecline, "", request.ui_language)["error"]
 
     if error_text2sql!="" and error_text2sql!=None:
         print("Problem detected so the Text-to-SQL cannot produce a SQL query")
@@ -5695,6 +5724,17 @@ async def search_text2sql(
             text="Problem detected so the Text-to-SQL cannot produce a SQL query."
         ))
         position_counter += 1
+        if strtext2sqlrefusal and not intquestiondeclined and not retryable_quota_error_text2sql:
+            # FASTAPI-TEXT2SQL-295. Text2SQL refused in its own words and no retry changed
+            # that. Its sentence used to leave in `error` as written, with no `error_code` and
+            # with the placeholders of the anonymized question ("I can look up {{Movie_title1}}
+            # ({{Release_year1}}), but this database does not contain songs used in movies.",
+            # 3 executions of the 1.1.21 campaigns). It becomes the `answer` at response
+            # assembly, the user's words put back; the trace above keeps the original text.
+            intquestiondeclined = 1
+            strdeclineroutingcode = "text2sql_refusal"
+            error_text2sql = question_decline.response_fields(
+                strdeclineroutingcode, dctcomplexdecline, "", request.ui_language)["error"]
 
     if not cached_exact_question:
         if isinstance(entity_extraction, dict):
@@ -6835,6 +6875,30 @@ async def search_text2sql(
     if not response_error_text and isinstance(entity_extraction, dict) and entity_extraction.get("error"):
         response_error_text = str(entity_extraction.get("error") or "")
     retry_metadata = _extract_retry_metadata(response_error_text)
+    # FASTAPI-TEXT2SQL-295: the declined question gets its code, its `error` and its `answer`
+    # here and not at the decision point, because the no-results guard may have asked the
+    # stronger model once more since, and its last word is the one to give. What Text2SQL
+    # wrote for the user on this pass is kept when it says why nothing ran, with the user's
+    # words back in place of the placeholders; it is dropped when it announces rows ("Here
+    # are films tagged as parodies...") that no query returned.
+    if intquestiondeclined and question_decline.is_decline_error(response_error_text):
+        _declined = question_decline.response_fields(
+            strdeclineroutingcode, dctcomplexdecline,
+            question_decline.fill_placeholders(strtext2sqlrefusal or answer, entity_extraction),
+            request.ui_language)
+        response_error_text = _declined["error"]
+        retry_metadata = {"error_code": _declined["error_code"], "is_retryable": False}
+        answer = _declined["answer"]
+        if not justification and isinstance(dctcomplexdecline, dict):
+            justification = dctcomplexdecline.get("justification") or ""
+        messages.append(TextMessage(
+            position=position_counter,
+            text=(
+                f"Question declined [{_declined['error_code']}] after routing "
+                f"'{strdeclineroutingcode}'; the answer comes from '{_declined['source']}'."
+            )
+        ))
+        position_counter += 1
     # FASTAPI-TEXT2SQL-302: a query interrupted at the time cap is an error the client must see,
     # not an empty result it would read as "nothing matches".
     if sql_execution_failed and sql_execution_failure_code == "sql_timeout" and not response_error_text:
@@ -6843,6 +6907,9 @@ async def search_text2sql(
             "it was too heavy for the database. Try a narrower question."
         )
         retry_metadata = {"error_code": "sql_timeout", "is_retryable": False}
+        # FASTAPI-TEXT2SQL-295: the model wrote `answer` before the query ran, so it still
+        # announced a result above this error. Say what happened instead.
+        answer = question_decline.timeout_answer(request.ui_language)
 
     # Collapse a repeated franchise/collection descriptor in the final answer/justification
     # ("Star Wars Collection collection" -> "Star Wars Collection"). Applied here, at
@@ -6918,8 +6985,11 @@ async def search_text2sql(
     # FASTAPI-TEXT2SQL-354: the shape rules take it as a prior (value-cards, rankings the
     # question asks for, representation_options, summary_facts), never as an order.
     _intent_core = result_intent.core_intent(request.question or input_text, llm_intent, cached_intent)
+    # FASTAPI-TEXT2SQL-295: with an error (declined question, timeout) no query answered, so
+    # an empty result must not be read as the verdict "No" of a yes/no question.
     _result_shape = result_shape.classify_result(
-        sql_query, query_results, result_entity, _RESULT_ENTITY_ID_COLUMNS, intent=_intent_core
+        sql_query, query_results, result_entity, _RESULT_ENTITY_ID_COLUMNS, intent=_intent_core,
+        query_answered=not response_error_text
     )
     # The lineage walk behind `chain`. A second, read-only query run by the API,
     # only when the question asks for a lineage of remakes or

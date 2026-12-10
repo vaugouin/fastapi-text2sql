@@ -1271,7 +1271,8 @@ def apply_places(shape, places, default=False):
     return shape
 
 
-def classify_result(sql_query, result_rows, result_entity="", id_columns=None, intent=None):
+def classify_result(sql_query, result_rows, result_entity="", id_columns=None, intent=None,
+                    query_answered=True):
     """Classify a result into its rendering hint. Pure, no DB, no LLM.
 
     The intent (FASTAPI-TEXT2SQL-353, -354) is a prior, never an order: it picks within the
@@ -1288,6 +1289,8 @@ def classify_result(sql_query, result_rows, result_entity="", id_columns=None, i
         intent: The core intent {task, focus, requested_view, source} of result_intent.py
             (optionally with `focus_columns` already resolved, and `share_shape` "pie" when the
             question asks for a pie), or None.
+        query_answered: False when the response carries an error (a declined question, a
+            query interrupted at the time cap): no query answered, so no row is not a "No".
 
     Returns:
         A dict with:
@@ -1562,11 +1565,14 @@ def classify_result(sql_query, result_rows, result_entity="", id_columns=None, i
     # rows and no focus: the SQL is an existence test ("Did Spielberg direct Jaws?"), a row is
     # Yes. No row at all: No. One count with no entity: above zero is Yes. A yes/no question
     # with a focus is a comparison (compare-cards above) and gets no Yes/No (README limits).
+    # No row because no query answered (`query_answered` false) is not a No
+    # (FASTAPI-TEXT2SQL-295): on 2026-12-07 the public demo drew a red "No" above the 60 s
+    # timeout of "Is there an actor who appeared in every movie by one director?".
     verdict = basis = None
     if task == "verdict":
         if has_entity and rows and not focus and family != "entity_images":
             verdict, basis = "yes", "rows"
-        elif not rows:
+        elif not rows and query_answered:
             verdict, basis = "no", "empty"
         elif not has_entity and len(rows) == 1 and kind == "count" and metric_cols:
             count = _number(rows[0].get(metric_cols[0]["name"]))
