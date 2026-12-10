@@ -2218,7 +2218,8 @@ CREATE TABLE `T_WC_T2S_MOVIE_WATCH_PROVIDER` (
   `DISPLAY_ORDER` int(11) DEFAULT NULL,
   `TIM_PROVIDER_UPDATED` datetime DEFAULT NULL,
   PRIMARY KEY (`ID_ROW`),
-  KEY `MOVIE_COUNTRY` (`ID_MOVIE`,`COUNTRY_CODE`)
+  KEY `MOVIE_COUNTRY` (`ID_MOVIE`,`COUNTRY_CODE`),
+  KEY `PROVIDER_COUNTRY` (`ID_PROVIDER`,`COUNTRY_CODE`,`ID_MOVIE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3713,7 +3714,8 @@ CREATE TABLE `T_WC_T2S_SERIE_WATCH_PROVIDER` (
   `DISPLAY_ORDER` int(11) DEFAULT NULL,
   `TIM_PROVIDER_UPDATED` datetime DEFAULT NULL,
   PRIMARY KEY (`ID_ROW`),
-  KEY `SERIE_COUNTRY` (`ID_SERIE`,`COUNTRY_CODE`)
+  KEY `SERIE_COUNTRY` (`ID_SERIE`,`COUNTRY_CODE`),
+  KEY `PROVIDER_COUNTRY` (`ID_PROVIDER`,`COUNTRY_CODE`,`ID_SERIE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -4110,6 +4112,29 @@ CREATE TABLE `T_WC_T2S_VOCAB_MAP` (
   UNIQUE KEY `DIM_WIKIDATA` (`DIMENSION`,`ID_WIKIDATA`),
   KEY `DIMENSION` (`DIMENSION`),
   KEY `CANONICAL_CODE` (`CANONICAL_CODE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_WATCH_PROVIDER_COUNTRY` (
+  `ID_PROVIDER` int(11) NOT NULL,
+  `CONTENT_TYPE` varchar(10) NOT NULL,
+  `COUNTRY_CODE` char(2) NOT NULL,
+  `WORKS` int(11) DEFAULT NULL,
+  PRIMARY KEY (`ID_PROVIDER`,`CONTENT_TYPE`,`COUNTRY_CODE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_WATCH_PROVIDER_WORK` (
+  `ID_PROVIDER` int(11) NOT NULL,
+  `CONTENT_TYPE` varchar(10) NOT NULL,
+  `COUNTRY_CODE` char(2) NOT NULL,
+  `ID_WORK` int(11) NOT NULL,
+  `POPULARITY` double NOT NULL DEFAULT 0,
+  `MONETIZATION_TYPES` varchar(100) DEFAULT NULL,
+  PRIMARY KEY (`ID_PROVIDER`,`CONTENT_TYPE`,`COUNTRY_CODE`,`ID_WORK`),
+  KEY `PAGE_ORDER` (`ID_PROVIDER`,`CONTENT_TYPE`,`COUNTRY_CODE`,`POPULARITY`,`ID_WORK`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
