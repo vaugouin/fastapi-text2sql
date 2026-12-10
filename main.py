@@ -258,7 +258,7 @@ def _read_place_coordinates(ids, rows, ui_language):
 
 
 # Change API version each time the prompt file in the data folder is updated and text2sql API container is restarted
-strapiversion = "1.1.22"
+strapiversion = "1.1.21"
 strapiversionformatted = format_api_version(strapiversion)
 
 # FASTAPI-TEXT2SQL-412: one instance, one port, declared in its own .env and nowhere else.
