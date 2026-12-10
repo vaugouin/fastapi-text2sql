@@ -11684,6 +11684,37 @@ async def get_provider(provider_id: int, watch_country: Optional[str] = None, ui
         conn.close()
 
 
+@app.get("/lists", summary="Index of the curated lists, with an optional search", response_class=RoundedJSONResponse)
+async def get_lists(ui_language: Optional[str] = "en", search: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return what the list index and the list search of a web front show: every curated list
+    of the read-model (T_WC_T2S_LIST, not deleted), sorted by name. Each row carries
+    ID_T2S_LIST (the id of GET /lists/{id}), LIST_NAME in ui_language (the English one where
+    no French name exists), OVERVIEW, LIST_SOURCE, LIST_TYPE, MOVIE_COUNT, SERIE_COUNT and
+    POSTER_PATH. search keeps the lists whose name (English or French) or overview contains
+    it, case ignored; blank, it is ignored. The table holds a few dozen lists (22 on
+    2026-12-10), so the answer is not paged."""
+    ui_language = normalize_ui_language(ui_language)
+    sql = """SELECT ID_T2S_LIST, LIST_NAME, LIST_NAME_FR, OVERVIEW, LIST_SOURCE, LIST_TYPE,
+                    MOVIE_COUNT, SERIE_COUNT, POSTER_PATH
+             FROM T_WC_T2S_LIST WHERE COALESCE(DELETED, 0) = 0"""
+    params: tuple = ()
+    needle = (search or "").strip()
+    if needle:
+        pattern = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        sql += " AND (LIST_NAME LIKE %s OR LIST_NAME_FR LIKE %s OR OVERVIEW LIKE %s)"
+        params = (pattern, pattern, pattern)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            rows = _page_rows(cursor, sql, params)
+        for row in rows:
+            localize_row(row, ui_language)
+        rows.sort(key=lambda r: ((r.get("LIST_NAME") or "").casefold(), r["ID_T2S_LIST"]))
+        return {"search": needle or None, "lists": rows}
+    finally:
+        conn.close()
+
+
 @app.get("/countries", summary="Country names, for a country selector", response_class=RoundedJSONResponse)
 async def get_countries(ui_language: Optional[str] = "en", api_key: str = Depends(get_api_key)):
     """Return every country a page may offer in a country selector (the watch providers of a

@@ -232,4 +232,18 @@ try:
 except LookupHTTPException as exc:
     ok(exc.status_code == 404, "unknown provider answers 404")
 
+# --- /lists: the list index and the list search ------------------------------------------------
+lists_cur = FakeCursor([("FROM T_WC_T2S_LIST", [
+    {"ID_T2S_LIST": 53, "LIST_NAME": "IMDb Top 250 movies", "LIST_NAME_FR": "", "OVERVIEW": "", "LIST_SOURCE": "custom"},
+    {"ID_T2S_LIST": 51, "LIST_NAME": "1001 Movies", "LIST_NAME_FR": "Les 1001 films", "OVERVIEW": "", "LIST_SOURCE": "custom"},
+    {"ID_T2S_LIST": 64, "LIST_NAME": "National Film Registry", "LIST_NAME_FR": None, "OVERVIEW": "Library", "LIST_SOURCE": "custom"},
+])])
+lists_ns = dict(prov_ns, get_db_connection=lambda: LookupConn(lists_cur))
+exec(block('@app.get("/lists"', '\n@app.get("/countries"'), lists_ns)
+answer = asyncio.run(lists_ns["get_lists"](ui_language="fr", search=None, api_key=None))
+ok([r["LIST_NAME"] for r in answer["lists"]] == ["IMDb Top 250 movies", "Les 1001 films", "National Film Registry"] and answer["search"] is None, "lists sorted by their name in the page language, English where no French name")
+ok("LIKE" not in lists_cur.asked[-1] and "DELETED" in lists_cur.asked[-1], "no search: every list not deleted")
+answer = asyncio.run(lists_ns["get_lists"](ui_language="en", search=" 50%_off ", api_key=None))
+ok(answer["search"] == "50%_off" and lists_cur.asked[-1].count("LIKE %s") == 3, "search on both names and the overview, trimmed")
+
 print(f"OK: {checks} checks")
