@@ -210,7 +210,7 @@ prov_cur = FakeCursor([
     ("FROM T_WC_T2S_MOVIE_WATCH_PROVIDER WHERE ID_PROVIDER", [{"ID_PROVIDER": 8, "PROVIDER_NAME": "Netflix", "LOGO_PATH": "/n.jpg", "TIM_PROVIDER_UPDATED": None}]),
     ("FROM T_WC_T2S_WATCH_PROVIDER_COUNTRY r", [{"CONTENT_TYPE": "movie", "COUNTRY_CODE": "US", "WORKS": 2, "COUNTRY_NAME": "United States", "COUNTRY_NAME_FR": "États-Unis"}, {"CONTENT_TYPE": "serie", "COUNTRY_CODE": "ZZ", "WORKS": 1, "COUNTRY_NAME": None, "COUNTRY_NAME_FR": None}, {"CONTENT_TYPE": "movie", "COUNTRY_CODE": "FR", "WORKS": 1, "COUNTRY_NAME": "France", "COUNTRY_NAME_FR": "France"}]),
     ("TOTAL FROM T_WC_T2S_WATCH_PROVIDER_WORK", [{"TOTAL": 3}]),
-    ("w.MONETIZATION_TYPES FROM T_WC_T2S_WATCH_PROVIDER_WORK w JOIN T_WC_T2S_MOVIE p", [{"ID_WORK": 603, "WORK_TITLE": "The Matrix", "WORK_TITLE_FR": "Matrix", "MONETIZATION_TYPES": "flatrate"}]),
+    ("JOIN T_WC_T2S_MOVIE p ON p.ID_MOVIE = w.ID_WORK", [{"ID_WORK": 603, "WORK_TITLE": "The Matrix", "WORK_TITLE_FR": "Matrix", "MONETIZATION_TYPES": "flatrate"}]),
 ])
 prov_conn = LookupConn(prov_cur)
 prov_ns = {"Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: prov_conn,

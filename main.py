@@ -11596,7 +11596,9 @@ def _provider_works(cursor, kind, provider_id, country, page, rows_per_page, ui_
     ways each can be watched there. The page is brought back within the last one.
     T_WC_T2S_WATCH_PROVIDER_WORK, built by process 76 of tmdb-movie-preprocess, holds them in
     page order: sorting the watch provider rows on each view took 16.5 s for the 51k movies
-    of the Apple TV Store in the United States (2026-12-10). Empty before its first run."""
+    of the Apple TV Store in the United States (2026-12-10). Empty before its first run.
+    The page's ids are picked first from the PAGE_ORDER index alone, then joined to the title:
+    joining before the OFFSET read every skipped title, 7.3 s for page 900 of those movies."""
     _association, parent, id_col, title_col, date_col = _PROVIDER_WORKS[kind]
     rows = _page_rows(cursor, """
         SELECT COUNT(*) AS TOTAL FROM T_WC_T2S_WATCH_PROVIDER_WORK
@@ -11608,10 +11610,17 @@ def _provider_works(cursor, kind, provider_id, country, page, rows_per_page, ui_
     works = _page_rows(cursor, f"""
         SELECT w.ID_WORK, p.{title_col} AS WORK_TITLE, p.{title_col}_FR AS WORK_TITLE_FR,
                p.POSTER_PATH, p.{date_col} AS WORK_DATE, w.MONETIZATION_TYPES
-        FROM T_WC_T2S_WATCH_PROVIDER_WORK w JOIN {parent} p ON p.{id_col} = w.ID_WORK
-        WHERE w.ID_PROVIDER = %s AND w.CONTENT_TYPE = %s AND w.COUNTRY_CODE = %s
-        ORDER BY w.POPULARITY DESC, w.ID_WORK DESC
-        LIMIT %s OFFSET %s
+        FROM (
+            SELECT ID_PROVIDER, CONTENT_TYPE, COUNTRY_CODE, ID_WORK, POPULARITY
+            FROM T_WC_T2S_WATCH_PROVIDER_WORK
+            WHERE ID_PROVIDER = %s AND CONTENT_TYPE = %s AND COUNTRY_CODE = %s
+            ORDER BY POPULARITY DESC, ID_WORK DESC
+            LIMIT %s OFFSET %s
+        ) k
+        JOIN T_WC_T2S_WATCH_PROVIDER_WORK w ON w.ID_PROVIDER = k.ID_PROVIDER
+            AND w.CONTENT_TYPE = k.CONTENT_TYPE AND w.COUNTRY_CODE = k.COUNTRY_CODE AND w.ID_WORK = k.ID_WORK
+        JOIN {parent} p ON p.{id_col} = w.ID_WORK
+        ORDER BY k.POPULARITY DESC, k.ID_WORK DESC
     """, (provider_id, kind, country, rows_per_page, (page - 1) * rows_per_page)) if total else []
     for work in works:
         localize_row(work, ui_language)
