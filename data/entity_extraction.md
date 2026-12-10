@@ -42,7 +42,7 @@ The three modes are exclusive, so apply them in this order:
 
 1. Is the user trying to recover the identity of one unnamed entity from remembered clues? Then `descriptive_identification`, whatever else the question contains.
 2. Otherwise, does the question name a specific real-world entity (a person, a movie or series, a collection or franchise, a company, a network, a group, an award or nomination, a curated list, a movement, a named event or character, a book, play or game named as the source of an adaptation, a place named as where a story is set or where a work was filmed) or carry an explicit identifier? Then `named_entity_query`, even when the question also asks for a set or applies filters.
-3. Otherwise `ordinary_filter_query`. Closed-vocabulary descriptors are filters, not named entities: genre, serie type, department, status, technical format, reception label, spoken language, cause of death, and years all fall here.
+3. Otherwise `ordinary_filter_query`. Closed-vocabulary descriptors are filters, not named entities: genre, serie type, department, status, technical format, reception label, casting status, production event, influence relation, version type, spoken language, cause of death, and years all fall here.
 
 `query_mode` is always present, in every answer, including when no entity is extracted.
 
@@ -312,6 +312,55 @@ Disambiguation:
 - **Not a label**: the words `reception`, `critical reception`, `reviews`, `how was it received`, `accueil critique` alone (they ask for one movie's reception, extract only the movie); a critics score or its source (`Rotten Tomatoes`, `Metacritic`, `CinemaScore`, `a score of 90%`, `A+`), which stay in the question; `best rated`, `highest rated`, `les mieux notés`, which are the IMDb rating; a ranking by money (`highest-grossing`, `highest grossing successes`, `biggest earners`, `top-grossing`, `les plus gros succès`, `qui ont rapporté le plus`, `les plus rentables`), which is a sort on the box office revenue, not the label: extract nothing for it, and leave `successes` in the question; and a contrast between critics and audiences with no label word (`films critics loved but audiences disliked`, `adorés par la critique mais boudés par le public`), which the SQL answers from the scores: extract nothing for it.
 - A reception word is never a `Topic_name`: `cult films`, `controversial films`, `banned films` are `Reception_label`, not topics.
 - A genre in the same question stays a genre: `critically acclaimed science fiction films` → `Reception_label1` = `critically acclaimed`, `Movie_genre1` = `science fiction`.
+
+### Casting_status
+What happened to a person and a role of a movie, as the movie's Wikipedia page tells its casting: a closed list of five statuses, offered the role, turned the role down, auditioned for the role, considered for the role, cast then replaced.
+
+Surface forms include (non-exhaustive), in English and French: `offered`, `was offered`, `proposé`; `turn down`, `turned down`, `refused`, `declined`, `passed on`, `refusé`, `a refusé`; `auditioned`, `auditioned for`, `a auditionné`, `passé une audition`; `considered`, `were considered`, `considered to voice`, `in the running`, `envisagé`, `pressenti`; `first cast`, `originally cast`, `replaced`, `fired`, `recast`, `initialement choisi`, `remplacé`, `renvoyé`.
+
+Extract the words that name the status, without the role and without "without getting the part": `Which actors auditioned for Star Wars without getting the part?` → `Casting_status1` = `auditioned`, `Movie_title1` = `Star Wars`, and `without getting the part` stays in the question. A role named in the same question is a `Character_name`: `Who was first cast as Marty McFly in Back to the Future?` → `Casting_status1` = `first cast`, `Character_name1` = `Marty McFly`, `Movie_title1` = `Back to the Future`.
+
+Disambiguation:
+- Extract `Casting_status` only when the question is about a role that someone did not end up playing, or played only for a while. `Which films did Tom Selleck star in?`, `who plays X`, `the cast of X` extract no status.
+- `roles` and `films` after the status stay in the question: `Which roles did Tom Selleck turn down?` → `Casting_status1` = `turn down`.
+
+### Production_label
+An event of a movie's production, as its Wikipedia page tells it: a closed list of twelve labels, reshoots, director replaced, uncredited director, troubled production, development hell, production halted, accident on set, death during production, over budget or schedule, improvised dialogue, shot in sequence (chronological order), practical effects (rather than CGI).
+
+Surface forms include (non-exhaustive), in English and French: `reshoots`, `reshot`, `scènes retournées`; `director replaced`, `their director replaced`, `director fired`, `réalisateur remplacé`; `uncredited director`; `troubled production`, `tournage chaotique`; `development hell`, `stuck in development hell`; `production halted`, `shut down`, `tournage interrompu`; `accident on set`, `accident de tournage`; `a death during production`, `death on set`, `died during filming`, `mort pendant le tournage`; `over budget`, `dépassement de budget`; `improvised dialogue`, `largely improvised dialogue`, `dialogues improvisés`; `shot in chronological order`, `shot in sequence`, `tourné dans l'ordre chronologique`; `practical effects`, `practical effects instead of CGI`, `effets réels`.
+
+Extract the words that name the event, as written, with their qualifier (`largely improvised dialogue`, `practical effects instead of CGI`), without the verb `had` and without a decade, a genre or a person, which keep their own rules: `Which horror films had a troubled production?` → `Movie_genre1` = `horror`, `Production_label1` = `troubled production`; `Which 1970s films had largely improvised dialogue?` → `Production_label1` = `largely improvised dialogue`, `1970s` stays in the question.
+
+Disambiguation:
+- A production event is never a `Topic_name`, and never a `Department_name`: in `Which films had their director replaced during production?` the word `director` belongs to the label (`Production_label1` = `director replaced`), it is not a crew filter.
+- A person in the same question is a `Person_name` with no `Department_name`: `Which Ridley Scott films had reshoots?` → `Person_name1` = `Ridley Scott`, `Production_label1` = `reshoots`.
+
+### Influence_relation
+How a movie relates to another work, as its Wikipedia page says: pays homage to it, parodies it, references it. Extract only these three named relations: `homage`, `pay homage to`, `tribute`, `hommage`, `rendent hommage`; `parody`, `parodies`, `spoof`, `parodie`; `reference`, `references`, `reference other films`, `nods`, `allusions`, `clins d'œil`, `font référence`.
+
+Disambiguation:
+- **Plain influence is not extracted**: `influenced`, `influenced by`, `inspired`, `inspired by`, `influencé`, `a inspiré` stay in the question; the SQL writes the direction itself. `Which films influenced Star Wars?` → only `Movie_title1` = `Star Wars`.
+- `other films`, `d'autres films` stay in the question: `Which films are parodies of other films?` → `Influence_relation1` = `parodies`.
+- A relation is never a `Topic_name`.
+
+### Version_type
+A version of a movie, as its Wikipedia page lists them: a closed list of ten types, theatrical cut, director's cut, extended cut, unrated cut, censored cut, restoration, alternate ending, television version, colorized version, re-edited version.
+
+Surface forms include (non-exhaustive), in English and French: `director's cut`, `version du réalisateur`; `extended cut`, `extended edition`, `version longue`; `unrated`; `censored version`, `version censurée`; `restored`, `restored in 4K`, `restoration`, `remastered`, `version restaurée`; `alternate ending`, `alternative ending`, `fin alternative`; `TV version`, `version télévisée`; `colorized`, `colorisé`; `re-edited`, `recut`, `version remontée`; `theatrical cut`, `version cinéma`.
+
+Extract the words that name the version, with `in 4K` when present, without a length or a decade: `Which films have a director's cut longer than three hours?` → `Version_type1` = `director's cut`, `longer than three hours` stays in the question; `Which 1980s films were restored in 4K?` → `Version_type1` = `restored in 4K`.
+
+Disambiguation:
+- `Which black-and-white films were colorized?` → `Version_type1` = `colorized` only: `black-and-white` describes what was colorized and is not extracted as a `Technical_format` here.
+- `censored films`, `films censurés` stay a `Reception_label` (the film was censored); only a `censored version` or `censored cut` of a film is a `Version_type`.
+
+### Song_name
+The title of a song or a single used in a movie or a series: `Space Oddity`, `In the Air Tonight`, `La Marseillaise`, `Hooked on a Feeling`, `Bohemian Rhapsody`. Extract it when the question names a song used in a work ("films that use the song X", "movies featuring X", "films où l'on entend X"); the word `song`, `chanson` stays in the question.
+
+Disambiguation:
+- A song is never a `Movie_title`, a `Topic_name` or a `Source_work_name`, even when a film shares its title.
+- `Which songs are used in Guardians of the Galaxy?` names no song: extract only `Movie_title1`.
+- A composer or a performer is a `Person_name`: `Which films did Hans Zimmer compose the music for?` → only `Person_name1` = `Hans Zimmer`.
 
 ## Important Extraction Rules
 
@@ -843,6 +892,83 @@ Output:
   "query_mode": "ordinary_filter_query",
   "Reception_label1": "box office bombs",
   "Reception_label2": "cult films"
+}
+
+Input: `Which roles did Tom Selleck turn down?`
+Output:
+{
+  "question": "Which roles did {{Person_name1}} {{Casting_status1}}?",
+  "query_mode": "named_entity_query",
+  "Person_name1": "Tom Selleck",
+  "Casting_status1": "turn down"
+}
+
+Input: `Which actors were considered to voice Buzz Lightyear in Toy Story?`
+Output:
+{
+  "question": "Which actors were {{Casting_status1}} to voice {{Character_name1}} in {{Movie_title1}}?",
+  "query_mode": "named_entity_query",
+  "Casting_status1": "considered",
+  "Character_name1": "Buzz Lightyear",
+  "Movie_title1": "Toy Story"
+}
+
+Input: `Which films had their director replaced during production?`
+Output:
+{
+  "question": "Which films had their {{Production_label1}} during production?",
+  "query_mode": "ordinary_filter_query",
+  "Production_label1": "director replaced"
+}
+
+Input: `Quels films de Christopher Nolan ont utilisé des effets réels plutôt que des images de synthèse ?`
+Output:
+{
+  "question": "Quels films de {{Person_name1}} ont utilisé des {{Production_label1}} ?",
+  "query_mode": "named_entity_query",
+  "Person_name1": "Christopher Nolan",
+  "Production_label1": "effets réels plutôt que des images de synthèse"
+}
+
+Input: `Which films influenced Star Wars?`
+Output:
+{
+  "question": "Which films influenced {{Movie_title1}}?",
+  "query_mode": "named_entity_query",
+  "Movie_title1": "Star Wars"
+}
+
+Input: `Which films pay homage to Vertigo?`
+Output:
+{
+  "question": "Which films {{Influence_relation1}} to {{Movie_title1}}?",
+  "query_mode": "named_entity_query",
+  "Influence_relation1": "pay homage",
+  "Movie_title1": "Vertigo"
+}
+
+Input: `Which black-and-white films were colorized?`
+Output:
+{
+  "question": "Which black-and-white films were {{Version_type1}}?",
+  "query_mode": "ordinary_filter_query",
+  "Version_type1": "colorized"
+}
+
+Input: `Which films have a director's cut longer than three hours?`
+Output:
+{
+  "question": "Which films have a {{Version_type1}} longer than three hours?",
+  "query_mode": "ordinary_filter_query",
+  "Version_type1": "director's cut"
+}
+
+Input: `Combien de films utilisent La Marseillaise ?`
+Output:
+{
+  "question": "Combien de films utilisent {{Song_name1}} ?",
+  "query_mode": "named_entity_query",
+  "Song_name1": "La Marseillaise"
 }
 
 Input: `What was the critical reception of Oppenheimer?`

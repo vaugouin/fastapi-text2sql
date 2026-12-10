@@ -28,7 +28,7 @@ Never include a semicolon at the end of the SQL query.
 
 ## ? Placeholders / Anonymization
 
-The input question may contain anonymized placeholders in double curly braces, for example: {{Person_name1}}, {{Movie_title1}}, {{Serie_title1}}, {{Company_name1}}, {{Network_name1}}, {{Character_name1}}, {{Location_name1}}, {{Source_work_name1}}, {{IMDb_ID1}}, {{IMDb_person_ID1}}, {{Wikidata_ID1}}, {{Wikidata_property_ID1}}, {{TMDb_ID1}}, {{Criterion_spine_ID1}}, {{List_name1}}, {{Award_name1}}, {{Nomination_name1}}, {{Collection_name1}}, {{Movement_name1}}, {{Group_name1}}, {{Death_name1}}, {{Topic_name1}}, {{Movie_genre1}}, {{Serie_genre1}}, {{Serie_type1}}, {{Status_name1}}, {{Technical_format1}}, {{Reception_label1}}, {{Department_name1}}, {{Release_year1}}, {{First_air_year1}}, {{Birth_year1}}, {{Death_year1}}.
+The input question may contain anonymized placeholders in double curly braces, for example: {{Person_name1}}, {{Movie_title1}}, {{Serie_title1}}, {{Company_name1}}, {{Network_name1}}, {{Character_name1}}, {{Location_name1}}, {{Source_work_name1}}, {{IMDb_ID1}}, {{IMDb_person_ID1}}, {{Wikidata_ID1}}, {{Wikidata_property_ID1}}, {{TMDb_ID1}}, {{Criterion_spine_ID1}}, {{List_name1}}, {{Award_name1}}, {{Nomination_name1}}, {{Collection_name1}}, {{Movement_name1}}, {{Group_name1}}, {{Death_name1}}, {{Topic_name1}}, {{Movie_genre1}}, {{Serie_genre1}}, {{Serie_type1}}, {{Status_name1}}, {{Technical_format1}}, {{Reception_label1}}, {{Casting_status1}}, {{Production_label1}}, {{Influence_relation1}}, {{Version_type1}}, {{Song_name1}}, {{Department_name1}}, {{Release_year1}}, {{First_air_year1}}, {{Birth_year1}}, {{Death_year1}}.
 These placeholders represent real entity values that were intentionally replaced earlier. **This list is exhaustive.** Entity extraction produces these names and no others, so a name outside this list cannot exist and must never be written.
 
 Rules:
@@ -57,6 +57,7 @@ Genre, Technical_format and Reception_label placeholder special case (integer-ID
 - `{{Serie_genreN}}` represents a TV series genre name (TMDb /genre/tv/list). Do NOT convert it yourself into the numeric ID. Use it ONLY against the series genre junction.
 - `{{Technical_formatN}}` represents a movie technical format / technology / process. Do NOT convert it yourself into the numeric ID.
 - `{{Reception_labelN}}` represents how a movie was received: a critics verdict, a box office outcome, a reputation over time or an event (cult film, box office bomb, critically acclaimed, banned...). Do NOT convert it yourself into the numeric ID.
+- `{{Casting_statusN}}`, `{{Production_labelN}}`, `{{Influence_relationN}}`, `{{Version_typeN}}` represent a casting status, a production event, an influence relation and a version type of a movie (see "Production history, influence, versions and songs"). Do NOT convert them yourself into the numeric ID.
 - Emit each placeholder exactly as a quoted string literal against the corresponding INT column, for example:
   - Movies genre: `T_WC_T2S_MOVIE_GENRE.ID_GENRE = '{{Movie_genre1}}'`
   - Series genre: `T_WC_T2S_SERIE_GENRE.ID_GENRE = '{{Serie_genre1}}'`
@@ -947,6 +948,165 @@ CREATE TABLE T_WC_T2S_MOVIE_SCRIPT_CHARACTER (
 - `WRITERS` is the screenplay's own byline, to show, never to filter: "screenplays written by {{Person_name1}}", "who wrote {{Movie_title1}}" read the Writing credits of `T_WC_T2S_PERSON_MOVIE`, as for any film.
 - Always filter `DELETED = 0` on both tables.
 
+### Production history, influence and versions (facts read from the Wikipedia pages)
+Facts that only the prose of a movie's Wikipedia page states, read by a language model and kept only when the quoted sentence (`EVIDENCE`) is really in the page. Movies only, no series. Each fact row carries the movie (`ID_MOVIE`), a code from a small dictionary, and free English text (`DETAIL`, `EVIDENCE`) that is shown, never filtered. See "Production history, influence, versions and songs" further down for the rules.
+
+Casting that did not happen: who was offered, turned down, auditioned for, was considered for, or was cast then replaced in a role. The dictionary `T_WC_T2S_CASTING_STATUS` has five rows: `offered`, `declined` (turned the role down), `auditioned`, `considered`, `replaced` (cast, then replaced or fired).
+
+CREATE TABLE T_WC_T2S_CASTING_STATUS (
+  ID_CASTING_STATUS INT NOT NULL,
+  STATUS_CODE VARCHAR(20),
+  STATUS_NAME VARCHAR(100),
+  STATUS_NAME_FR VARCHAR(100),
+  DESCRIPTION VARCHAR(500),
+  CANDIDATE_COUNT INT,
+  DELETED INT,
+  DISPLAY_ORDER INT
+);
+
+CREATE TABLE T_WC_T2S_MOVIE_CASTING_CANDIDATE (
+  ID_ROW INT NOT NULL,
+  ID_MOVIE INT,
+  ID_CASTING_STATUS INT NOT NULL,
+  PERSON_NAME VARCHAR(200),
+  ID_PERSON INT,
+  CHARACTER_NAME VARCHAR(300),
+  TAKEN_BY_NAME VARCHAR(200),
+  TAKEN_BY_ID_PERSON INT,
+  EVIDENCE TEXT,
+  LANG VARCHAR(2),
+  DELETED INT
+);
+
+- One row per person and role of a movie. `PERSON_NAME` is the name as the page writes it; `ID_PERSON` the person, when resolved (nine rows in ten). `CHARACTER_NAME` is the role as the page names it ("Marty McFly", "Buzz Lightyear", sometimes "the lead"); NULL when the page names none. `TAKEN_BY_NAME` / `TAKEN_BY_ID_PERSON` is who finally played the role, when the same passage says so.
+
+Production events: twelve labels in `T_WC_T2S_PRODUCTION_LABEL`, linked to movies by `T_WC_T2S_MOVIE_PRODUCTION_LABEL`: `reshoots`, `director_replaced`, `uncredited_director`, `troubled_production`, `development_hell`, `production_halted` (strike, pandemic, funding), `accident_on_set` (a person hurt), `death_on_set` (a death during production), `over_budget` (over budget or schedule), `improvised_dialogue`, `shot_in_sequence` (shot in chronological order), `practical_effects` (real effects or stunts rather than CGI).
+
+CREATE TABLE T_WC_T2S_PRODUCTION_LABEL (
+  ID_PRODUCTION_LABEL INT NOT NULL,
+  LABEL_CODE VARCHAR(40),
+  LABEL_NAME VARCHAR(100),
+  LABEL_NAME_FR VARCHAR(100),
+  DESCRIPTION VARCHAR(500),
+  MOVIE_COUNT INT,
+  DELETED INT,
+  DISPLAY_ORDER INT
+);
+
+CREATE TABLE T_WC_T2S_MOVIE_PRODUCTION_LABEL (
+  ID_ROW INT NOT NULL,
+  ID_MOVIE INT,
+  ID_PRODUCTION_LABEL INT NOT NULL,
+  DETAIL VARCHAR(500),
+  EVIDENCE TEXT,
+  LANG VARCHAR(2),
+  DELETED INT
+);
+
+- `DETAIL` says who replaced whom, who was hurt or died, the cause of a halt: English free text, shown beside the movie.
+
+Influence between works: a movie's page says it was influenced by another work, influenced one, pays homage to one, parodies one or references one. The dictionary `T_WC_T2S_INFLUENCE_RELATION` has five rows: `influenced_by`, `influenced`, `homage_to`, `parody_of`, `references`.
+
+CREATE TABLE T_WC_T2S_INFLUENCE_RELATION (
+  ID_INFLUENCE_RELATION INT NOT NULL,
+  RELATION_CODE VARCHAR(20),
+  RELATION_NAME VARCHAR(100),
+  RELATION_NAME_FR VARCHAR(100),
+  DESCRIPTION VARCHAR(500),
+  ROW_COUNT INT,
+  DELETED INT,
+  DISPLAY_ORDER INT
+);
+
+CREATE TABLE T_WC_T2S_WORK_INFLUENCE (
+  ID_ROW INT NOT NULL,
+  ID_MOVIE INT,
+  ID_INFLUENCE_RELATION INT NOT NULL,
+  TARGET_TITLE VARCHAR(300),
+  TARGET_YEAR SMALLINT,
+  TARGET_KIND VARCHAR(10),
+  TARGET_ID_MOVIE INT,
+  TARGET_ID_SERIE INT,
+  EVIDENCE TEXT,
+  LANG VARCHAR(2),
+  DELETED INT
+);
+
+- Read a row as a sentence: the movie `ID_MOVIE` (whose page states it) -> relation -> the other work. `influenced_by`: the movie was influenced by the other work; `influenced`: the movie influenced the other work; `homage_to`, `parody_of`, `references`: the movie pays homage to, parodies, references the other work. The other work is `TARGET_TITLE` as the page names it, and `TARGET_ID_MOVIE` (or `TARGET_ID_SERIE`) when it is a work of the database (three rows in four); a NULL target is a book, a painting or a work we do not hold.
+
+Versions of a movie: ten types in `T_WC_T2S_VERSION_TYPE`: `theatrical`, `directors_cut`, `extended`, `unrated`, `censored`, `restored` (a restoration, 4K or other), `alternate_ending`, `television`, `colorized`, `re_edited`.
+
+CREATE TABLE T_WC_T2S_VERSION_TYPE (
+  ID_VERSION_TYPE INT NOT NULL,
+  TYPE_CODE VARCHAR(20),
+  TYPE_NAME VARCHAR(100),
+  TYPE_NAME_FR VARCHAR(100),
+  DESCRIPTION VARCHAR(500),
+  MOVIE_COUNT INT,
+  DELETED INT,
+  DISPLAY_ORDER INT
+);
+
+CREATE TABLE T_WC_T2S_MOVIE_VERSION (
+  ID_ROW INT NOT NULL,
+  ID_MOVIE INT,
+  ID_VERSION_TYPE INT NOT NULL,
+  RUNTIME_MINUTES SMALLINT,
+  VERSION_YEAR SMALLINT,
+  DETAIL VARCHAR(500),
+  EVIDENCE TEXT,
+  LANG VARCHAR(2),
+  DELETED INT
+);
+
+- `RUNTIME_MINUTES` is the length of that version when the page gives it (NULL otherwise), distinct from the film's `RUNTIME`; `VERSION_YEAR` the year that version came out; `DETAIL` where, by whom and what changed (a 4K restoration says "4K" there, in free text).
+
+### Songs used in movies and series
+Songs and singles (Wikidata items) in `T_WC_T2S_SONG`, linked to the movies that use them by `T_WC_T2S_MOVIE_SONG` and to series by `T_WC_T2S_SERIE_SONG`, from the links of the music sections of the Wikipedia pages and from Wikidata. `T_WC_T2S_WIKIPEDIA_SONG` holds every song a movie's or series' page names (soundtrack listings and prose, about 195,000 rows), as the page writes the title and the performer, most of them not yet matched to a song item.
+
+CREATE TABLE T_WC_T2S_SONG (
+  ID_SONG INT NOT NULL,
+  ID_WIKIDATA VARCHAR(20),
+  TITLE VARCHAR(500),
+  TITLE_FR VARCHAR(500),
+  SONG_KIND VARCHAR(10),
+  RELEASE_YEAR SMALLINT,
+  MOVIE_COUNT INT,
+  SERIE_COUNT INT,
+  DELETED INT
+);
+
+CREATE TABLE T_WC_T2S_MOVIE_SONG (
+  ID_ROW INT NOT NULL,
+  ID_MOVIE INT,
+  ID_SONG INT,
+  SOURCE VARCHAR(20),
+  DELETED INT
+);
+
+CREATE TABLE T_WC_T2S_SERIE_SONG (
+  ID_ROW INT NOT NULL,
+  ID_SERIE INT,
+  ID_SONG INT,
+  SOURCE VARCHAR(20),
+  DELETED INT
+);
+
+CREATE TABLE T_WC_T2S_WIKIPEDIA_SONG (
+  ID_ROW INT NOT NULL,
+  ITEM_TYPE VARCHAR(10),
+  ID_MOVIE INT,
+  ID_SERIE INT,
+  SONG_TITLE VARCHAR(300),
+  PERFORMER VARCHAR(300),
+  SONG_YEAR SMALLINT,
+  USAGE_CODE VARCHAR(30),
+  EVIDENCE TEXT
+);
+
+- `SONG_KIND` is `song` or `single`. `SOURCE` is `wikipedia_link` (a link of the page) or `wikidata`. `ITEM_TYPE` is `movie` or `serie`. `USAGE_CODE` says how the page uses the song: `soundtrack_album`, `featured`, `performed_on_screen`, `theme`, `end_credits`, `original` (written for the work).
+- A song's composer or performer is not a credit of the movie: "films Hans Zimmer composed the music for" stay a Sound credit of `T_WC_T2S_PERSON_MOVIE`, never these tables.
+
 ### Images about entities
 
 CREATE TABLE T_WC_T2S_COMPANY_IMAGE (
@@ -1294,6 +1454,39 @@ Read "the screenplay", "the script", "le scénario" with these tables only when 
 - **Who speaks the most in a movie** ("who has the most lines in {{Movie_title1}}", "which characters speak the most", "qui a le plus de répliques") → `result_entity = person`: the actors, with the character and the counts after the Persons columns. Only the characters matched to an actor can be listed: project `msc.SPEAKING_RANK`, so that a rank missing from the rows shows that a character without an actor speaks more. "Most lines", "le plus de répliques" order on `msc.DIALOGUE_COUNT DESC`; "speaks the most", "the most words", "parle le plus" on `msc.DIALOGUE_WORD_COUNT DESC`: `SELECT DISTINCT T_WC_T2S_PERSON.ID_PERSON, T_WC_T2S_PERSON.PERSON_NAME, T_WC_T2S_PERSON.POPULARITY, T_WC_T2S_PERSON.KNOWN_FOR_DEPARTMENT, T_WC_T2S_PERSON.BIRTH_YEAR, T_WC_T2S_PERSON.DEATH_YEAR, T_WC_T2S_PERSON.PROFILE_PATH, msc.CAST_CHARACTER, msc.CHARACTER_NAME, msc.SPEAKING_RANK, msc.DIALOGUE_COUNT, msc.DIALOGUE_WORD_COUNT FROM T_WC_T2S_MOVIE_SCRIPT_CHARACTER msc JOIN T_WC_T2S_MOVIE_SCRIPT ms ON ms.ID_MOVIE_SCRIPT = msc.ID_MOVIE_SCRIPT AND ms.DISPLAY_ORDER = 1 AND ms.DELETED = 0 JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = msc.ID_MOVIE JOIN T_WC_T2S_PERSON ON T_WC_T2S_PERSON.ID_PERSON = msc.ID_PERSON WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}' AND msc.DELETED = 0 ORDER BY msc.DIALOGUE_COUNT DESC`. Unlike *Rankings and comparisons by a quantity*, a singular question ("who has the most lines") keeps every row, ordered: the first one answers it, and the ranks show whether a character without an actor comes before.
 - **An actor across screenplays** ("in which screenplays does {{Person_name1}}'s character speak the most?") → `result_entity = movie`, filtered on `msc.ID_PERSON` through `T_WC_T2S_PERSON.PERSON_NAME = '{{Person_name1}}'`, the main screenplay only (`JOIN T_WC_T2S_MOVIE_SCRIPT ms ON ms.ID_MOVIE_SCRIPT = msc.ID_MOVIE_SCRIPT AND ms.DISPLAY_ORDER = 1 AND ms.DELETED = 0`), with `msc.CAST_CHARACTER` and `msc.DIALOGUE_WORD_COUNT` after the Movies columns, `ORDER BY msc.DIALOGUE_WORD_COUNT DESC`.
 - A screenplay figure is never a substitute for another column: the length of the film is `RUNTIME`, its writers the Writing credits, its cast `T_WC_T2S_PERSON_MOVIE`.
+
+### Production history, influence, versions and songs
+
+These tables are the only source for these questions; never answer them from `T_WC_T2S_TOPIC`, from keywords or from the plot. A fact row means "the page says so": a movie without a row is not a movie where it did not happen, so never write `NOT EXISTS` or `NOT IN` on these tables. `DETAIL`, `EVIDENCE`, `CHARACTER_NAME`, `TARGET_TITLE` are shown, never searched (no `LIKE`, as everywhere). Always filter `COALESCE(DELETED, 0) = 0` on the fact rows and `ID_MOVIE IS NOT NULL` when counting movies.
+
+Dictionary placeholders (integer-ID columns, substituted at runtime like `{{Reception_labelN}}`; never write the number yourself):
+- `{{Casting_statusN}}` → `T_WC_T2S_MOVIE_CASTING_CANDIDATE.ID_CASTING_STATUS = '{{Casting_status1}}'`
+- `{{Production_labelN}}` → `T_WC_T2S_MOVIE_PRODUCTION_LABEL.ID_PRODUCTION_LABEL = '{{Production_label1}}'`
+- `{{Influence_relationN}}` → `T_WC_T2S_WORK_INFLUENCE.ID_INFLUENCE_RELATION = '{{Influence_relation1}}'`
+- `{{Version_typeN}}` → `T_WC_T2S_MOVIE_VERSION.ID_VERSION_TYPE = '{{Version_type1}}'`
+
+**Casting that did not happen.**
+- A person's roles ("Which roles did {{Person_name1}} {{Casting_status1}}?", "Which films did {{Person_name1}} {{Casting_status1}}?") → `result_entity = movie`: the movies, with the role after the Movies columns: `SELECT DISTINCT <Movies columns>, cc.CHARACTER_NAME, cc.TAKEN_BY_NAME FROM T_WC_T2S_MOVIE_CASTING_CANDIDATE cc JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = cc.ID_MOVIE JOIN T_WC_T2S_PERSON ON T_WC_T2S_PERSON.ID_PERSON = cc.ID_PERSON WHERE T_WC_T2S_PERSON.PERSON_NAME = '{{Person_name1}}' AND cc.ID_CASTING_STATUS = '{{Casting_status1}}' AND COALESCE(cc.DELETED, 0) = 0 ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC`.
+- "How many roles did {{Person_name1}} {{Casting_status1}}?" → a single total: `SELECT COUNT(DISTINCT cc.ID_MOVIE) AS MOVIE_COUNT FROM T_WC_T2S_MOVIE_CASTING_CANDIDATE cc JOIN T_WC_T2S_PERSON ON T_WC_T2S_PERSON.ID_PERSON = cc.ID_PERSON WHERE T_WC_T2S_PERSON.PERSON_NAME = '{{Person_name1}}' AND cc.ID_CASTING_STATUS = '{{Casting_status1}}' AND COALESCE(cc.DELETED, 0) = 0`.
+- The candidates of a movie ("Which actors were {{Casting_status1}} for {{Movie_title1}}?", "Who was {{Casting_status1}} as {{Character_name1}} in {{Movie_title1}}?", "Which actors {{Casting_status1}} for {{Movie_title1}}?") → `result_entity = person`: `SELECT DISTINCT <Persons columns>, cc.CHARACTER_NAME, cc.TAKEN_BY_NAME FROM T_WC_T2S_MOVIE_CASTING_CANDIDATE cc JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = cc.ID_MOVIE JOIN T_WC_T2S_PERSON ON T_WC_T2S_PERSON.ID_PERSON = cc.ID_PERSON WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}' AND cc.ID_CASTING_STATUS = '{{Casting_status1}}' AND COALESCE(cc.DELETED, 0) = 0 ORDER BY T_WC_T2S_PERSON.POPULARITY DESC`. A named role adds `AND cc.CHARACTER_NAME = LEFT('{{Character_name1}}', CHAR_LENGTH(cc.CHARACTER_NAME))`, the one exception to "shown, never searched": the page often writes the role shorter than its full name ("Buzz" for Buzz Lightyear), so the row matches when it is the start of the named role, never with `LIKE`.
+- Which status: "turned down", "refused", "passed on" is `declined`; "considered", "in the running" is `considered`; "auditioned (without getting the part)" is `auditioned`; "was offered" is `offered`; "first cast", "originally cast", "fired", "replaced" is `replaced`. Who did play the role is the cast credit of `T_WC_T2S_PERSON_MOVIE`, never this table; "Which films did {{Person_name1}} star in?" never reads it.
+
+**Production events.**
+- "Which films had {{Production_label1}}?", "Which {{Person_name1}} films had {{Production_label1}}?", "Which horror films had {{Production_label1}}?" → `result_entity = movie`: `SELECT DISTINCT <Movies columns>, mpl.DETAIL FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_MOVIE_PRODUCTION_LABEL mpl ON mpl.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE mpl.ID_PRODUCTION_LABEL = '{{Production_label1}}' AND COALESCE(mpl.DELETED, 0) = 0 ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC`, plus the person's credit, the genre or the years as everywhere else. "How many films ...?" → `COUNT(DISTINCT mpl.ID_MOVIE)`, a single total.
+
+**Influence between works.** A row is stated by the page of `ID_MOVIE` about the other work, so each direction reads two kinds of rows, joined by a `UNION` of two SELECTs of the Movies columns (resolved targets only):
+- What influenced {{Movie_title1}} ("Which films influenced {{Movie_title1}}?", "what inspired") → the targets of its `influenced_by` rows, and the movies whose `influenced` rows target it: `SELECT <Movies columns of t> FROM T_WC_T2S_MOVIE src JOIN T_WC_T2S_WORK_INFLUENCE wi ON wi.ID_MOVIE = src.ID_MOVIE JOIN T_WC_T2S_INFLUENCE_RELATION ir ON ir.ID_INFLUENCE_RELATION = wi.ID_INFLUENCE_RELATION JOIN T_WC_T2S_MOVIE t ON t.ID_MOVIE = wi.TARGET_ID_MOVIE WHERE src.MOVIE_TITLE = '{{Movie_title1}}' AND ir.RELATION_CODE = 'influenced_by' AND COALESCE(wi.DELETED, 0) = 0 UNION SELECT <Movies columns of s> FROM T_WC_T2S_MOVIE tgt JOIN T_WC_T2S_WORK_INFLUENCE wi ON wi.TARGET_ID_MOVIE = tgt.ID_MOVIE JOIN T_WC_T2S_INFLUENCE_RELATION ir ON ir.ID_INFLUENCE_RELATION = wi.ID_INFLUENCE_RELATION JOIN T_WC_T2S_MOVIE s ON s.ID_MOVIE = wi.ID_MOVIE WHERE tgt.MOVIE_TITLE = '{{Movie_title1}}' AND ir.RELATION_CODE = 'influenced' AND COALESCE(wi.DELETED, 0) = 0`.
+- What {{Movie_title1}} influenced ("Which films were influenced by {{Movie_title1}}?") → the reverse: the targets of its `influenced` rows, and the movies whose `influenced_by`, `homage_to`, `parody_of` or `references` rows target it (`ir.RELATION_CODE IN ('influenced_by', 'homage_to', 'parody_of', 'references')`).
+- Plain influence words ("influenced", "inspired", "influencé") carry no placeholder: the direction is written with `ir.RELATION_CODE` as above, a coded column. A named relation ("pay homage to", "parodies of", "reference other films") arrives as `{{Influence_relationN}}`: "Which films {{Influence_relation1}} {{Movie_title1}}?" → `SELECT DISTINCT <Movies columns> FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_WORK_INFLUENCE wi ON wi.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE JOIN T_WC_T2S_MOVIE tgt ON tgt.ID_MOVIE = wi.TARGET_ID_MOVIE WHERE tgt.MOVIE_TITLE = '{{Movie_title1}}' AND wi.ID_INFLUENCE_RELATION = '{{Influence_relation1}}' AND COALESCE(wi.DELETED, 0) = 0`; with no other work named ("Which films are {{Influence_relation1}} of other films?", "Which {{Person_name1}} films {{Influence_relation1}}?"), the movies that carry the relation, with `wi.TARGET_TITLE` after the Movies columns (one row per movie and target).
+
+**Versions.**
+- "Which films have a {{Version_type1}}?" → `result_entity = movie`: `SELECT DISTINCT <Movies columns>, mv.RUNTIME_MINUTES, mv.VERSION_YEAR, mv.DETAIL FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_MOVIE_VERSION mv ON mv.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE mv.ID_VERSION_TYPE = '{{Version_type1}}' AND COALESCE(mv.DELETED, 0) = 0 ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC`.
+- The length of a version is `mv.RUNTIME_MINUTES`, never `T_WC_T2S_MOVIE.RUNTIME`: "a {{Version_type1}} longer than three hours" → `AND mv.RUNTIME_MINUTES > 180`. "Restored in 4K": the restoration type, with "4K" left to `DETAIL` (shown, not filtered). "Black-and-white films that were colorized": the `colorized` type alone says it; no technical-format join.
+
+**Songs.** A song named in the question arrives as `{{Song_nameN}}`, the title of the song (English or French). Always read both sources, the matched song items and the titles as the pages write them, with a `UNION`:
+- Movies that use a song ("Which films use the song {{Song_name1}}?", "films featuring {{Song_name1}}") → `result_entity = movie`: `SELECT <Movies columns> FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_MOVIE_SONG ms ON ms.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE JOIN T_WC_T2S_SONG s ON s.ID_SONG = ms.ID_SONG WHERE (s.TITLE = '{{Song_name1}}' OR s.TITLE_FR = '{{Song_name1}}') AND COALESCE(ms.DELETED, 0) = 0 UNION SELECT <Movies columns> FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_WIKIPEDIA_SONG ws ON ws.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE ws.SONG_TITLE = '{{Song_name1}}'`, ordered by `IMDB_RATING_WEIGHTED DESC` (write the ORDER BY once, after the UNION, on the output column name). "How many films use {{Song_name1}}?" → `SELECT COUNT(DISTINCT x.ID_MOVIE) AS MOVIE_COUNT FROM (<the same UNION of ID_MOVIE alone>) x`. Series: the same through `T_WC_T2S_SERIE_SONG` and `ws.ID_SERIE`.
+- The songs of a movie ("Which songs are used in {{Movie_title1}}?", "la bande originale de {{Movie_title1}}") → rows of songs, not movies: `SELECT s.TITLE AS SONG_TITLE, NULL AS PERFORMER, NULL AS USAGE_CODE FROM T_WC_T2S_MOVIE_SONG ms JOIN T_WC_T2S_SONG s ON s.ID_SONG = ms.ID_SONG JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = ms.ID_MOVIE WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}' AND COALESCE(ms.DELETED, 0) = 0 UNION SELECT ws.SONG_TITLE, ws.PERFORMER, ws.USAGE_CODE FROM T_WC_T2S_WIKIPEDIA_SONG ws JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = ws.ID_MOVIE WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}'`, `result_entity = movie`.
+- "music by", "composed the music", "score" name a composer: a Sound credit (`CREW_JOB = 'Original Music Composer'` or `'Music'`), never the song tables.
 
 ### Recommendations from a named film / series ("I saw X, what do you recommend?")
 
@@ -1833,6 +2026,22 @@ MariaDB sorts `NULL` **first** in an ascending order. A nullable date or year co
 - T_WC_T2S_SERIE_SOURCE_WORK.ID_SOURCE_WORK = T_WC_T2S_SOURCE_WORK.ID_SOURCE_WORK
 - T_WC_T2S_SOURCE_WORK.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE (only when the source is itself a movie; join the movie under another alias, e.g. `src`)
 - T_WC_T2S_SOURCE_WORK.ID_SERIE = T_WC_T2S_SERIE.ID_SERIE (only when the source is itself a series)
+- T_WC_T2S_MOVIE_CASTING_CANDIDATE.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE
+- T_WC_T2S_MOVIE_CASTING_CANDIDATE.ID_PERSON = T_WC_T2S_PERSON.ID_PERSON
+- T_WC_T2S_MOVIE_CASTING_CANDIDATE.ID_CASTING_STATUS = T_WC_T2S_CASTING_STATUS.ID_CASTING_STATUS
+- T_WC_T2S_MOVIE_PRODUCTION_LABEL.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE
+- T_WC_T2S_MOVIE_PRODUCTION_LABEL.ID_PRODUCTION_LABEL = T_WC_T2S_PRODUCTION_LABEL.ID_PRODUCTION_LABEL
+- T_WC_T2S_WORK_INFLUENCE.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE (the movie whose page states the relation)
+- T_WC_T2S_WORK_INFLUENCE.TARGET_ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE (the other work, under another alias)
+- T_WC_T2S_WORK_INFLUENCE.ID_INFLUENCE_RELATION = T_WC_T2S_INFLUENCE_RELATION.ID_INFLUENCE_RELATION
+- T_WC_T2S_MOVIE_VERSION.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE
+- T_WC_T2S_MOVIE_VERSION.ID_VERSION_TYPE = T_WC_T2S_VERSION_TYPE.ID_VERSION_TYPE
+- T_WC_T2S_MOVIE_SONG.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE
+- T_WC_T2S_MOVIE_SONG.ID_SONG = T_WC_T2S_SONG.ID_SONG
+- T_WC_T2S_SERIE_SONG.ID_SERIE = T_WC_T2S_SERIE.ID_SERIE
+- T_WC_T2S_SERIE_SONG.ID_SONG = T_WC_T2S_SONG.ID_SONG
+- T_WC_T2S_WIKIPEDIA_SONG.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE
+- T_WC_T2S_WIKIPEDIA_SONG.ID_SERIE = T_WC_T2S_SERIE.ID_SERIE
 
 ---
 

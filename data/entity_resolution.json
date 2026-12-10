@@ -617,6 +617,35 @@
     ]
   },
   {
+    "placeholder_prefix": "Song_name",
+    "search_list": [
+      {
+        "search_mode": "lexicon",
+        "enabled": true,
+        "comment": "Songs used in movies and series (WIKIPEDIA-CRAWLER-036, TMDB-MOVIE-PREPROCESS-077): the song items of T_WC_T2S_SONG, English and French labels, exact stage only, as for awards, since a prefix would send 'Space' to 'Space Oddity'. Among songs sharing a title, the one used by the most works comes first. No ChromaDB collection exists for songs: on a miss the raw title is substituted, which still matches T_WC_T2S_WIKIPEDIA_SONG.SONG_TITLE, the titles as the pages write them.",
+        "strtablename": "T_WC_T2S_SONG",
+        "strtableid": "ID_SONG",
+        "default_field": "TITLE",
+        "order_by": null,
+        "languages": {
+          "en": "TITLE",
+          "fr": "TITLE_FR",
+          "*": "TITLE"
+        },
+        "lexicon_year_column": "RELEASE_YEAR",
+        "lexicon_votes_columns": [
+          "MOVIE_COUNT",
+          "SERIE_COUNT"
+        ],
+        "lexicon_popularity_column": null,
+        "lexicon_stages": [
+          "exact"
+        ],
+        "lexicon_refresh_hours": 24
+      }
+    ]
+  },
+  {
     "placeholder_prefix": "Group_name",
     "search_list": [
       {

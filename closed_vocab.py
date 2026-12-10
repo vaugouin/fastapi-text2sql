@@ -196,6 +196,29 @@ _RECEPTION_LABEL_CANONICALS_QUERY = (
 )
 
 
+# Wikipedia facts read by Claude (wikipedia-crawler, WIKIPEDIA-CRAWLER-032 to -035): four small
+# dictionaries, each answering to its English name, its French name and its code with spaces
+# ("director replaced", "alternate ending"), all mapped to the integer id. The everyday wordings
+# ("turned down", "fired", "reshot", "remontage") are aliases in data/closed_vocabularies.json
+# under the entity name. entity -> (table, id column, code column, English name, French name).
+_WIKIPEDIA_FACT_DICTIONARIES = {
+    "Casting_status": ("T_WC_T2S_CASTING_STATUS", "ID_CASTING_STATUS", "STATUS_CODE", "STATUS_NAME", "STATUS_NAME_FR"),
+    "Production_label": ("T_WC_T2S_PRODUCTION_LABEL", "ID_PRODUCTION_LABEL", "LABEL_CODE", "LABEL_NAME", "LABEL_NAME_FR"),
+    "Influence_relation": ("T_WC_T2S_INFLUENCE_RELATION", "ID_INFLUENCE_RELATION", "RELATION_CODE", "RELATION_NAME", "RELATION_NAME_FR"),
+    "Version_type": ("T_WC_T2S_VERSION_TYPE", "ID_VERSION_TYPE", "TYPE_CODE", "TYPE_NAME", "TYPE_NAME_FR"),
+}
+WIKIPEDIA_FACT_ENTITIES = tuple(_WIKIPEDIA_FACT_DICTIONARIES)
+
+
+def _dictionary_canonicals_query(table: str, idcol: str, codecol: str, namecol: str, namefrcol: str) -> str:
+    live = "COALESCE(DELETED, 0) = 0"
+    return (
+        f"SELECT {idcol} AS id, {namecol} AS name FROM {table} WHERE {namecol} IS NOT NULL AND {live} "
+        f"UNION SELECT {idcol} AS id, {namefrcol} AS name FROM {table} WHERE {namefrcol} IS NOT NULL AND {live} "
+        f"UNION SELECT {idcol} AS id, REPLACE({codecol}, '_', ' ') AS name FROM {table} WHERE {codecol} IS NOT NULL AND {live}"
+    )
+
+
 def init(connection) -> None:
     """Load canonical maps from the database; called once at startup."""
     global _CANONICAL
@@ -254,6 +277,13 @@ def init(connection) -> None:
     except Exception as e:
         print(f"[closed_vocab] Failed to load Reception_label canonicals: {e}")
         loaded["Reception_label"] = {}
+
+    for _entity, _spec in _WIKIPEDIA_FACT_DICTIONARIES.items():
+        try:
+            loaded[_entity] = _load_genre_id_map(connection, _dictionary_canonicals_query(*_spec))
+        except Exception as e:
+            print(f"[closed_vocab] Failed to load {_entity} canonicals: {e}")
+            loaded[_entity] = {}
 
     _CANONICAL = loaded
     summary = ", ".join(f"{k}={len(v)}" for k, v in _CANONICAL.items())
@@ -400,6 +430,26 @@ def resolve_reception_label(raw_value: Any) -> int | None:
     if not canonical:
         return None
     json_aliases = _aliases_for("Reception_label", target_canonical=canonical)
+    resolved = _resolve_closed_vocab(raw_value, canonical, json_aliases)
+    if resolved is None:
+        singular = _singularize(raw_value)
+        if singular and singular != _normalize(raw_value):
+            resolved = _resolve_closed_vocab(singular, canonical, json_aliases)
+    return resolved
+
+
+def resolve_wikipedia_fact(entity: str, raw_value: Any) -> int | None:
+    """Resolve a word of one of the four Wikipedia fact dictionaries to its integer id.
+
+    ``entity`` is the key family (``Casting_status``, ``Production_label``,
+    ``Influence_relation``, ``Version_type``). Canonicals are the English and French
+    names and the code with spaces; aliases live in data/closed_vocabularies.json. A
+    plural the aliases do not list is retried singularized, as for reception labels.
+    """
+    canonical = _CANONICAL.get(entity, {})
+    if not canonical:
+        return None
+    json_aliases = _aliases_for(entity, target_canonical=canonical)
     resolved = _resolve_closed_vocab(raw_value, canonical, json_aliases)
     if resolved is None:
         singular = _singularize(raw_value)

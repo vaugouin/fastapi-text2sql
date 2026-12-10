@@ -1101,6 +1101,24 @@ def plan_entity_resolutions(
                     )
                     continue
 
+                _fact_family = next((f for f in closed_vocab.WIKIPEDIA_FACT_ENTITIES if isinstance(key, str) and key.startswith(f)), None)
+                if _fact_family:
+                    raw_value = "" if value is None else str(value).strip()
+                    if raw_value == "":
+                        continue
+
+                    fact_id = closed_vocab.resolve_wikipedia_fact(_fact_family, raw_value)
+                    if fact_id is None:
+                        planned.note(f"Entity resolution: {placeholder} -> unknown {_fact_family} '{raw_value}'; leaving placeholder unresolved")
+                        continue
+
+                    fact_id_str = str(fact_id)
+                    planned.resolve_with(
+                        _substitute_literal(placeholder, fact_id_str, raw_value),
+                        final_message=f"Entity resolution: {placeholder} -> {fact_id_str} ({raw_value}) ({_fact_family.lower()})",
+                    )
+                    continue
+
                 if isinstance(key, str) and key.startswith("Reception_label"):
                     raw_value = "" if value is None else str(value).strip()
                     if raw_value == "":

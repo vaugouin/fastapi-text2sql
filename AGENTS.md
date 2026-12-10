@@ -95,7 +95,7 @@ Anything under `data/` hot-reloads about 5 s after an mtime change (in productio
 Inside `entity.resolve_entities()` four stages run in order (the placeholder-to-stage table is in `README.md`):
 
 1. **Regex-validated** (`_REGEX_PLACEHOLDER_RULES`). Dispatch uses `startswith()`, so **a more specific prefix must be listed before the one it extends** (`IMDb_person_ID` before `IMDb_ID`, `Wikidata_property_ID` before `Wikidata_ID`); getting it wrong is silent. A rejected value leaves the placeholder, which marks the question ambiguous. `is_numeric` follows the target column's SQL type.
-2. **Closed vocabulary**, `if/elif` on name prefix calling `closed_vocab.resolve*`: Genre, `Technical_format` and `Reception_label` substitute a bare integer, the others a quoted string.
+2. **Closed vocabulary**, `if/elif` on name prefix calling `closed_vocab.resolve*`: Genre, `Technical_format`, `Reception_label` and the four Wikipedia fact dictionaries (`Casting_status`, `Production_label`, `Influence_relation`, `Version_type`, one generic branch) substitute a bare integer, the others a quoted string.
 3. **Embeddings / RapidFuzz**, driven by `data/entity_resolution.json` `search_list`.
 4. **Raw fallback**, SQL-escaped. Anything still unresolved sets `ambiguous_question_for_text2sql`.
 

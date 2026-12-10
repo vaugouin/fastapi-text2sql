@@ -63,7 +63,7 @@ REJECTED = {
 
 
 def check_validator():
-    assert len(READ_MODEL_TABLES) == 71  # 65, the three reception tables (FASTAPI-TEXT2SQL-425), the ban and cut countries (WIKIPEDIA-CRAWLER-031), the two screenplay tables (DATA-DISTRIBUTION-005)
+    assert len(READ_MODEL_TABLES) == 83  # 65, the three reception tables (FASTAPI-TEXT2SQL-425), the ban and cut countries (WIKIPEDIA-CRAWLER-031), the two screenplay tables (DATA-DISTRIBUTION-005), the twelve Wikipedia fact and song tables (WIKIPEDIA-CRAWLER-032 to -036)
     prompt_tables = set(re.findall(r"\bT_WC_T2S_[A-Z0-9_]+\b", (ROOT / "data" / "text_to_sql.md").read_text(encoding="utf-8")))
     assert READ_MODEL_TABLES == prompt_tables, (sorted(READ_MODEL_TABLES - prompt_tables), sorted(prompt_tables - READ_MODEL_TABLES))
     assert "T_WC_T2S_CACHE" not in READ_MODEL_TABLES
