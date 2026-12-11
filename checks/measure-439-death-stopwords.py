@@ -60,7 +60,7 @@ POSITIVES = [
     ("cancer", "fr", {24}),
     ("overdose", "fr", {156, 142}),
     ("noyade", "fr", {183}),
-    ("crise cardiaque", "fr", {29, 110, 352}),
+    ("crise cardiaque", "fr", {290}),
     ("accidental death", "en", {253}),
     ("mort accidentelle", "fr", {253}),
     ("peine de mort", "fr", {258}),

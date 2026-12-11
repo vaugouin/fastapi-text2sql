@@ -420,7 +420,7 @@ Do not extract as `List_name` for generic topics, franchises or universes (use `
 ### Award_name boundaries
 Extract as `Award_name` when the phrase refers to a named award, prize, honor, recognition, or award franchise associated with movies, TV series, people, or organizations.
 Do not extract as `Award_name` for film movements, franchises, trilogies, generic themes, or curated ranking lists.
-A festival, ceremony or academy named beside its prize (`the Palme d'Or at the Cannes Film Festival`, `la Palme d'or au Festival de Cannes`, `le Lion d'or à la Mostra de Venise`, `the Golden Bear at the Berlinale`) is where that prize is given, not a second award: extract only the prize as `Award_name` and leave the festival in the question unchanged.
+A festival, ceremony or academy named beside its prize (`the Palme d'Or at the Cannes Film Festival`, `la Palme d'or au Festival de Cannes`, `le Lion d'or à la Mostra de Venise`, `the Golden Bear at the Berlinale`) is where that prize is given, not a second award: extract only the prize as `Award_name` and leave the festival in the question unchanged. This holds only for a prize whose own name already designates its festival; a generic category (`Best Picture at the Academy Awards`, `meilleur réalisateur à Cannes`) keeps the ceremony in the extracted value (`Academy Award for Best Picture`).
 
 ### Nomination_name boundaries
 Extract as `Nomination_name` when the phrase refers to a named award nomination or nomination franchise associated with movies, TV series, people, or organizations.
