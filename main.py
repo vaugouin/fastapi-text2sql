@@ -11688,7 +11688,8 @@ async def get_provider(provider_id: int, watch_country: Optional[str] = None, ui
 # of a French page when the names are sorted, None when the order is not by name).
 # NAME is the name in the page language when a French twin exists (localize_row); the
 # country of a company or a network comes with its name. Without a search the busiest
-# records come first: the ids alone would open the list on obscure companies.
+# records come first: the ids alone would open the list on obscure companies, and the
+# POPULARITY of a company is no guide (G3 Productions, no movie, came first on 2026-12-11).
 _INDEX_KINDS = {
     "genre": (
         "T_WC_T2S_GENRE g LEFT JOIN T_WC_T2S_GENRE_LANG gl ON gl.ID_GENRE = g.ID_GENRE AND gl.LANG = 'fr'",
@@ -11702,7 +11703,7 @@ _INDEX_KINDS = {
         "x.ID_COMPANY AS ID, x.COMPANY_NAME AS NAME, x.LOGO_PATH, x.HEADQUARTERS, x.ORIGIN_COUNTRY, "
         "c.COUNTRY_NAME_EN AS COUNTRY_NAME, c.COUNTRY_NAME_FR AS COUNTRY_NAME_FR, x.MOVIE_COUNT, x.SERIE_COUNT",
         ("x.COMPANY_NAME",),
-        "x.POPULARITY DESC, x.ID_COMPANY",
+        "x.MOVIE_COUNT DESC, x.SERIE_COUNT DESC, x.ID_COMPANY",
         None,
     ),
     "network": (
@@ -11735,7 +11736,7 @@ async def get_index(kind: str, ui_language: Optional[str] = "en", search: Option
     ORIGIN_COUNTRY, COUNTRY_NAME (in ui_language) and its title counts (MOVIE_COUNT,
     SERIE_COUNT), a keyword NAME_EN, its English name. search keeps the records whose name
     (English or French) contains it, case ignored; blank, it is ignored. Order: genres and
-    keywords by their name in ui_language, companies by popularity, networks by number of series. Paged:
+    keywords by their name in ui_language, companies by number of movies, networks by number of series. Paged:
     total_rows, page (brought back within the last one), total_pages, rows_per_page (at most
     200) and rows; the genres, 27 on 2026-12-11, fit in one page."""
     if kind not in _INDEX_KINDS:
