@@ -681,6 +681,9 @@
           "*": "DEATH_NAME"
         },
         "document_name_separator": ": ",
+        "score_stopwords": [
+          "décès"
+        ],
         "min_fuzz_ratio": 54.05
       }
     ]
