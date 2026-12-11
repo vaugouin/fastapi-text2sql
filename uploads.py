@@ -27,7 +27,9 @@ UPLOADS_FOLDER = os.getenv("UPLOADS_FOLDER", "uploads")
 VISION_KIND = "vision"
 VISION_FOLDER = os.path.join(UPLOADS_FOLDER, VISION_KIND)
 
-# Retention: a sliding 30-day purge, run by purge-uploads.sh from the host crontab. This is the
+# Retention: a sliding 30-day purge, run by purge-uploads.sh from the host crontab. The purge
+# finds files by extension: a format accepted here must also be named in its `find` (WEBP was
+# missed for three months, FASTAPI-TEXT2SQL-431). This is the
 # OPPOSITE regime to logs/, which is archived monthly and kept without limit (README, "Why these
 # logs are kept"). The two folders are neighbours under the same parent and obey inverse rules;
 # the rule belongs on each folder, never on the parent.

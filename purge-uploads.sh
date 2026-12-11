@@ -10,7 +10,10 @@
 # trap laid for the next reader, so the two stay separate files with separate crons.
 #
 # WHAT IT DELETES, AND WHAT IT MUST NEVER REACH
-#   deletes   uploads/vision/*.jpg and *.png older than the window, by modification time
+#   deletes   uploads/vision/*.jpg, *.png and *.webp older than the window, by modification time.
+#             The list must name every format uploads.py accepts (_MAGIC_NUMBERS and the WEBP
+#             branch): WEBP was accepted on 2026-09-20 and left out of this list until
+#             2026-12-11, so visitor WEBP photos were never deleted (FASTAPI-TEXT2SQL-431).
 #   never     logs/ and its archives (other folder, opposite regime, refused by the guard below)
 #   never     the evaluation fixtures of the vision bench: they live versioned in the
 #             voice-agent repo (VOICE-AGENT-179), never under uploads/, which is one more
@@ -102,7 +105,7 @@ for uploads_dir in "${dirs[@]}"; do
   # wanted here. The deposit time is also in the filename, but mtime survives a copy that
   # a name-based rule would mis-read, and it is what find can act on in one pass.
   filelist=$(mktemp)
-  find "$clean_dir" -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.png' \) \
+  find "$clean_dir" -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.png' -o -name '*.webp' \) \
        -mtime +"$days" -print0 > "$filelist"
   count=$(tr -cd '\0' < "$filelist" | wc -c)
 
@@ -121,6 +124,6 @@ for uploads_dir in "${dirs[@]}"; do
   fi
   rm -f "$filelist"
 
-  remaining=$(find "$clean_dir" -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.png' \) | wc -l)
+  remaining=$(find "$clean_dir" -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.png' -o -name '*.webp' \) | wc -l)
   echo "$(date +%F_%T) remaining: $remaining image(s) in $clean_dir"
 done
