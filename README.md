@@ -387,7 +387,7 @@ Content-Type: application/json
 
 **Request Parameters:**
 - `question` (optional, str): Natural language question to convert to SQL
-- `question_hashed` (optional, str): SHA256 hash of a previously processed question for pagination
+- `question_hashed` (optional, str): SHA256 hash of a previously processed question for pagination. It is a claim, not a key: sent with a `question`, it is used only if it is the hash of that question (else it is ignored, a message says so, and the server's own hash is used), a cache row found by it is served only if it holds that question, and every cache write is keyed on the server's hash. Sent alone, it can only read. Until 2026-12-11 a row could be written under any hash a client chose, so one request could make a question serve another question's rows (FASTAPI-TEXT2SQL-429, `sql_cache.trusted_question_hash`, checked offline by `checks/verif-429.py`; rows written that way are counted by `doc/sql/check-429-cache-hash-mismatch.sql`).
 - `page` (optional, int, default: 1): Page number for pagination
 - `rows_per_page` (optional, int, default: 50): Number of rows per page (used to compute `limit` and `offset`)
 - `retrieve_from_cache` (optional, bool, default: true): Whether to check cache for existing results

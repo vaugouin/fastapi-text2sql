@@ -4284,6 +4284,20 @@ async def search_text2sql(
         return fast_path_response
     # --- end bare-identifier fast path -----------------------------------------
 
+    # FASTAPI-TEXT2SQL-429. The client's question_hashed is checked against the question it
+    # travels with before any cache read or write: a hash that disagrees is dropped, so a row
+    # can never be stored under, or served from, another question's hash (sql_cache,
+    # trusted_question_hash, for the reasoning). Placed after the vision step on purpose: by
+    # then request.question is the composed question the hash of an image search was made from.
+    request.question_hashed, intquestionhashdropped = sql_cache.trusted_question_hash(
+        request.question, request.question_hashed)
+    if intquestionhashdropped:
+        messages.append(TextMessage(
+            position=position_counter,
+            text="question_hashed does not match the question sent with it; it is ignored and the server's own hash of the question is used (FASTAPI-TEXT2SQL-429)."
+        ))
+        position_counter += 1
+
     # FASTAPI-TEXT2SQL-061. An open thumbs down on this question (feedback table, status new or
     # analysed) means the answer the cache holds is under suspicion: skip every cache lookup
     # (exact, anonymized, embeddings) and every cache write (exact, anonymized, ChromaDB) of this
@@ -4340,7 +4354,17 @@ async def search_text2sql(
                 ui_language=request.ui_language,
                 is_anonymized=False,
             )
-            if not cache_result_exact.get("found"):
+            # FASTAPI-TEXT2SQL-429: a row written under this hash before the check above may
+            # hold another question; serve it only if it is this one, else fall to the text.
+            if (cache_result_exact.get("found")
+                    and not sql_cache.cache_row_matches_question(cache_result_exact, request.question)):
+                messages.append(TextMessage(
+                    position=position_counter,
+                    text="The cache row found by hash holds another question; it is not used (FASTAPI-TEXT2SQL-429)."
+                ))
+                position_counter += 1
+                cache_result_exact = None
+            elif not cache_result_exact.get("found"):
                 print("Exact question hash not found in the SQL cache")
                 messages.append(TextMessage(
                     position=position_counter, 
@@ -6675,14 +6699,11 @@ async def search_text2sql(
     
     # Generate hash for the question if not provided
     if not ambiguous_question_for_text2sql:
+        # FASTAPI-TEXT2SQL-429: the key of a cache write is always the server's own hash of the
+        # question, never the value the client sent.
         question_hash = request.question_hashed
-        if not question_hash:
-            messages.append(TextMessage(
-                position=position_counter, 
-                text="Generating question hash for caching."
-            ))
-            position_counter += 1
-            question_hash = hashlib.sha256(request.question.encode('utf-8')).hexdigest()
+        if request.question:
+            question_hash = sql_cache.question_hash(request.question)
         
         # Compute the temporary global processing time before the write cache operations (SQL and embeddings)
         total_end_time = time.time()

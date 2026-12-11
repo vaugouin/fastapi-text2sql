@@ -1,3 +1,4 @@
+import hashlib
 import re
 from typing import Any, Optional
 
@@ -67,6 +68,40 @@ def _is_unknown_column_error(exc: Exception) -> bool:
     """Detect a MariaDB/MySQL "Unknown column" (error 1054) failure."""
     msg = str(exc).lower()
     return "1054" in msg or "unknown column" in msg
+
+
+def question_hash(question: str) -> str:
+    """The cache key of a question: SHA-256 of its UTF-8 text, as hex."""
+    return hashlib.sha256(question.encode("utf-8")).hexdigest()
+
+
+# FASTAPI-TEXT2SQL-429. `question_hashed` comes from the client (the fronts relay it from the
+# browser), so it is a claim, never a key the server may write under or serve from on its own.
+# Before this check, question Y sent with the hash of question X stored Y's SQL under X's hash,
+# and every later request for X that carried its hash was served Y's rows, for every visitor,
+# by one ordinary request. Two rules close it: a hash that disagrees with the question it
+# travels with is dropped (the request goes on by its text), and a row found by hash is used
+# only if its stored question is the request's question. A hash sent alone (pagination) is
+# still honoured: it can only read, and every row written since this check sits under the hash
+# of its own question.
+def trusted_question_hash(question: Optional[str], question_hashed: Optional[str]) -> tuple[Optional[str], bool]:
+    """Return (the hash this request may use, whether the client's hash was dropped).
+
+    With a question, the hash is always the server's own; the client's value is kept only
+    when there is no question to check it against.
+    """
+    strhashed = (question_hashed or "").strip().lower() or None
+    if not question:
+        return strhashed, False
+    strown = question_hash(question)
+    return strown, bool(strhashed) and strhashed != strown
+
+
+def cache_row_matches_question(cache_entry: dict[str, Any], question: Optional[str]) -> bool:
+    """True when a row found by hash may serve this request (always, for a hash sent alone)."""
+    if not question:
+        return True
+    return (cache_entry.get("question") or "") == question
 
 
 def _normalize_cache_row(row: Optional[dict[str, Any]]) -> dict[str, Any]:
