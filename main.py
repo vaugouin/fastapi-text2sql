@@ -2185,7 +2185,9 @@ def _paginate_collection(cursor, sql, params, page, rows_per_page):
 def _run_collections(cursor, pcollections, collection, page, rows_per_page):
     """Drive an entity endpoint's registry of paginated collections.
 
-    ``pcollections`` maps a collection name to ``(sql, params, image_kind)``. When
+    ``pcollections`` maps a collection name to ``(sql, params, image_kind)``; ``sql`` may
+    instead be a function ``(cursor, page, rows_per_page) -> (rows, meta)``, for a list too
+    long to be counted with COUNT(*) OVER() on each page (see _ordered_page). When
     ``collection`` is None (untargeted) every collection is fetched at page 1 using
     the requested ``rows_per_page``; otherwise only the named collection is fetched
     at the requested ``page``. Returns ``(data, pagination, kinds)`` mapping name ->
@@ -2199,11 +2201,11 @@ def _run_collections(cursor, pcollections, collection, page, rows_per_page):
                 detail=f"Unknown collection '{collection}'. Valid collections: {sorted(pcollections)}",
             )
         sql, params, kind = pcollections[collection]
-        rows, meta = _paginate_collection(cursor, sql, params, page, rows_per_page)
+        rows, meta = sql(cursor, page, rows_per_page) if callable(sql) else _paginate_collection(cursor, sql, params, page, rows_per_page)
         return {collection: rows}, {collection: meta}, {collection: kind}
     data, pagination, kinds = {}, {}, {}
     for name, (sql, params, kind) in pcollections.items():
-        rows, meta = _paginate_collection(cursor, sql, params, 1, rows_per_page)
+        rows, meta = sql(cursor, 1, rows_per_page) if callable(sql) else _paginate_collection(cursor, sql, params, 1, rows_per_page)
         data[name] = rows
         pagination[name] = meta
         kinds[name] = kind
@@ -11684,6 +11686,169 @@ async def get_provider(provider_id: int, watch_country: Optional[str] = None, ui
         conn.close()
 
 
+_WORK_LIST_COLUMNS = {
+    "movie": ("T_WC_T2S_MOVIE", "ID_MOVIE", "m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH"),
+    "serie": ("T_WC_T2S_SERIE", "ID_SERIE", "m.ID_SERIE, m.SERIE_TITLE, m.SERIE_TITLE_FR, m.DAT_FIRST_AIR, m.DAT_LAST_AIR, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH"),
+}
+
+
+def _ordered_page(count_sql, ids_sql, params, kind):
+    """Paging function for _run_collections: the titles of a list too long for COUNT(*)
+    OVER(), which reads every row of the list on each page. count_sql counts the list;
+    ids_sql selects ID and POPULARITY of one page from an index already in page order (it
+    ends with ORDER BY ... LIMIT %s OFFSET %s), and only those rows are joined to the title."""
+    table, id_col, columns = _WORK_LIST_COLUMNS[kind]
+
+    def page_of(cursor, page, rows_per_page):
+        page, rpp, limit, offset = _collection_page_params(page, rows_per_page)
+        counted = _page_rows(cursor, count_sql, params)
+        total = int((counted[0] if counted else {}).get("TOTAL") or 0)
+        rows = _page_rows(cursor, f"""
+            SELECT {columns} FROM ({ids_sql}) k JOIN {table} m ON m.{id_col} = k.ID
+            ORDER BY k.POPULARITY DESC, k.ID DESC
+        """, (*params, limit, offset)) if total > offset else []
+        return rows, {"total": total, "page": page, "rows_per_page": rpp, "returned": len(rows)}
+    return page_of
+
+
+def _finish_page_record(conn, result, data, kinds, ui_language, usage_name, usage_args):
+    """Localize and log an untargeted response of the keyword, language and job pages."""
+    logs.log_usage(usage_name, {**usage_args, "response": result}, strapiversion)
+    apply_localized_related_images(conn, _localized_image_groups(data, kinds), ui_language)
+    localize_response(result, ui_language)
+    return _strip_tmdb_rating(result)
+
+
+@app.get("/keywords/{id}", summary="A TMDb keyword and its movies and series", response_class=RoundedJSONResponse)
+async def get_keyword(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return what the keyword page of a web front shows: the keyword (ID_KEYWORD,
+    KEYWORD_NAME in ui_language, English where no French name exists, KEYWORD_NAME_EN) and
+    the read-model movies and series tagged with it (T_WC_T2S_MOVIE_KEYWORD and _SERIE_),
+    most popular first. Paged like the other entity endpoints (?collection=movies&page=2);
+    row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES to each row. An unknown keyword
+    answers 404. HTTP only."""
+    ui_language = normalize_ui_language(ui_language)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            found = _page_rows(cursor, "SELECT ID_KEYWORD, KEYWORD_NAME, KEYWORD_NAME_FR, KEYWORD_NAME AS KEYWORD_NAME_EN FROM T_WC_T2S_KEYWORD WHERE ID_KEYWORD = %s", (id,))
+        if not found:
+            raise HTTPException(status_code=404, detail=f"Keyword {id} not found")
+        keyword = found[0]
+        pcollections = {
+            "movies": (f"""
+                SELECT {_WORK_LIST_COLUMNS["movie"][2]}, COUNT(*) OVER() AS _TOTAL_COUNT
+                FROM T_WC_T2S_MOVIE_KEYWORD l JOIN T_WC_T2S_MOVIE m ON m.ID_MOVIE = l.ID_MOVIE
+                WHERE l.ID_KEYWORD = %s ORDER BY m.POPULARITY DESC, m.ID_MOVIE DESC
+            """, (id,), "movie"),
+            "series": (f"""
+                SELECT {_WORK_LIST_COLUMNS["serie"][2]}, COUNT(*) OVER() AS _TOTAL_COUNT
+                FROM T_WC_T2S_SERIE_KEYWORD l JOIN T_WC_T2S_SERIE m ON m.ID_SERIE = l.ID_SERIE
+                WHERE l.ID_KEYWORD = %s ORDER BY m.POPULARITY DESC, m.ID_SERIE DESC
+            """, (id,), "serie"),
+        }
+        with conn.cursor() as cursor:
+            data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
+        if collection is not None:
+            return _targeted_collection_response(conn, {"id": id}, collection, data, pagination, kinds, ui_language)
+        result = {**keyword, "movies": data["movies"], "series": data["series"], "pagination": pagination}
+        return _finish_page_record(conn, result, data, kinds, ui_language, "keywords", {"id": id})
+    finally:
+        conn.close()
+
+
+@app.get("/languages/{code}", summary="An original language and its movies and series", response_class=RoundedJSONResponse)
+async def get_language(code: str, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return what the original-language page of a web front shows: the language (LANG, the
+    two-letter code asked, lower case, and LANGUAGE_NAME in ui_language, English else, null
+    when unknown) and the read-model movies and series first written in it
+    (ORIGINAL_LANGUAGE), most popular first. Paged like the other entity endpoints
+    (?collection=movies&page=2); row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES. A
+    code that is not two letters answers 400; a language with neither a name nor a title
+    answers 404. HTTP only.
+
+    The pages read KEY LANGUAGE_PAGE (ORIGINAL_LANGUAGE, POPULARITY, id) of the two title
+    tables (migration-t2s-language-index.sql of tmdb-movie-preprocess): without it a page of
+    the 352k English movies took 1.6 s (2026-12-11)."""
+    ui_language = normalize_ui_language(ui_language)
+    lang = (code or "").strip().lower()
+    if len(lang) != 2 or not lang.isalpha():
+        raise HTTPException(status_code=400, detail="The language is a two-letter code, such as fr")
+    pcollections = {
+        name: (_ordered_page(
+            f"SELECT COUNT(*) AS TOTAL FROM {table} WHERE ORIGINAL_LANGUAGE = %s",
+            f"SELECT {id_col} AS ID, POPULARITY FROM {table} WHERE ORIGINAL_LANGUAGE = %s"
+            f" ORDER BY POPULARITY DESC, {id_col} DESC LIMIT %s OFFSET %s",
+            (lang,), kind), None, kind)
+        for name, kind in (("movies", "movie"), ("series", "serie"))
+        for table, id_col, _columns in (_WORK_LIST_COLUMNS[kind],)
+    }
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
+            name = _page_language_names(cursor, [lang], ui_language).get(lang)
+        if not name and not any(meta["total"] for meta in pagination.values()):
+            raise HTTPException(status_code=404, detail=f"Language {lang} not found")
+        if collection is not None:
+            return _targeted_collection_response(conn, {"code": lang}, collection, data, pagination, kinds, ui_language)
+        result = {"LANG": lang, "LANGUAGE_NAME": name, "movies": data["movies"], "series": data["series"], "pagination": pagination}
+        return _finish_page_record(conn, result, data, kinds, ui_language, "languages", {"code": lang})
+    finally:
+        conn.close()
+
+
+@app.get("/jobs/{job:path}", summary="A crew job, its movies and series and the persons who held it", response_class=RoundedJSONResponse)
+async def get_job(job: str, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return what the job page of a web front shows, for one crew job as TMDb writes it
+    (Director, Original Music Composer, ...; the index of the jobs is GET /index/job): the
+    job (CREW_JOB, CREW_DEPARTMENT, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT), the read-model
+    movies and series where someone held it, most popular first, and the persons who held it,
+    most credits first (ID_PERSON, PERSON_NAME, PROFILE_PATH, CREDITS, and IN_READ_MODEL: 1
+    when the person has a page, else a front shows the name without a link). Paged like the
+    other entity endpoints (?collection=persons&page=2). An unknown job answers 404. HTTP only.
+
+    Read from T_WC_T2S_JOB, _JOB_WORK and _JOB_PERSON, built by process 76 of
+    tmdb-movie-preprocess from the full credits, where the job has no index (14.5M movie and
+    series credits); every job answers 404 before the first run of that process."""
+    ui_language = normalize_ui_language(ui_language)
+    job = (job or "").strip()
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            found = _page_rows(cursor, "SELECT CREW_JOB, CREW_DEPARTMENT, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT FROM T_WC_T2S_JOB WHERE CREW_JOB = %s", (job,))
+        if not found:
+            raise HTTPException(status_code=404, detail=f"Job {job} not found")
+        record = found[0]
+        job = record["CREW_JOB"]
+        pcollections = {
+            name: (_ordered_page(
+                "SELECT COUNT(*) AS TOTAL FROM T_WC_T2S_JOB_WORK WHERE CREW_JOB = %s AND CONTENT_TYPE = %s",
+                "SELECT ID_WORK AS ID, POPULARITY FROM T_WC_T2S_JOB_WORK WHERE CREW_JOB = %s AND CONTENT_TYPE = %s"
+                " ORDER BY POPULARITY DESC, ID_WORK DESC LIMIT %s OFFSET %s",
+                (job, kind), kind), None, kind)
+            for name, kind in (("movies", "movie"), ("series", "serie"))
+        }
+        pcollections["persons"] = ("""
+            SELECT j.ID_PERSON, j.PERSON_NAME, j.PROFILE_PATH, j.CREDITS,
+                   CASE WHEN p.ID_PERSON IS NULL THEN 0 ELSE 1 END AS IN_READ_MODEL,
+                   COUNT(*) OVER() AS _TOTAL_COUNT
+            FROM T_WC_T2S_JOB_PERSON j LEFT JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = j.ID_PERSON
+            WHERE j.CREW_JOB = %s ORDER BY j.CREDITS DESC, j.ID_PERSON DESC
+        """, (job,), "person")
+        with conn.cursor() as cursor:
+            data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
+        if collection is not None:
+            return _targeted_collection_response(conn, {"job": job}, collection, data, pagination, kinds, ui_language)
+        result = {**record, "movies": data["movies"], "series": data["series"], "persons": data["persons"], "pagination": pagination}
+        return _finish_page_record(conn, result, data, kinds, ui_language, "jobs", {"job": job})
+    finally:
+        conn.close()
+
+
 # Index pages of a web front: kind -> (FROM clause, columns, searched columns, order, order
 # of a French page when the names are sorted, None when the order is not by name).
 # NAME is the name in the page language when a French twin exists (localize_row); the
@@ -11714,6 +11879,13 @@ _INDEX_KINDS = {
         "x.SERIE_COUNT DESC, x.ID_NETWORK",
         None,
     ),
+    "job": (
+        "T_WC_T2S_JOB j",
+        "j.CREW_JOB AS ID, j.CREW_JOB AS NAME, j.CREW_DEPARTMENT, j.MOVIE_COUNT, j.SERIE_COUNT, j.PERSON_COUNT",
+        ("j.CREW_JOB",),
+        "j.MOVIE_COUNT DESC, j.SERIE_COUNT DESC, j.CREW_JOB",
+        None,
+    ),
     "keyword": (
         "T_WC_T2S_KEYWORD k",
         "k.ID_KEYWORD AS ID, k.KEYWORD_NAME AS NAME, k.KEYWORD_NAME_FR AS NAME_FR, k.KEYWORD_NAME AS NAME_EN",
@@ -11725,22 +11897,24 @@ _INDEX_KINDS = {
 _INDEX_ROWS_PER_PAGE_MAX = 200
 
 
-@app.get("/index/{kind}", summary="Index of the genres, companies, networks or keywords, with an optional search", response_class=RoundedJSONResponse)
+@app.get("/index/{kind}", summary="Index of the genres, companies, networks, crew jobs or keywords, with an optional search", response_class=RoundedJSONResponse)
 async def get_index(kind: str, ui_language: Optional[str] = "en", search: Optional[str] = None, page: int = 1, rows_per_page: int = 100, api_key: str = Depends(get_api_key)):
     """Return one page of the records of a kind, for the index and the search pages of a web
-    front: kind is genre, company, network or keyword (anything else answers 404).
+    front: kind is genre, company, network, job or keyword (anything else answers 404).
 
     Each row carries ID (the id of GET /genres/{id}, /companies/{id}, /networks/{id}, or of a
     keyword) and NAME in ui_language (English where no French name exists); a genre adds
     APPLIES_TO_MOVIE and APPLIES_TO_SERIE, a company or a network LOGO_PATH, HEADQUARTERS,
     ORIGIN_COUNTRY, COUNTRY_NAME (in ui_language) and its title counts (MOVIE_COUNT,
-    SERIE_COUNT), a keyword NAME_EN, its English name. search keeps the records whose name
+    SERIE_COUNT), a crew job (ID and NAME are the job itself, the key of GET /jobs/{job})
+    CREW_DEPARTMENT, MOVIE_COUNT, SERIE_COUNT and PERSON_COUNT, a keyword NAME_EN, its
+    English name. search keeps the records whose name
     (English or French) contains it, case ignored; blank, it is ignored. Order: genres and
-    keywords by their name in ui_language, companies by number of movies, networks by number of series. Paged:
+    keywords by their name in ui_language, companies and jobs by number of movies, networks by number of series. Paged:
     total_rows, page (brought back within the last one), total_pages, rows_per_page (at most
     200) and rows; the genres, 27 on 2026-12-11, fit in one page."""
     if kind not in _INDEX_KINDS:
-        raise HTTPException(status_code=404, detail=f"Unknown index {kind}: genre, company, network or keyword")
+        raise HTTPException(status_code=404, detail=f"Unknown index {kind}: genre, company, network, job or keyword")
     ui_language = normalize_ui_language(ui_language)
     rows_per_page = min(max(1, rows_per_page), _INDEX_ROWS_PER_PAGE_MAX)
     source, columns, searched, order, order_fr = _INDEX_KINDS[kind]

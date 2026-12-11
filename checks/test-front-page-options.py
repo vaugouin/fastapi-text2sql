@@ -191,7 +191,7 @@ class LookupConn:
 
 lookup_cur = FakeCursor([("FROM T_WC_T2S_MOVIE", [{"ID": 603, "ID_IMDB": "tt0133093", "IMDB_RATING": 8.7, "IMDB_VOTES": 2100000}]), ("FROM T_WC_T2S_PERSON", []), ("FROM T_WC_T2S_COLLECTION", [{"ID_RECORD": 2344, "ID": 17}])])
 lookup_conn = LookupConn(lookup_cur)
-lookup_ns = {"Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: lookup_conn}
+lookup_ns = {"COLLECTION_ROWS_PER_PAGE_DEFAULT": ns["COLLECTION_ROWS_PER_PAGE_DEFAULT"], "Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: lookup_conn}
 exec(block("_LOOKUP_TMDB_MAX_IDS = ", '\n@app.get("/countries"'), lookup_ns)
 parse = lookup_ns["_lookup_tmdb_ids"]
 ok(parse(" 603, 604,603,,", "movies") == [603, 604] and parse(None, "movies") == [], "ids parsed, duplicates and blanks dropped")
@@ -213,7 +213,7 @@ prov_cur = FakeCursor([
     ("JOIN T_WC_T2S_MOVIE p ON p.ID_MOVIE = w.ID_WORK", [{"ID_WORK": 603, "WORK_TITLE": "The Matrix", "WORK_TITLE_FR": "Matrix", "MONETIZATION_TYPES": "flatrate"}]),
 ])
 prov_conn = LookupConn(prov_cur)
-prov_ns = {"Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: prov_conn,
+prov_ns = {"COLLECTION_ROWS_PER_PAGE_DEFAULT": ns["COLLECTION_ROWS_PER_PAGE_DEFAULT"], "Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: prov_conn,
            "_page_rows": ns["_page_rows"], "_page_country_code": ns["_page_country_code"], "_page_country_name_sql": ns["_page_country_name_sql"], "localize_row": ns["localize_row"], "_synthetic_image_path": lambda cur, cls, i: "synthetic-images/p.png" if (cls, i) == ("provider", 8) else None, "normalize_ui_language": lambda v: v if v in ("en", "fr") else "en"}
 exec(block("_PROVIDER_WORKS = {", '\n@app.get("/countries"'), prov_ns)
 answer = asyncio.run(prov_ns["get_provider"](8, watch_country="us", ui_language="fr", movie_page=9, serie_page=1, rows_per_page=2, api_key=None))
@@ -263,5 +263,27 @@ try:
     ok(False, "unknown index answers 404")
 except LookupHTTPException as exc:
     ok(exc.status_code == 404, "unknown index answers 404")
+
+# --- /keywords/{id}, /languages/{code}, /jobs/{job}: the pages of a keyword, a language, a job ---
+page_cur = FakeCursor([
+    ("COUNT(*) AS TOTAL FROM T_WC_T2S_MOVIE WHERE ORIGINAL_LANGUAGE", [{"TOTAL": 120}]),
+    ("FROM T_WC_T2S_KEYWORD WHERE", []),
+    ("FROM T_WC_T2S_JOB WHERE", []),
+])
+page_ns = dict(prov_ns, get_db_connection=lambda: LookupConn(page_cur), _collection_page_params=ns["_collection_page_params"])
+exec(block("_WORK_LIST_COLUMNS = {", "\n# Index pages of a web front"), page_ns)
+rows, meta = page_ns["_ordered_page"]("SELECT COUNT(*) AS TOTAL FROM T_WC_T2S_MOVIE WHERE ORIGINAL_LANGUAGE = %s",
+    "SELECT ID_MOVIE AS ID, POPULARITY FROM T_WC_T2S_MOVIE WHERE ORIGINAL_LANGUAGE = %s ORDER BY POPULARITY DESC, ID_MOVIE DESC LIMIT %s OFFSET %s", ("en",), "movie")(page_cur, 3, 50)
+ok(meta["total"] == 120 and meta["page"] == 3 and "JOIN T_WC_T2S_MOVIE m ON m.ID_MOVIE = k.ID" in page_cur.asked[-1], "language page: counted apart, the page's ids joined to the titles")
+rows, meta = page_ns["_ordered_page"]("SELECT COUNT(*) AS TOTAL FROM T_WC_T2S_MOVIE WHERE ORIGINAL_LANGUAGE = %s", "SELECT 1", ("en",), "movie")(page_cur, 9, 50)
+ok(rows == [] and "COUNT" in page_cur.asked[-1], "a page past the end reads no title")
+for call, label in ((lambda: page_ns["get_language"]("english", api_key=None), "a language code longer than two letters answers 400"),
+                    (lambda: page_ns["get_keyword"](999999, api_key=None), "an unknown keyword answers 404"),
+                    (lambda: page_ns["get_job"]("Nobody", api_key=None), "an unknown job answers 404")):
+    try:
+        asyncio.run(call())
+        ok(False, label)
+    except LookupHTTPException as exc:
+        ok(exc.status_code == (400 if "400" in label else 404), label)
 
 print(f"OK: {checks} checks")
