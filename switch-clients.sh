@@ -137,8 +137,8 @@ do_switch() {
     else
         echo "  php-fpm: no API URL in its process env; t2s-front and t2s-back reread their .env per request: no restart."
     fi
-    # t2s-web reads its .env at start only: /t2s-web/ is down for a few seconds here (FASTAPI-TEXT2SQL-420).
-    [ -d "$D/t2s-web" ] && (cd "$D/t2s-web" && docker compose up -d --force-recreate)
+    # t2s-web is kept stopped on purpose (owner's decision, 2026-12-11): a switch only rewrites its .env,
+    # read at its next start, and never starts or recreates the container. Do not add a restart back here.
     [ -f "$D/listening-companion/.env" ] && (cd "$D/listening-companion" && docker compose up -d --wait --wait-timeout 120)
     if [ -f "$MCP_UPSTREAM.$STAMP" ]; then
         if bash "$D/reverseproxy/reload.sh"; then
