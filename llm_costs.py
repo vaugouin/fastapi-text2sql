@@ -47,6 +47,12 @@ PRICES = {
     # FASTAPI-TEXT2SQL-375, 2026-11-10: platform.claude.com/docs/en/models/fable-5-2/overview
     # ($8 input, $40 output, 5-minute cache write $10, cache read $0.20).
     "claude-fable-5-2": {"input": 8.00, "cached": 0.20, "cache_write": 10.00, "output": 40.00},
+    # 2026-12-11, platform.claude.com/docs/en/about-claude/pricing, so an all-Claude campaign is
+    # priced live (before this, Sonnet and Haiku tasks came back unpriced). Sonnet 5.5: cache read
+    # at 0.05 x input. Haiku 5.5: the rates of prompts up to 100,000 tokens; above that Anthropic
+    # bills $0.50 / $0.05 / $0.625 / $2.50, which none of our prompts reaches (largest about 55K).
+    "claude-sonnet-5-5": {"input": 2.00, "cached": 0.10, "cache_write": 2.50, "output": 10.00},
+    "claude-haiku-5-5": {"input": 0.10, "cached": 0.01, "cache_write": 0.125, "output": 0.50},
     "text-embedding-3-large": {"input": 0.13, "cached": 0.13, "cache_write": 0.13, "output": 0.0},
 }
 
