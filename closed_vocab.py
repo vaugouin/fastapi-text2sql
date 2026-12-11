@@ -455,7 +455,40 @@ def resolve_wikipedia_fact(entity: str, raw_value: Any) -> int | None:
         singular = _singularize(raw_value)
         if singular and singular != _normalize(raw_value):
             resolved = _resolve_closed_vocab(singular, canonical, json_aliases)
+    if resolved is None:
+        resolved = _resolve_by_contained_phrase(raw_value, canonical, json_aliases)
     return resolved
+
+
+# Shortest phrase the containment fallback accepts, in characters after normalization. Below it,
+# a bare word ("halted", "cut") could sit inside an unrelated phrase.
+_MIN_CONTAINED_PHRASE = 6
+
+
+def _resolve_by_contained_phrase(raw_value: Any, canonical: dict[str, Any], aliases: dict[str, Any]) -> int | None:
+    """Last resort for a long span: the longest known name or alias found inside it, on word bounds.
+
+    The extraction model often keeps the whole French phrase around the label ("effets réels aux
+    images de synthèse", "dialogues en grande partie improvisés"). Neither the exact match nor the
+    fuzzy score finds a short alias inside such a span: on 2026-12-11 three French evaluations
+    (development hell, practical effects, improvised dialogue) kept an unresolved placeholder
+    this way. The span is already tagged as this dictionary's word by the extraction, so the
+    longest contained phrase is a safe reading. Two different ids at that longest length are
+    ambiguous: no answer.
+    """
+    norm = _normalize(raw_value)
+    if not norm:
+        return None
+    padded = f" {norm} "
+    best_len, best_ids = 0, set()
+    for key, value in list(canonical.items()) + list(aliases.items()):
+        if len(key) < _MIN_CONTAINED_PHRASE or f" {key} " not in padded:
+            continue
+        if len(key) > best_len:
+            best_len, best_ids = len(key), {value}
+        elif len(key) == best_len:
+            best_ids.add(value)
+    return next(iter(best_ids)) if len(best_ids) == 1 else None
 
 
 def get_canonical_size(entity: str) -> int:

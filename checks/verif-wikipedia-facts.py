@@ -38,7 +38,7 @@ CASES = [
     ("Production_label", "a death during production", 8), ("Production_label", "director replaced", 2), ("Production_label", "reshoots", 1),
     ("Production_label", "troubled production", 4), ("Production_label", "development hell", 5), ("Production_label", "stuck in development hell", 5),
     ("Production_label", "practical effects instead of CGI", 12), ("Production_label", "shot in chronological order", 11),
-    ("Production_label", "largely improvised dialogue", 10), ("Production_label", "mort pendant le tournage", 8), ("Production_label", "effets réels", 12),
+    ("Production_label", "largely improvised dialogue", 10), ("Production_label", "mort pendant le tournage", 8), ("Production_label", "effets réels", 12), ("Production_label", "restés bloqués des années en développement", 5), ("Production_label", "effets réels aux images de synthèse", 12), ("Production_label", "dialogues en grande partie improvisés", 10), ("Production_label", "changé de réalisateur en cours de production", 2), ("Production_label", "des effets réels plutôt que du numérique", 12),
     ("Influence_relation", "pay homage", 3), ("Influence_relation", "parodies", 4), ("Influence_relation", "reference", 5), ("Influence_relation", "rendent hommage", 3),
     ("Version_type", "director's cut", 2), ("Version_type", "colorized", 9), ("Version_type", "alternate ending", 7), ("Version_type", "restored in 4K", 6),
     ("Version_type", "version longue", 3), ("Version_type", "fin alternative", 7), ("Version_type", "colorisés", 9),

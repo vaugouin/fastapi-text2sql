@@ -69,6 +69,7 @@ Examples: `Humphrey Bogart`, `Stanley Kubrick`, `Akira Kurosawa`, `Edith Head`
 Movie titles in any language.
 Include articles if they are part of the title.
 Examples: `The Big Lebowski`, `The African Queen`, `The Big Sleep`
+In French, a title whose article is merged into a preposition gets its article back: `du`, `au` → `Le`, `des`, `aux` → `Les`. `le scénario du Parrain` → `Movie_title1` = `Le Parrain`; `la musique des Dents de la mer` → `Les Dents de la mer`. Never return the bare noun (`Parrain`).
 
 ### Serie_title
 TV series titles.
