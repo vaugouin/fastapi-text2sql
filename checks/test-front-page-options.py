@@ -246,4 +246,22 @@ ok("LIKE" not in lists_cur.asked[-1] and "DELETED" in lists_cur.asked[-1], "no s
 answer = asyncio.run(lists_ns["get_lists"](ui_language="en", search=" 50%_off ", api_key=None))
 ok(answer["search"] == "50%_off" and lists_cur.asked[-1].count("LIKE %s") == 3, "search on both names and the overview, trimmed")
 
+# --- /index/{kind}: genres, companies, networks and keywords -------------------------------------
+idx_cur = FakeCursor([
+    ("COUNT(*) AS TOTAL FROM T_WC_T2S_KEYWORD", [{"TOTAL": 5}]),
+    ("FROM T_WC_T2S_KEYWORD k", [{"ID": 12, "NAME": "vampire", "NAME_FR": "vampire", "NAME_EN": "vampire"}, {"ID": 13, "NAME": "dog", "NAME_FR": "chien", "NAME_EN": "dog"}]),
+])
+idx_ns = dict(prov_ns, get_db_connection=lambda: LookupConn(idx_cur))
+exec(block("_INDEX_KINDS = {", '\n@app.get("/lists"'), idx_ns)
+answer = asyncio.run(idx_ns["get_index"]("keyword", ui_language="fr", search=" vamp_ ", page=9, rows_per_page=2, api_key=None))
+ok(answer["total_pages"] == 3 and answer["page"] == 3 and answer["rows"][1]["NAME"] == "chien" and answer["rows"][1]["NAME_EN"] == "dog", "keyword page brought back to the last one, name in the page language")
+ok(idx_cur.asked[-1].count("LIKE %s") == 2 and "ORDER BY COALESCE(NULLIF(k.KEYWORD_NAME_FR" in idx_cur.asked[-1], "search on both names, French page sorted by the French name")
+asyncio.run(idx_ns["get_index"]("company", ui_language="fr", search="", api_key=None))
+ok("LIKE" not in idx_cur.asked[-1] and "COUNT(*)" in idx_cur.asked[-1], "no search, no title counted: the page query is not run")
+try:
+    asyncio.run(idx_ns["get_index"]("person", api_key=None))
+    ok(False, "unknown index answers 404")
+except LookupHTTPException as exc:
+    ok(exc.status_code == 404, "unknown index answers 404")
+
 print(f"OK: {checks} checks")

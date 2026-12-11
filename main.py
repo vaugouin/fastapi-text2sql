@@ -11684,6 +11684,89 @@ async def get_provider(provider_id: int, watch_country: Optional[str] = None, ui
         conn.close()
 
 
+# Index pages of a web front: kind -> (FROM clause, columns, searched columns, order, order
+# of a French page when the names are sorted, None when the order is not by name).
+# NAME is the name in the page language when a French twin exists (localize_row); the
+# country of a company or a network comes with its name. Without a search the busiest
+# records come first: the ids alone would open the list on obscure companies.
+_INDEX_KINDS = {
+    "genre": (
+        "T_WC_T2S_GENRE g LEFT JOIN T_WC_T2S_GENRE_LANG gl ON gl.ID_GENRE = g.ID_GENRE AND gl.LANG = 'fr'",
+        "g.ID_GENRE AS ID, g.GENRE_NAME AS NAME, gl.GENRE_NAME AS NAME_FR, g.APPLIES_TO_MOVIE, g.APPLIES_TO_SERIE",
+        ("g.GENRE_NAME", "gl.GENRE_NAME"),
+        "g.GENRE_NAME, g.ID_GENRE",
+        "COALESCE(NULLIF(gl.GENRE_NAME, ''), g.GENRE_NAME), g.ID_GENRE",
+    ),
+    "company": (
+        "T_WC_T2S_COMPANY x LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = x.ORIGIN_COUNTRY",
+        "x.ID_COMPANY AS ID, x.COMPANY_NAME AS NAME, x.LOGO_PATH, x.HEADQUARTERS, x.ORIGIN_COUNTRY, "
+        "c.COUNTRY_NAME_EN AS COUNTRY_NAME, c.COUNTRY_NAME_FR AS COUNTRY_NAME_FR, x.MOVIE_COUNT, x.SERIE_COUNT",
+        ("x.COMPANY_NAME",),
+        "x.POPULARITY DESC, x.ID_COMPANY",
+        None,
+    ),
+    "network": (
+        "T_WC_T2S_NETWORK x LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = x.ORIGIN_COUNTRY",
+        "x.ID_NETWORK AS ID, x.NETWORK_NAME AS NAME, x.LOGO_PATH, x.HEADQUARTERS, x.ORIGIN_COUNTRY, "
+        "c.COUNTRY_NAME_EN AS COUNTRY_NAME, c.COUNTRY_NAME_FR AS COUNTRY_NAME_FR, x.SERIE_COUNT",
+        ("x.NETWORK_NAME",),
+        "x.SERIE_COUNT DESC, x.ID_NETWORK",
+        None,
+    ),
+    "keyword": (
+        "T_WC_T2S_KEYWORD k",
+        "k.ID_KEYWORD AS ID, k.KEYWORD_NAME AS NAME, k.KEYWORD_NAME_FR AS NAME_FR, k.KEYWORD_NAME AS NAME_EN",
+        ("k.KEYWORD_NAME", "k.KEYWORD_NAME_FR"),
+        "k.KEYWORD_NAME, k.ID_KEYWORD",
+        "COALESCE(NULLIF(k.KEYWORD_NAME_FR, ''), k.KEYWORD_NAME), k.ID_KEYWORD",
+    ),
+}
+_INDEX_ROWS_PER_PAGE_MAX = 200
+
+
+@app.get("/index/{kind}", summary="Index of the genres, companies, networks or keywords, with an optional search", response_class=RoundedJSONResponse)
+async def get_index(kind: str, ui_language: Optional[str] = "en", search: Optional[str] = None, page: int = 1, rows_per_page: int = 100, api_key: str = Depends(get_api_key)):
+    """Return one page of the records of a kind, for the index and the search pages of a web
+    front: kind is genre, company, network or keyword (anything else answers 404).
+
+    Each row carries ID (the id of GET /genres/{id}, /companies/{id}, /networks/{id}, or of a
+    keyword) and NAME in ui_language (English where no French name exists); a genre adds
+    APPLIES_TO_MOVIE and APPLIES_TO_SERIE, a company or a network LOGO_PATH, HEADQUARTERS,
+    ORIGIN_COUNTRY, COUNTRY_NAME (in ui_language) and its title counts (MOVIE_COUNT,
+    SERIE_COUNT), a keyword NAME_EN, its English name. search keeps the records whose name
+    (English or French) contains it, case ignored; blank, it is ignored. Order: genres and
+    keywords by their name in ui_language, companies by popularity, networks by number of series. Paged:
+    total_rows, page (brought back within the last one), total_pages, rows_per_page (at most
+    200) and rows; the genres, 27 on 2026-12-11, fit in one page."""
+    if kind not in _INDEX_KINDS:
+        raise HTTPException(status_code=404, detail=f"Unknown index {kind}: genre, company, network or keyword")
+    ui_language = normalize_ui_language(ui_language)
+    rows_per_page = min(max(1, rows_per_page), _INDEX_ROWS_PER_PAGE_MAX)
+    source, columns, searched, order, order_fr = _INDEX_KINDS[kind]
+    if ui_language == "fr" and order_fr:
+        order = order_fr
+    where, params = "", ()
+    needle = (search or "").strip()
+    if needle:
+        pattern = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where = " WHERE (" + " OR ".join(f"{col} LIKE %s" for col in searched) + ")"
+        params = tuple(pattern for _ in searched)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            counted = _page_rows(cursor, f"SELECT COUNT(*) AS TOTAL FROM {source}{where}", params)
+            total = int((counted[0] if counted else {}).get("TOTAL") or 0)
+            pages = max(1, -(-total // rows_per_page))
+            page = min(max(1, page), pages)
+            rows = _page_rows(cursor, f"SELECT {columns} FROM {source}{where} ORDER BY {order} LIMIT %s OFFSET %s",
+                              params + (rows_per_page, (page - 1) * rows_per_page)) if total else []
+        for row in rows:
+            localize_row(row, ui_language)
+        return {"kind": kind, "search": needle or None, "total_rows": total, "page": page, "total_pages": pages, "rows_per_page": rows_per_page, "rows": rows}
+    finally:
+        conn.close()
+
+
 @app.get("/lists", summary="Index of the curated lists, with an optional search", response_class=RoundedJSONResponse)
 async def get_lists(ui_language: Optional[str] = "en", search: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return what the list index and the list search of a web front show: every curated list
