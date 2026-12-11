@@ -1,0 +1,405 @@
+-- check-439-death-catalogue.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-11 09:49:38 +0100
+--
++--------+-------+
+| DEATHS | NO_FR |
++--------+-------+
+|    393 |     0 |
++--------+-------+
++----------+---------------------------------------+------------------------------------------------------+--------------+
+| ID_DEATH | DEATH_NAME                            | DEATH_NAME_FR                                        | PERSON_COUNT |
++----------+---------------------------------------+------------------------------------------------------+--------------+
+|      254 | natural causes                        | causes naturelles                                    |        18674 |
+|       29 | myocardial infarction                 | infarctus du myocarde                                |         3187 |
+|       24 | cancer                                | cancer                                               |         2566 |
+|       28 | disease                               | maladie                                              |         1197 |
+|       31 | pneumonia                             | pneumonie                                            |         1102 |
+|      178 | lung cancer                           | cancer du poumon                                     |         1100 |
+|      243 | suicide                               | suicide                                              |         1075 |
+|      253 | accidental death                      | mort accidentelle                                    |         1052 |
+|       33 | stroke                                | accident vasculaire cérébral                         |          883 |
+|       84 | heart failure                         | insuffisance cardiaque                               |          711 |
+|      238 | traffic collision                     | collision routière                                   |          588 |
+|      118 | pancreatic cancer                     | cancer du pancréas                                   |          417 |
+|      248 | homicide                              | homicide                                             |          329 |
+|      224 | COVID-19                              | Covid-19                                             |          317 |
+|        9 | Alzheimer's disease                   | maladie d'Alzheimer                                  |          316 |
+|      110 | cardiac arrest                        | arrêt cardiorespiratoire                             |          308 |
+|      139 | leukemia                              | leucémie                                             |          304 |
+|      177 | kidney failure                        | insuffisance rénale                                  |          285 |
+|      194 | liver cancer                          | cancer du foie                                       |          271 |
+|      120 | gunshot wound                         | blessure par arme à feu                              |          268 |
+|       40 | breast cancer                         | cancer du sein                                       |          243 |
+|      234 | brain cancers                         | cancer du cerveau                                    |          241 |
+|       82 | prostate cancer                       | cancer de la prostate                                |          235 |
+|       94 | colorectal cancer                     | cancer colorectal                                    |          230 |
+|      156 | drug overdose                         | overdose                                             |          229 |
+|      175 | death from AIDS-related complications | décès dû au SIDA                                     |          226 |
+|       46 | cerebral hemorrhage                   | hémorragie intra-cérébrale                           |          221 |
+|       10 | Parkinson's disease                   | maladie de Parkinson                                 |          218 |
+|       35 | diabetes                              | diabète sucré                                        |          214 |
+|      163 | cardiovascular disease                | maladie cardio-vasculaire                            |          212 |
+|       98 | stomach cancer                        | cancer de l'estomac                                  |          206 |
+|      159 | esophageal cancer                     | cancer de l'œsophage                                 |          199 |
+|       93 | pulmonary emphysema                   | emphysème pulmonaire                                 |          195 |
+|       72 | hanging to death                      | pendaison                                            |          166 |
+|       18 | falling from height                   | chute mortelle                                       |          155 |
+|      214 | respiratory failure                   | insuffisance respiratoire                            |          134 |
+|       34 | tuberculosis                          | tuberculose                                          |          133 |
+|      183 | drowning                              | noyade                                               |          128 |
+|      115 | lymphoma                              | lymphome                                             |          124 |
+|       50 | liver cirrhosis                       | cirrhose                                             |          119 |
+|       48 | surgical complications                | complications chirurgicales                          |          101 |
+|       22 | multiple organ dysfunction syndrome   | syndrome de défaillance multiviscérale               |           97 |
+|      150 | falling                               | chute                                                |           94 |
+|      113 | amyotrophic lateral sclerosis         | sclérose latérale amyotrophique                      |           89 |
+|      143 | cerebrovascular disease               | maladie cérébrovasculaire                            |           89 |
+|       88 | bone cancer                           | cancer des os                                        |           81 |
+|      122 | pulmonary embolism                    | embolie pulmonaire                                   |           81 |
+|       85 | sepsis                                | sepsis                                               |           76 |
+|       69 | ovarian cancer                        | cancer de l'ovaire                                   |           70 |
+|      228 | laryngeal cancer                      | cancer du larynx                                     |           68 |
+|      176 | multiple myeloma                      | myélome multiple                                     |           67 |
+|      210 | aviation accident                     | accident aérien                                      |           65 |
+|      182 | bladder cancer                        | cancer de la vessie                                  |           63 |
+|      222 | dementia                              | démence                                              |           57 |
+|      128 | brain tumor                           | tumeur du cerveau                                    |           56 |
+|      154 | lung disease                          | pneumopathie                                         |           56 |
+|      192 | car collision                         | collision automobile                                 |           55 |
+|      239 | liver failure                         | insuffisance hépato-cellulaire                       |           50 |
+|      101 | heart disease                         | cardiopathie                                         |           47 |
+|      233 | liver disease                         | hépatopathie                                         |           45 |
+|       81 | infectious disease                    | maladie infectieuse                                  |           44 |
+|      157 | asthma                                | asthme                                               |           42 |
+|      146 | kidney cancer                         | cancer du rein                                       |           41 |
+|       92 | intoxication                          | intoxication                                         |           39 |
+|      104 | asphyxia                              | asphyxie                                             |           39 |
+|      173 | senility                              | vieillesse                                           |           39 |
+|      258 | capital punishment                    | peine de mort                                        |           38 |
+|       97 | aneurysm                              | anévrisme                                            |           37 |
+|      237 | struck by vehicle                     | accident de la circulation                           |           37 |
+|       23 | intracranial aneurysm                 | anévrisme intracrânien                               |           35 |
+|       78 | melanoma                              | mélanome                                             |           35 |
+|       42 | hepatitis                             | hépatite                                             |           34 |
+|      205 | bronchopneumonia                      | bronchopneumonie                                     |           34 |
+|      109 | chronic obstructive pulmonary disease | broncho-pneumopathie chronique obstructive           |           31 |
+|      136 | influenza                             | grippe                                               |           31 |
+|      149 | respiratory disease                   | maladie respiratoire                                 |           31 |
+|      230 | pulmonary edema                       | œdème du poumon                                      |           31 |
+|        4 | kidney disease                        | néphropathie                                         |           30 |
+|      221 | multiple sclerosis                    | sclérose en plaques                                  |           30 |
+|      124 | peritonitis                           | péritonite                                           |           29 |
+|      215 | blunt trauma                          | traumatisme physique non pénétrant                   |           28 |
+|      259 | unnatural death                       | mort non naturelle                                   |           28 |
+|      193 | aortic aneurysm                       | anévrisme aortique                                   |           26 |
+|       38 | carbon monoxide poisoning             | intoxication au monoxyde de carbone                  |           25 |
+|      102 | skin cancer                           | cancer de la peau                                    |           24 |
+|      141 | aircraft crash                        | crash aérien                                         |           24 |
+|      147 | pulmonary fibrosis                    | fibrose pulmonaire                                   |           24 |
+|      131 | thrombosis                            | thrombose                                            |           22 |
+|      225 | coronary artery disease               | maladie coronarienne                                 |           22 |
+|       32 | HIV/AIDS                              | syndrome d'immunodéficience acquise                  |           21 |
+|       54 | pancreatitis                          | pancréatite                                          |           19 |
+|       59 | cervix uterine cancer                 | cancer du col utérin                                 |           19 |
+|       70 | bronchitis                            | bronchite                                            |           19 |
+|      179 | meningitis                            | méningite                                            |           19 |
+|       75 | 1918–1920 flu pandemic                | grippe espagnole                                     |           18 |
+|      189 | aortic dissection                     | dissection aortique                                  |           18 |
+|      217 | suicide by jumping from height        | suicide par saut                                     |           18 |
+|       37 | cholangiocarcinoma                    | cholangiocarcinome                                   |           17 |
+|       76 | head and neck cancer                  | cancer des voies aérodigestives supérieures          |           17 |
+|        6 | mesothelioma                          | mésothéliome                                         |           16 |
+|       21 | barbiturate overdose                  | intoxication barbiturique                            |           15 |
+|       62 | organ dysfunction                     | insuffisance d'organe                                |           15 |
+|      105 | railway accident by collision         | collision par un train                               |           15 |
+|      135 | glioblastoma                          | glioblastome multiforme                              |           15 |
+|      169 | stab wound                            | blessure par arme blanche                            |           15 |
+|      170 | exsanguination                        | exsanguination                                       |           14 |
+|      174 | stabbing                              | estoc                                                |           14 |
+|      223 | typhoid fever                         | fièvre typhoïde                                      |           14 |
+|      264 | death in battle                       | mort au combat                                       |           14 |
+|       58 | shot to the head                      | balle dans la tête                                   |           13 |
+|      137 | AIDS related disease                  | maladie associée au SIDA                             |           13 |
+|      151 | neurological disorder                 | trouble neurologique                                 |           13 |
+|      187 | lip and oral cavity carcinoma         | carcinome de la bouche                               |           13 |
+|      202 | coronary thrombosis                   | thrombose coronaire                                  |           13 |
+|       86 | arteriosclerosis                      | artériosclérose                                      |           12 |
+|      172 | intracranial hemorrhage               | hémorragie cérébrale                                 |           12 |
+|       11 | non-Hodgkin lymphoma                  | lymphome non hodgkinien                              |           11 |
+|       13 | hepatocellular carcinoma              | carcinome hépatocellulaire                           |           11 |
+|       25 | cerebral infarction                   | infarctus cérébral                                   |           11 |
+|       26 | uterine cancer                        | cancer de l'utérus                                   |           11 |
+|       27 | appendicitis                          | appendicite                                          |           11 |
+|       60 | typhus                                | typhus                                               |           11 |
+|       73 | septic shock                          | choc septique                                        |           11 |
+|       89 | colon cancer                          | cancer du côlon                                      |           11 |
+|      108 | traumatic brain injury                | traumatisme crânien                                  |           11 |
+|      121 | cardioplegia                          | cardioplégie                                         |           11 |
+|      165 | syphilis                              | syphilis                                             |           11 |
+|      232 | thromboembolism                       | thromboembolisme                                     |           11 |
+|       91 | acute myocardial infarction           | infarctus aigu du myocarde                           |           10 |
+|      103 | choking                               | étouffement                                          |           10 |
+|      114 | infarction                            | infarctus                                            |           10 |
+|      180 | motorcycle accident                   | accident de moto                                     |           10 |
+|      200 | aspiration pneumonia                  | pneumopathie d'inhalation                            |           10 |
+|      236 | myelodysplastic syndrome              | syndrome myélodysplasique                            |           10 |
+|        2 | dementia with Lewy bodies             | démence à corps de Lewy                              |            9 |
+|       36 | atherosclerosis                       | athérosclérose                                       |            9 |
+|       45 | complication                          | complication                                         |            9 |
+|       96 | heart arrhythmia                      | trouble du rythme cardiaque                          |            9 |
+|      111 | decapitation                          | décapitation                                         |            9 |
+|      125 | abdominal aortic aneurysm             | anévrisme de l'aorte abdominale                      |            9 |
+|      127 | gastrointestinal system disease       | maladie de l'appareil digestif                       |            9 |
+|      130 | internal bleeding                     | hémorragie interne                                   |            9 |
+|      138 | cranial trauma                        | blessure de la tête                                  |            9 |
+|      158 | electrocution                         | électrocution                                        |            9 |
+|      166 | epilepsy                              | épilepsie                                            |            9 |
+|      198 | ulcer                                 | ulcère                                               |            9 |
+|      211 | single-vehicle accident               | accident de la route concernant une seule voiture    |            9 |
+|      231 | cyanide poisoning                     | intoxication au cyanure                              |            9 |
+|      245 | disease                               | maladie                                              |            9 |
+|       16 | interstitial lung disease             | pneumopathie interstitielle                          |            8 |
+|      132 | acute myeloid leukemia                | leucémie aiguë myéloïde                              |            8 |
+|      164 | poison                                | poison                                               |            8 |
+|      167 | arterial hypertension                 | hypertension artérielle                              |            8 |
+|      184 | circulatory collapse                  | insuffisance circulatoire                            |            8 |
+|      185 | anemia                                | anémie                                               |            8 |
+|      201 | subarachnoid hemorrhage               | hémorragie méningée                                  |            8 |
+|      227 | cardiomyopathy                        | cardiomyopathie                                      |            8 |
+|      242 | euthanasia                            | euthanasie                                           |            8 |
+|        1 | euthanasia                            | euthanasie                                           |            7 |
+|       12 | strangling                            | strangulation                                        |            7 |
+|       52 | gastrointestinal bleeding             | hémorragie digestive                                 |            7 |
+|       65 | gangrene                              | gangrène                                             |            7 |
+|       79 | angina pectoris                       | angine de poitrine                                   |            7 |
+|       87 | postoperative complications           | complication postopératoire                          |            7 |
+|      119 | smoke inhalation injury               | inhalation de fumée                                  |            7 |
+|      142 | heroin overdose                       | overdose d'héroïne                                   |            7 |
+|      145 | type 2 diabetes                       | diabète de type 2                                    |            7 |
+|      212 | spinal cord neoplasm                  | tumeur de la moelle épinière                         |            7 |
+|      220 | amyloidosis                           | amylose                                              |            7 |
+|      235 | progressive supranuclear palsy        | paralysie supranucléaire progressive                 |            7 |
+|      241 | cerebral edema                        | œdème cérébral                                       |            7 |
+|      246 | murder                                | meurtre                                              |            7 |
+|      272 | pneumonitis                           | pneumonite                                           |            7 |
+|      310 | thyroid cancer                        | cancer de la thyroïde                                |            7 |
+|        8 | chronic lymphocytic leukemia          | leucémie lymphoïde chronique                         |            6 |
+|       30 | malaria                               | paludisme                                            |            6 |
+|       44 | uremia                                | urémie                                               |            6 |
+|       51 | systemic lupus erythematosus          | lupus érythémateux disséminé                         |            6 |
+|       63 | infection                             | infection                                            |            6 |
+|       64 | anaphylaxis                           | anaphylaxie                                          |            6 |
+|       67 | arthritis                             | arthrite                                             |            6 |
+|      116 | lethal injection                      | injection létale                                     |            6 |
+|      123 | urinary tract infection               | infection urinaire                                   |            6 |
+|      140 | horse fall                            | chute de cheval                                      |            6 |
+|      152 | carcinoma                             | carcinome                                            |            6 |
+|      240 | gallbladder cancer                    | cancer de la vésicule biliaire                       |            6 |
+|      249 | pending investigation                 | en attente de l'enquête                              |            6 |
+|      270 | hematopoietic system disease          | hémopathie                                           |            6 |
+|      281 | hypertensive heart disease            | cardiopathie hypertensive                            |            6 |
+|      298 | burn                                  | brûlure                                              |            6 |
+|       15 | poisoning                             | empoisonnement                                       |            5 |
+|       57 | bicycle accident                      | accident de vélo                                     |            5 |
+|       66 | conflagration                         | incendie                                             |            5 |
+|       90 | spinal cord cancer                    | cancer de la moelle épinière                         |            5 |
+|      112 | alcohol intoxication                  | ivresse                                              |            5 |
+|      126 | idiopathic pulmonary fibrosis         | fibrose pulmonaire idiopathique                      |            5 |
+|      134 | embolism                              | embolie                                              |            5 |
+|      148 | testicular cancer                     | cancer du testicule                                  |            5 |
+|      195 | seizure                               | crise d'épilepsie                                    |            5 |
+|      257 | assisted suicide                      | aide au suicide                                      |            5 |
+|      287 | congestive heart failure              | insuffisance cardiaque congestive                    |            5 |
+|      294 | airstrike                             | frappe aérienne                                      |            5 |
+|      295 | nephritis                             | néphrite                                             |            5 |
+|      299 | mouth cancer                          | cancer de la bouche                                  |            5 |
+|      401 | self-immolation                       | auto-immolation                                      |            5 |
+|      475 | accident                              | accident                                             |            5 |
+|        3 | hypothermia                           | hypothermie                                          |            4 |
+|       53 | edema                                 | œdème                                                |            4 |
+|      186 | ruptured aneurysm                     | rupture d'anévrisme                                  |            4 |
+|      213 | structure fire                        | incendie d'un bâtiment                               |            4 |
+|      216 | neurosyphilis                         | neurosyphilis                                        |            4 |
+|      218 | atrial fibrillation                   | fibrillation atriale                                 |            4 |
+|      260 | pleurisy                              | pleurésie                                            |            4 |
+|      261 | Hodgkin lymphoma                      | lymphome de Hodgkin                                  |            4 |
+|      271 | fentanyl toxicity                     | intoxication au fentanyl                             |            4 |
+|      274 | dilated cardiomyopathy                | cardiomyopathie dilatée                              |            4 |
+|      288 | death from scuba diving               | décès suite à une plongée sous-marine                |            4 |
+|      291 | hepatitis C                           | hépatite C                                           |            4 |
+|      300 | cholera                               | choléra                                              |            4 |
+|      301 | type-1 diabetes                       | diabète de type 1                                    |            4 |
+|      302 | Lewy body dementia                    | démence parkinsonienne et démence à corps de Lewy    |            4 |
+|      312 | falling                               | chute                                                |            4 |
+|      324 | intestinal cancer                     | cancer de l'intestin                                 |            4 |
+|      339 | hypovolemic shock                     | choc hypovolémique                                   |            4 |
+|      341 | appendix cancer                       | cancer de l'appendice iléocœcal                      |            4 |
+|      344 | endocarditis                          | endocardite                                          |            4 |
+|      345 | myasthenia gravis                     | myasthénie                                           |            4 |
+|      353 | death by misadventure                 | mort par mésaventure                                 |            4 |
+|      369 | execution by shooting                 | exécution par fusillade                              |            4 |
+|      370 | thrombus                              | thrombus                                             |            4 |
+|      379 | acute respiratory insufficiency       | insuffisance respiratoire aiguë                      |            4 |
+|      380 | maritime accident                     | accident de navire                                   |            4 |
+|      381 | airplane crash                        | écrasement d'avion                                   |            4 |
+|      394 | tetanus                               | tétanos                                              |            4 |
+|      422 | pernicious anemia                     | anémie pernicieuse                                   |            4 |
+|        5 | helicopter crash                      | accident d'hélicoptère                               |            3 |
+|       14 | acute subdural hematoma               | hématome sous-dural aigu                             |            3 |
+|       20 | American Airlines Flight 11           | vol American Airlines 11                             |            3 |
+|       39 | small intestine cancer                | tumeur maligne de l'intestin grêle                   |            3 |
+|       41 | dysentery                             | dysenterie                                           |            3 |
+|       47 | arteriosclerotic heart disease        | cardiopathie ischémique                              |            3 |
+|       49 | Crohn's disease                       | maladie de Crohn                                     |            3 |
+|       55 | alcoholism                            | alcoolisme                                           |            3 |
+|       77 | explosion                             | explosion                                            |            3 |
+|       83 | peritoneal carcinoma                  | carcinome péritonéal primaire                        |            3 |
+|      160 | respiratory arrest                    | arrêt respiratoire                                   |            3 |
+|      171 | acute kidney injury                   | insuffisance rénale aiguë                            |            3 |
+|      188 | vascular dementia                     | démence vasculaire                                   |            3 |
+|      190 | erotic asphyxiation                   | asphyxie érotique                                    |            3 |
+|      197 | vasculitis                            | vascularite                                          |            3 |
+|      204 | pulmonary hemorrhage                  | hémorragie pulmonaire                                |            3 |
+|      206 | chronic renal insufficiency           | insuffisance rénale chronique                        |            3 |
+|      208 | ileus                                 | iléus                                                |            3 |
+|      229 | starvation                            | sous-alimentation                                    |            3 |
+|      247 | complication                          | complication                                         |            3 |
+|      255 | misadventure                          | accident malheureux                                  |            3 |
+|      266 | adenocarcinoma of the lung            | adénocarcinome pulmonaire                            |            3 |
+|      267 | endometrial cancer                    | cancer de l'endomètre                                |            3 |
+|      268 | sudden cardiac death                  | mort subite cardiaque                                |            3 |
+|      269 | encephalitis                          | encéphalite                                          |            3 |
+|      277 | sarcoma                               | sarcome                                              |            3 |
+|      290 | heart attack                          | crise cardiaque                                      |            3 |
+|      292 | rheumatoid arthritis                  | polyarthrite rhumatoïde                              |            3 |
+|      314 | September 11 attacks                  | attentats du 11 septembre 2001                       |            3 |
+|      316 | chronic bronchitis                    | bronchite chronique                                  |            3 |
+|      319 | multiple system atrophy               | atrophie multisystématisée                           |            3 |
+|      321 | nasopharynx carcinoma                 | carcinome du nasopharynx                             |            3 |
+|      322 | peptic ulcer disease                  | ulcère gastro-duodénal                               |            3 |
+|      323 | corticobasal degeneration             | dégénérescence cortico-basale                        |            3 |
+|      327 | old age                               | vieillesse                                           |            3 |
+|      329 | injury                                | traumatisme                                          |            3 |
+|      332 | foodborne illness                     | intoxication alimentaire                             |            3 |
+|      333 | domestic accident                     | accident de la vie courante                          |            3 |
+|      335 | subdural hematoma                     | hématome sous-dural                                  |            3 |
+|      338 | perforated ulcer                      | ulcère perforé                                       |            3 |
+|      343 | brain ischemia                        | encéphalopathie ischémique                           |            3 |
+|      350 | terminal illness                      | maladie en phase terminale                           |            3 |
+|      352 | cardiac arrest                        | arrêt cardiorespiratoire                             |            3 |
+|      354 | extra-judicial killing                | exécution extrajudiciaire                            |            3 |
+|      356 | suicide by firearm                    | suicide par arme à feu                               |            3 |
+|      358 | paralysis                             | paralysie                                            |            3 |
+|      361 | renal cell carcinoma                  | carcinome à cellules rénales                         |            3 |
+|      365 | suicide by train                      | suicide sous un train                                |            3 |
+|      367 | terminal illness                      | maladie en phase terminale                           |            3 |
+|      376 | frontotemporal dementia               | démence fronto-temporale                             |            3 |
+|      385 | substance abuse                       | abus de substances                                   |            3 |
+|      396 | coronary occlusion                    | occlusion coronarienne                               |            3 |
+|      397 | osteosarcoma                          | ostéosarcome                                         |            3 |
+|      403 | puerperal disorders                   | troubles du postpartum                               |            3 |
+|      407 | tongue cancer                         | cancer de la langue                                  |            3 |
+|      420 | pulmonary tuberculosis                | tuberculose pulmonaire                               |            3 |
+|      430 | ruptured aortic aneurysm              | rupture d'anévrisme aortique                         |            3 |
+|      431 | respiratory tract infection           | infection des voies respiratoires                    |            3 |
+|      434 | illness                               | mal-être                                             |            3 |
+|      461 | rectum cancer                         | cancer du rectum                                     |            3 |
+|        7 | chronic myelomonocytic leukemia       | leucémie myélomonocytaire chronique                  |            2 |
+|       19 | stab wound to the chest               | stab wound to the chest                              |            2 |
+|       43 | electrolyte imbalance                 | déséquilibres hydro-électrolytiques                  |            2 |
+|       56 | golden shot                           | mort par overdose                                    |            2 |
+|       61 | bowel obstruction                     | occlusion intestinale                                |            2 |
+|       68 | opioid overdose                       | surdose d'opiacés                                    |            2 |
+|       71 | animal attack                         | attaque animale                                      |            2 |
+|       74 | shock                                 | choc circulatoire                                    |            2 |
+|       99 | abdominal cancer                      | cancer de l'abdomen                                  |            2 |
+|      100 | metastatic lung carcinoma             | carcinome pulmonaire métastatique                    |            2 |
+|      106 | neuroendocrine tumor                  | tumeur neuroendocrinienne                            |            2 |
+|      107 | viral hepatitis                       | hépatite virale                                      |            2 |
+|      133 | epidural cranial hematoma             | hématome extra-dural                                 |            2 |
+|      153 | heat stroke                           | insolation                                           |            2 |
+|      155 | acute respiratory distress syndrome   | syndrome de détresse respiratoire aiguë              |            2 |
+|      168 | complications of diabetes mellitus    | complications du diabète                             |            2 |
+|      181 | breakthrough infection                | breakthrough infection                               |            2 |
+|      191 | renal colic                           | colique néphrétique                                  |            2 |
+|      196 | hepatic encephalopathy                | encéphalopathie hépatique                            |            2 |
+|      209 | small cell carcinoma                  | carcinome à petites cellules                         |            2 |
+|      226 | charcoal-burning suicide              | suicide par combustion de charbon de bois            |            2 |
+|      262 | combined drug intoxication            | intoxication par interaction médicamenteuse          |            2 |
+|      263 | staphylococcal infection              | infection à staphylocoques                           |            2 |
+|      275 | diabetes                              | diabète sucré                                        |            2 |
+|      279 | toxoplasmosis                         | toxoplasmose                                         |            2 |
+|      283 | death in custody                      | mort en détention                                    |            2 |
+|      284 | glioma                                | gliome                                               |            2 |
+|      285 | aplastic anemia                       | anémie aplasique                                     |            2 |
+|      286 | coronaropathy                         | coronaropathie                                       |            2 |
+|      289 | gastrointestinal perforation          | perforation gastro-intestinale                       |            2 |
+|      296 | BASE jumping                          | BASE jump                                            |            2 |
+|      304 | Huntington's disease                  | maladie de Huntington                                |            2 |
+|      305 | pharyngeal cancer                     | cancer du pharynx                                    |            2 |
+|      307 | myocardial rupture                    | rupture myocardique                                  |            2 |
+|      308 | arterial embolism                     | embolie artérielle                                   |            2 |
+|      315 | Ewing sarcoma                         | sarcome d'Ewing                                      |            2 |
+|      317 | Titan submersible implosion           | accident du submersible Titan                        |            2 |
+|      318 | anorexia nervosa                      | anorexie mentale                                     |            2 |
+|      325 | jaw cancer                            | cancer de la mâchoire                                |            2 |
+|      326 | lung abscess                          | abcès du poumon                                      |            2 |
+|      328 | viral infectious disease              | maladie virale                                       |            2 |
+|      330 | brain death                           | mort encéphalique                                    |            2 |
+|      340 | major depressive disorder             | dépression                                           |            2 |
+|      342 | anal cancer                           | cancer de l'anus                                     |            2 |
+|      346 | Space Shuttle Challenger disaster     | accident de la navette spatiale Challenger           |            2 |
+|      347 | congenital heart disease              | cardiopathie congénitale                             |            2 |
+|      348 | line-of-duty death                    | décès dans l'exercice de ses fonctions               |            2 |
+|      360 | Veronal poisoning                     | empoisonnement au Véronal                            |            2 |
+|      362 | 1947 KLM Douglas DC-3 crash           | 1947 KLM Douglas DC-3 crash                          |            2 |
+|      363 | smallpox                              | variole                                              |            2 |
+|      364 | bone neoplasm                         | tumeur osseuse                                       |            2 |
+|      366 | diphtheria                            | diphtérie                                            |            2 |
+|      373 | cystic fibrosis                       | mucoviscidose                                        |            2 |
+|      374 | collapse                              | lipothymie                                           |            2 |
+|      375 | Pick disease                          | maladie de Pick                                      |            2 |
+|      377 | adult primary liver cancer            | cancer du foie de l'adulte                           |            2 |
+|      378 | pneumothorax                          | pneumothorax                                         |            2 |
+|      383 | Ruptura Esofágica                     | perforation œsophagienne                             |            2 |
+|      384 | hemiplegia                            | hémiplégie                                           |            2 |
+|      386 | salivary gland neoplasm               | tumeur des glandes salivaires                        |            2 |
+|      387 | rollover                              | tonneau                                              |            2 |
+|      388 | cervical fracture                     | traumatisme cervical                                 |            2 |
+|      389 | bacterial pneumonia                   | pneumonie bactérienne                                |            2 |
+|      390 | peripheral artery disease             | artériopathie périphérique                           |            2 |
+|      391 | assassination                         | magnicide                                            |            2 |
+|      392 | execution                             | exécution                                            |            2 |
+|      395 | pyelonephritis                        | pyélonéphrite                                        |            2 |
+|      398 | streptococcal infection               | infection à streptocoques                            |            2 |
+|      399 | cerebral contusion                    | contusion cérébrale                                  |            2 |
+|      400 | hyperkalemia                          | hyperkaliémie                                        |            2 |
+|      402 | squamous cell carcinoma               | carcinome épidermoïde                                |            2 |
+|      404 | 1977 Vrancea earthquake               | séismes de Vrancea                                   |            2 |
+|      405 | acute pancreatitis                    | pancréatite aiguë                                    |            2 |
+|      408 | scleroderma                           | sclérodermie                                         |            2 |
+|      410 | torpedo                               | torpille                                             |            2 |
+|      412 | forced suicide                        | suicide forcé                                        |            2 |
+|      416 | negligent homicide                    | homicide involontaire                                |            2 |
+|      417 | COVID-19                              | Covid-19                                             |            2 |
+|      421 | torture                               | torture                                              |            2 |
+|      425 | heart cancer                          | cancer du cœur                                       |            2 |
+|      427 | Pott disease                          | mal de Pott                                          |            2 |
+|      428 | dengue fever                          | dengue                                               |            2 |
+|      433 | diabetic coma                         | coma diabétique                                      |            2 |
+|      440 | execution by firing squad             | exécution par arme à feu                             |            2 |
+|      444 | multiple organ dysfunction syndrome   | syndrome de défaillance multiviscérale               |            2 |
+|      447 | avalanche                             | avalanche                                            |            2 |
+|      455 | hematologic cancer                    | hémopathie maligne                                   |            2 |
+|      456 | brain damage                          | lésion cérébrale                                     |            2 |
+|      458 | cancer of unknown primary origin      | métastases d'origine inconnue                        |            2 |
+|      459 | undetermined                          | undetermined                                         |            2 |
+|      460 | ischemic stroke                       | ischemic stroke                                      |            2 |
+|      462 | Bloodstream infection                 | bactériémie                                          |            2 |
+|      465 | bomb attack                           | attentat à la bombe                                  |            2 |
+|      468 | neurodegeneration                     | maladie neurodégénérative                            |            2 |
+|      469 | oropharynx cancer                     | cancer de l'oropharynx                               |            2 |
+|      470 | suicide attack                        | attentat-suicide                                     |            2 |
+|      471 | assisted suicide                      | aide au suicide                                      |            2 |
+|      474 | homicidal gassing                     | homicidal gassing                                    |            2 |
++----------+---------------------------------------+------------------------------------------------------+--------------+

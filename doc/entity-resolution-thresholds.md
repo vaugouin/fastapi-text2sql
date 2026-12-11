@@ -268,7 +268,7 @@ Midpoint of the measured equivalence interval. "refused" counts legitimate match
 | `List_name` | 67.10 | 0 / 0 | wide interval, 46.7 to 87.5 |
 | `Nomination_name` | 57.15 | 1 / 1 | |
 | `Movement_name` | 56.10 | 0 / 0 | |
-| `Death_name` | 54.05 | 4 / 0 | |
+| `Death_name` | 54.05 | 4 / 0 | `score_stopwords` ["décès"] since 2026-12-11 (FASTAPI-TEXT2SQL-439): "sida" against "décès dû au SIDA" scored 40, 57.1 once the word is stripped; `checks/measure-439-death-stopwords.py` |
 
 Titles demand the most, which follows: two films can carry nearly identical names. Causes of death
 and movements settle for low thresholds because their vocabulary is short and distinctive.

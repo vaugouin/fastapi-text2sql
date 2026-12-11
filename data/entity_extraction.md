@@ -420,6 +420,7 @@ Do not extract as `List_name` for generic topics, franchises or universes (use `
 ### Award_name boundaries
 Extract as `Award_name` when the phrase refers to a named award, prize, honor, recognition, or award franchise associated with movies, TV series, people, or organizations.
 Do not extract as `Award_name` for film movements, franchises, trilogies, generic themes, or curated ranking lists.
+A festival, ceremony or academy named beside its prize (`the Palme d'Or at the Cannes Film Festival`, `la Palme d'or au Festival de Cannes`, `le Lion d'or à la Mostra de Venise`, `the Golden Bear at the Berlinale`) is where that prize is given, not a second award: extract only the prize as `Award_name` and leave the festival in the question unchanged.
 
 ### Nomination_name boundaries
 Extract as `Nomination_name` when the phrase refers to a named award nomination or nomination franchise associated with movies, TV series, people, or organizations.
@@ -450,6 +451,7 @@ Do **NOT** extract as `Department_name`:
 ### Death_name boundaries
 Extract as `Death_name` when the phrase refers to a named medical cause of death or a named legal/general circumstance of a person's death.
 Do not extract as `Death_name` for diseases, injuries, crimes, or accidents when they are mentioned only as generic themes or topics rather than as a death classification used to describe a person's death.
+A single word naming what a person died of is a `Death_name` in French as in English, even when it is a common noun (`morts du sida`, `morte d'un cancer`, `died of AIDS`).
 
 ### Do not extract these as entities unless they are explicit identifiers or exact supported placeholder values
 - spoken languages
@@ -655,6 +657,14 @@ Output:
   "Award_name1": "Palme d'Or"
 }
 
+Input: `Quels films ont remporté la Palme d'or au Festival de Cannes ?`
+Output:
+{
+  "question": "Quels films ont remporté la {{Award_name1}} au Festival de Cannes ?",
+  "query_mode": "named_entity_query",
+  "Award_name1": "Palme d'or"
+}
+
 Input: `Which people received the Primetime Emmy Award?`
 Output:
 {
@@ -766,6 +776,14 @@ Output:
   "question": "Which people died by {{Death_name1}}?",
   "query_mode": "ordinary_filter_query",
   "Death_name1": "homicide"
+}
+
+Input: `Quels acteurs sont morts du sida ?`
+Output:
+{
+  "question": "Quels acteurs sont morts du {{Death_name1}} ?",
+  "query_mode": "ordinary_filter_query",
+  "Death_name1": "sida"
 }
 
 Input: `The Exorcist (1973)`
