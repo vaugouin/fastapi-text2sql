@@ -1062,7 +1062,7 @@ CREATE TABLE T_WC_T2S_MOVIE_VERSION (
 - `RUNTIME_MINUTES` is the length of that version when the page gives it (NULL otherwise), distinct from the film's `RUNTIME`; `VERSION_YEAR` the year that version came out; `DETAIL` where, by whom and what changed (a 4K restoration says "4K" there, in free text).
 
 ### Songs used in movies and series
-Songs and singles (Wikidata items) in `T_WC_T2S_SONG`, linked to the movies that use them by `T_WC_T2S_MOVIE_SONG` and to series by `T_WC_T2S_SERIE_SONG`, from the links of the music sections of the Wikipedia pages and from Wikidata. `T_WC_T2S_WIKIPEDIA_SONG` holds every song a movie's or series' page names (soundtrack listings and prose, about 195,000 rows), as the page writes the title and the performer, most of them not yet matched to a song item.
+Songs, singles and musical works (Wikidata items) in `T_WC_T2S_SONG`, with their performers in `T_WC_T2S_SONG_PERFORMER`, linked to the movies that use them by `T_WC_T2S_MOVIE_SONG` and to series by `T_WC_T2S_SERIE_SONG`, from the links of the music sections of the Wikipedia pages, from Wikidata, and from the songs the pages name once matched to an item. `T_WC_T2S_WIKIPEDIA_SONG` holds every song a movie's or series' page names (soundtrack listings and prose, about 195,000 rows), as the page writes the title and the performer, most of them not yet matched to a song item.
 
 CREATE TABLE T_WC_T2S_SONG (
   ID_SONG INT NOT NULL,
@@ -1071,9 +1071,19 @@ CREATE TABLE T_WC_T2S_SONG (
   TITLE_FR VARCHAR(500),
   SONG_KIND VARCHAR(10),
   RELEASE_YEAR SMALLINT,
+  PERFORMER_NAME VARCHAR(500),
   MOVIE_COUNT INT,
   SERIE_COUNT INT,
   DELETED INT
+);
+
+CREATE TABLE T_WC_T2S_SONG_PERFORMER (
+  ID_ROW INT NOT NULL,
+  ID_SONG INT,
+  PERFORMER_NAME VARCHAR(500),
+  PERFORMER_NAME_FR VARCHAR(500),
+  ID_PERSON INT,
+  DISPLAY_ORDER INT
 );
 
 CREATE TABLE T_WC_T2S_MOVIE_SONG (
@@ -1081,6 +1091,8 @@ CREATE TABLE T_WC_T2S_MOVIE_SONG (
   ID_MOVIE INT,
   ID_SONG INT,
   SOURCE VARCHAR(20),
+  USAGE_CODE VARCHAR(30),
+  PAGE_PERFORMER VARCHAR(300),
   DELETED INT
 );
 
@@ -1089,6 +1101,8 @@ CREATE TABLE T_WC_T2S_SERIE_SONG (
   ID_SERIE INT,
   ID_SONG INT,
   SOURCE VARCHAR(20),
+  USAGE_CODE VARCHAR(30),
+  PAGE_PERFORMER VARCHAR(300),
   DELETED INT
 );
 
@@ -1104,7 +1118,7 @@ CREATE TABLE T_WC_T2S_WIKIPEDIA_SONG (
   EVIDENCE TEXT
 );
 
-- `SONG_KIND` is `song` or `single`. `SOURCE` is `wikipedia_link` (a link of the page) or `wikidata`. `ITEM_TYPE` is `movie` or `serie`. `USAGE_CODE` says how the page uses the song: `soundtrack_album`, `featured`, `performed_on_screen`, `theme`, `end_credits`, `original` (written for the work).
+- `SONG_KIND` is `song`, `single` or `work` (a standard, carol, hymn, anthem or classical piece). `SOURCE` is `wikipedia_link` (a link of the page), `wikidata`, or `llm` (a song the page names, matched to the item). `T_WC_T2S_SONG.PERFORMER_NAME` lists the song's performers (`Queen`, `David Bowie`, joined with ` & ` when several); `T_WC_T2S_SONG_PERFORMER` has one row per performer, `ID_PERSON` filled when the performer is a person. On the link tables, `USAGE_CODE` (same values as below, NULL for a link with no usage given) and `PAGE_PERFORMER` (who performs it in that work, as the page writes it: a cover differs from `PERFORMER_NAME`). `ITEM_TYPE` is `movie` or `serie`. `USAGE_CODE` says how the page uses the song: `soundtrack_album`, `featured`, `performed_on_screen`, `theme`, `end_credits`, `original` (written for the work).
 - A song's composer or performer is not a credit of the movie: "films Hans Zimmer composed the music for" stay a Sound credit of `T_WC_T2S_PERSON_MOVIE`, never these tables.
 
 ### Images about entities
@@ -1486,8 +1500,11 @@ Dictionary placeholders (integer-ID columns, substituted at runtime like `{{Rece
 
 **Songs.** A song named in the question arrives as `{{Song_nameN}}`, the title of the song (English or French). Always read both sources, the matched song items and the titles as the pages write them, with a `UNION`:
 - Movies that use a song ("Which films use the song {{Song_name1}}?", "films featuring {{Song_name1}}") → `result_entity = movie`: `SELECT <Movies columns> FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_MOVIE_SONG ms ON ms.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE JOIN T_WC_T2S_SONG s ON s.ID_SONG = ms.ID_SONG WHERE (s.TITLE = '{{Song_name1}}' OR s.TITLE_FR = '{{Song_name1}}') AND COALESCE(ms.DELETED, 0) = 0 UNION SELECT <Movies columns> FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_WIKIPEDIA_SONG ws ON ws.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE ws.SONG_TITLE = '{{Song_name1}}'`, ordered by `IMDB_RATING_WEIGHTED DESC` (write the ORDER BY once, after the UNION, on the output column name). "How many films use {{Song_name1}}?" → `SELECT COUNT(DISTINCT x.ID_MOVIE) AS MOVIE_COUNT FROM (<the same UNION of ID_MOVIE alone>) x`. Series: the same through `T_WC_T2S_SERIE_SONG` and `ws.ID_SERIE`.
-- The songs of a movie ("Which songs are used in {{Movie_title1}}?", "la bande originale de {{Movie_title1}}") → rows of songs, not movies: `SELECT s.TITLE AS SONG_TITLE, NULL AS PERFORMER, NULL AS USAGE_CODE FROM T_WC_T2S_MOVIE_SONG ms JOIN T_WC_T2S_SONG s ON s.ID_SONG = ms.ID_SONG JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = ms.ID_MOVIE WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}' AND COALESCE(ms.DELETED, 0) = 0 UNION SELECT ws.SONG_TITLE, ws.PERFORMER, ws.USAGE_CODE FROM T_WC_T2S_WIKIPEDIA_SONG ws JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = ws.ID_MOVIE WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}'`, `result_entity = movie`.
+- The songs of a movie ("Which songs are used in {{Movie_title1}}?", "la bande originale de {{Movie_title1}}") → rows of songs, not movies: `SELECT s.TITLE AS SONG_TITLE, COALESCE(ms.PAGE_PERFORMER, s.PERFORMER_NAME) AS PERFORMER, ms.USAGE_CODE FROM T_WC_T2S_MOVIE_SONG ms JOIN T_WC_T2S_SONG s ON s.ID_SONG = ms.ID_SONG JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = ms.ID_MOVIE WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}' AND COALESCE(ms.DELETED, 0) = 0 UNION SELECT ws.SONG_TITLE, ws.PERFORMER, ws.USAGE_CODE FROM T_WC_T2S_WIKIPEDIA_SONG ws JOIN T_WC_T2S_MOVIE ON T_WC_T2S_MOVIE.ID_MOVIE = ws.ID_MOVIE WHERE T_WC_T2S_MOVIE.MOVIE_TITLE = '{{Movie_title1}}'`, `result_entity = movie`.
 - "music by", "composed the music", "score" name a composer: a Sound credit (`CREW_JOB = 'Original Music Composer'` or `'Music'`), never the song tables.
+- Songs by a performer. The performer arrives as `{{Group_nameN}}` (a band: Queen, The Beatles) or `{{Person_nameN}}` (a singer: David Bowie); match it by name on BOTH sources, `sp.PERFORMER_NAME` of the song items and `ws.PERFORMER` of the page text. Movies that use a song by a performer ("Which films use a {{Group_name1}} song?", "films avec une chanson de {{Person_name1}}") → `result_entity = movie`: `SELECT <Movies columns>, s.TITLE AS SONG_TITLE FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_MOVIE_SONG ms ON ms.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE JOIN T_WC_T2S_SONG s ON s.ID_SONG = ms.ID_SONG JOIN T_WC_T2S_SONG_PERFORMER sp ON sp.ID_SONG = s.ID_SONG WHERE sp.PERFORMER_NAME = '{{Group_name1}}' AND COALESCE(ms.DELETED, 0) = 0 UNION SELECT <Movies columns>, ws.SONG_TITLE FROM T_WC_T2S_MOVIE JOIN T_WC_T2S_WIKIPEDIA_SONG ws ON ws.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE ws.PERFORMER = '{{Group_name1}}'`, then keep one row per movie in an outer query (`GROUP BY` the movie columns, `GROUP_CONCAT(DISTINCT SONG_TITLE SEPARATOR ', ') AS SONG_TITLES`), ordered by `IMDB_RATING_WEIGHTED DESC`. "How many films use a song by {{Person_name1}}?" → `COUNT(DISTINCT x.ID_MOVIE)` over the UNION of `ID_MOVIE` alone. The songs of a performer used in films ("Which {{Group_name1}} songs are used in films?") → rows of songs: `SELECT x.SONG_TITLE, COUNT(DISTINCT x.ID_MOVIE) AS MOVIE_COUNT FROM (SELECT s.TITLE AS SONG_TITLE, ms.ID_MOVIE FROM T_WC_T2S_SONG s JOIN T_WC_T2S_SONG_PERFORMER sp ON sp.ID_SONG = s.ID_SONG JOIN T_WC_T2S_MOVIE_SONG ms ON ms.ID_SONG = s.ID_SONG WHERE sp.PERFORMER_NAME = '{{Group_name1}}' AND ms.ID_MOVIE IS NOT NULL UNION SELECT ws.SONG_TITLE, ws.ID_MOVIE FROM T_WC_T2S_WIKIPEDIA_SONG ws WHERE ws.PERFORMER = '{{Group_name1}}' AND ws.ID_MOVIE IS NOT NULL) x GROUP BY x.SONG_TITLE ORDER BY MOVIE_COUNT DESC`, `result_entity = movie`.
+- How a work uses a song: "over the end credits", "au générique de fin" → `USAGE_CODE = 'end_credits'`; "theme song", "générique", "chanson-titre" → `'theme'`; "written for the film", "original song" → `'original'`; "sung on screen", "performed in the film" → `'performed_on_screen'`. Filter both sources: `ms.USAGE_CODE = '<code>'` and `ws.USAGE_CODE = '<code>'` (e.g. "Which films play {{Song_name1}} over the end credits?" is the song query above with that condition on each side of the UNION).
+- An actor's or a singer's own films ("Which films did {{Person_name1}} act in?") stay credits of `T_WC_T2S_PERSON_MOVIE`; the song tables are read only when the question is about songs.
 
 ### Recommendations from a named film / series ("I saw X, what do you recommend?")
 
@@ -2041,6 +2058,8 @@ MariaDB sorts `NULL` **first** in an ascending order. A nullable date or year co
 - T_WC_T2S_MOVIE_SONG.ID_SONG = T_WC_T2S_SONG.ID_SONG
 - T_WC_T2S_SERIE_SONG.ID_SERIE = T_WC_T2S_SERIE.ID_SERIE
 - T_WC_T2S_SERIE_SONG.ID_SONG = T_WC_T2S_SONG.ID_SONG
+- T_WC_T2S_SONG_PERFORMER.ID_SONG = T_WC_T2S_SONG.ID_SONG
+- T_WC_T2S_SONG_PERFORMER.ID_PERSON = T_WC_T2S_PERSON.ID_PERSON
 - T_WC_T2S_WIKIPEDIA_SONG.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE
 - T_WC_T2S_WIKIPEDIA_SONG.ID_SERIE = T_WC_T2S_SERIE.ID_SERIE
 
