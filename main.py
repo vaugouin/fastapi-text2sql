@@ -1105,7 +1105,7 @@ def _candidate_chrono_key(candidate):
 def compute_name_ambiguity(sql_query, result_entity, query_results, anchor_override=None):
     """Neutral name/title-ambiguity flag, or None. See _NAME_AMBIGUITY_ENTITIES.
 
-    ``anchor_override`` (FASTAPI-TEXT2SQL-355): the title the complex retry's identity check
+    ``anchor_override`` (FASTAPI-TEXT2SQL-355): the title the entity identification retry's identity check
     already established the rows share. The SQL of that retry filters on a year as well, so it
     is not a pure name equality, yet the rows ARE namesakes the check could not split.
 
@@ -1461,8 +1461,8 @@ def _fetch_vision_identity_candidates(connection, item_type, title, year):
 
     FASTAPI-TEXT2SQL-355: the year matches within one either way, like the generated SQL, which
     widens a title + year lookup to the year before and after (a festival premiere and the
-    release often straddle a new year: the complex model writes *Crash* 2004, TMDb dates it
-    2005). Shared by the vision pre-stage and the complex retry.
+    release often straddle a new year: the entity identification model writes *Crash* 2004, TMDb dates it
+    2005). Shared by the vision pre-stage and the entity identification retry.
 
     Candidate dicts carry ``id``, ``id_imdb``, ``original_title``, ``original_language``,
     ``directors`` (creators for a series) and ``cast`` (billing order). Any failure returns
@@ -1516,7 +1516,7 @@ def _fetch_vision_identity_candidates(connection, item_type, title, year):
     return [by_id[i] for i in ids]
 
 
-# FASTAPI-TEXT2SQL-372. A person's birth year as the complex model writes it can be two off the
+# FASTAPI-TEXT2SQL-372. A person's birth year as the entity identification model writes it can be two off the
 # base (Bob Nelson 1956 for 1958), so the namesakes are read within this many years either way.
 # Persons with no birth year in the base are candidates too: the scoring decides, not the year.
 _PERSON_IDENTITY_YEAR_WINDOW = 2
@@ -1638,14 +1638,14 @@ def _complex_person_identity_check(connection, target):
 
 
 def _complex_identity_check(connection, target):
-    """FASTAPI-TEXT2SQL-355. Choose among the namesakes of the work a complex rewrite names.
+    """FASTAPI-TEXT2SQL-355. Choose among the namesakes of the work an entity identification rewrite names.
 
     ``target`` is ``text2sql.f_build_complex_identity_target``'s output, or None. Returns None
     when there is nothing to decide (no target, one candidate or none), else the trace:
     ``decision``, ``target``, ``candidates``, ``scores``, ``kept``, ``winner_id_imdb`` (only on
     ``picked``) and ``message`` (for the response messages, popped by the caller). The same
     pure decision as the vision path (``vision_identity.pick_vision_identity``), with no face:
-    the complex model knows the work, it sees nothing. Any failure returns None, the retry then
+    the entity identification model knows the work, it sees nothing. Any failure returns None, the retry then
     runs exactly as before.
     """
     if not isinstance(target, dict):
@@ -2695,7 +2695,7 @@ class Text2SQLRequest(BaseModel):
     llm_model_complex: Optional[str] = "default"
     # FASTAPI-TEXT2SQL-232. The pipeline makes five distinct LLM calls, not three: the
     # answer-entity classifier and the single-value answerer were reachable only through a
-    # module default or by borrowing the complex-question knob, so neither could be priced
+    # module default or by borrowing the entity identification knob, so neither could be priced
     # or moved on its own. Five tasks, five selectors, each echoed back in the response.
     llm_model_result_entity: Optional[str] = "default"
     # FASTAPI-TEXT2SQL-331 (2026-10-15): the single-value task is removed. Kept so a client
@@ -2716,7 +2716,7 @@ class Text2SQLRequest(BaseModel):
     image_ref: Optional[str] = None
     complex_question_processing: bool = False
     complex_question_already_resolved: bool = False
-    # FASTAPI-TEXT2SQL-300. Set by the complex retry only, for an identity lookup (`Serie
+    # FASTAPI-TEXT2SQL-300. Set by the entity identification retry only, for an identity lookup (`Serie
     # Sherlock`): the entity the resolver already typed, as the extraction it stands for
     # plus the expected result entity. Built by text2sql.f_build_identity_retry_seed.
     complex_retry_seed: Optional[dict] = None
@@ -2863,7 +2863,7 @@ class Text2SQLResponse(BaseModel):
     # into the SQL. Non-zero means an empty result that follows is a resolution failure
     # rather than a fact about the data (FASTAPI-TEXT2SQL-156).
     entity_raw_fallback_count: int = 0
-    # Wall clock of the stronger-model simplification call that precedes a complex retry
+    # Wall clock of the entity identification call (stronger model) that precedes the retry
     # (FASTAPI-TEXT2SQL-204). 0.0 when no retry happened, which makes it the most direct
     # marker of a retried request, more so than complex_model_used.
     complex_question_processing_time: float = 0.0
@@ -2927,9 +2927,9 @@ class Text2SQLResponse(BaseModel):
     # application that proposes a title and one that shows how it read the image. None without
     # an image.
     vision_evidence: Optional[dict] = None
-    # FASTAPI-TEXT2SQL-355. The homonym check of the complex retry: the work the rewrite names,
+    # FASTAPI-TEXT2SQL-355. The homonym check of the entity identification retry: the work the rewrite names,
     # the candidates sharing its title and year (+/- 1), their scores against the credits the
-    # complex model knows, and the decision. None when the retry was not an identity lookup.
+    # entity identification model knows, and the decision. None when the retry was not an identity lookup.
     complex_identity_check: Optional[dict] = None
     # How far the accepted match actually sat from the sought value, per resolved entity
     # (FASTAPI-TEXT2SQL-206). The list is the calibration material; the two scalars below are
@@ -2996,7 +2996,7 @@ class Text2SQLResponse(BaseModel):
     # "regenerated_empty" (it executed and returned none) or "error".
     sql_regeneration_outcome: str = ""
     # FASTAPI-TEXT2SQL-345. Outcome of the best-effort filter asked of Text2SQL when it still
-    # requests complex resolution after the stronger model already ran: "" (not attempted),
+    # requests entity identification after the stronger model already ran: "" (not attempted),
     # "filtered" (a SQL was adopted, the unapplied clauses declared in dropped_clause),
     # "declined_again" (Text2SQL kept its refusal) or "error".
     best_effort_filter_outcome: str = ""
@@ -3031,7 +3031,7 @@ class Text2SQLResponse(BaseModel):
     api_version: str
     # FASTAPI-TEXT2SQL-061. The id of this request (uuid4 hex), generated when the outer pass
     # starts, also in the JSON journal; a client sends it back with POST /feedback so the
-    # analysis finds the journal of the rated answer. Shared by the complex retry's inner pass.
+    # analysis finds the journal of the rated answer. Shared by the entity identification retry's inner pass.
     request_id: str = ""
     # FASTAPI-TEXT2SQL-061. True when an open thumbs down on this question made the request skip
     # every cache lookup and every cache write (feedback.f_has_open_negative_feedback).
@@ -3317,7 +3317,7 @@ async def search_text2sql(
               "default" resolves to gpt-6-sol (gpt-4o until LLM-TASKS-010, 2026-10-03;
               gpt-6.1-terra for a few hours on 2026-11-10, GPT-6-008, reverted for latency).
             - llm_model_complex (str, default "default"): Stronger LLM used for
-              complex-question escalation and one-time retry. "default" resolves to gpt-6.2-sol
+              entity identification (escalation and one-time retry). "default" resolves to gpt-6.2-sol
               since 2026-11-25 (gpt-6.1-sol from GPT-6-007, 2026-10-17; gpt-4o before).
             - llm_model_result_entity (str, default "default"): LLM for the answer-entity
               classifier, which decides from the ORIGINAL question what kind of thing the
@@ -3410,8 +3410,8 @@ async def search_text2sql(
               guard_rejected, unbacked_entity_literal, error. Empty when not attempted.
               A broken SQL is a generator defect, not a question defect.
               FASTAPI-TEXT2SQL-262.
-            - best_effort_filter_outcome: When Text2SQL still requests complex resolution
-              after the stronger model already ran (or complex processing is off), it is
+            - best_effort_filter_outcome: When Text2SQL still requests entity identification
+              after the stronger model already ran (or entity identification is off), it is
               asked ONCE for the closest filter the database can apply, the rest declared
               in dropped_clause: filtered, declined_again, error. Empty when not attempted.
               FASTAPI-TEXT2SQL-345.
@@ -3447,13 +3447,13 @@ async def search_text2sql(
     position_counter = 1
 
     # Start a fresh prompt-cache observation buffer for this request. Only the
-    # outer call resets it; the complex-question retry re-enters this endpoint in
+    # outer call resets it; the entity identification retry re-enters this endpoint in
     # the same context and must share the buffer so its LLM calls are captured too.
     if not getattr(request, "complex_question_already_resolved", False):
         t2s.reset_prompt_cache_events()
         t2s.reset_llm_usage()
-        # FASTAPI-TEXT2SQL-061: a fresh request id and no feedback bypass yet; the complex
-        # retry's inner pass inherits both from this context.
+        # FASTAPI-TEXT2SQL-061: a fresh request id and no feedback bypass yet; the entity
+        # identification retry's inner pass inherits both from this context.
         feedback.f_start_request()
         # FASTAPI-TEXT2SQL-409: the OpenAI key of this request. The retry's inner pass calls
         # this function directly, where x_openai_key is the Header() default, not a string:
@@ -3484,7 +3484,7 @@ async def search_text2sql(
         ("vision_identification", "llm_ultrafast_vision"),
     ) if getattr(request, field, False)])
 
-    # The user's own wording, as everything downstream reads it: the complex-question retry
+    # The user's own wording, as everything downstream reads it: the entity identification retry
     # rewrites THIS, and several branches read it without first testing that it exists.
     # Initialized unconditionally since FASTAPI-TEXT2SQL-114, because a photo sent with no
     # words at all is now a legitimate request: it used to be assigned only inside the `if`
@@ -3530,7 +3530,7 @@ async def search_text2sql(
     input_text = None
     input_text_anonymized = None
     entity_extraction = None
-    # FASTAPI-TEXT2SQL-300. Only honoured on the re-entry of the complex retry: a client
+    # FASTAPI-TEXT2SQL-300. Only honoured on the re-entry of the entity identification retry: a client
     # cannot use the field to skip extraction on a first pass.
     dctidentityseed = None
     if getattr(request, "complex_question_already_resolved", False) and isinstance(request.complex_retry_seed, dict):
@@ -3561,8 +3561,8 @@ async def search_text2sql(
     # declaring itself unable. Only the free-text reason told them apart, which no campaign can
     # group by. Set wherever the flag is raised, read once by the routing block below.
     complex_resolution_code = ""
-    # FASTAPI-TEXT2SQL-295. A question this pass declines (no SQL to run after the complex
-    # routing) used to leave with one internal sentence in `error`. These three carry what the
+    # FASTAPI-TEXT2SQL-295. A question this pass declines (no SQL to run after entity
+    # identification) used to leave with one internal sentence in `error`. These three carry what the
     # response assembly needs to answer the person instead: the flag, the routing code at the
     # moment of the decision, and what the stronger model said when it gave no question to
     # retry (None when it was not asked on this pass). Worded by question_decline.py.
@@ -3626,7 +3626,7 @@ async def search_text2sql(
     print("/search/text2sql LLM selection:")
     print("- Entity extraction model:", strentityextractionmodel)
     print("- Text2SQL model:", strtext2sqlmodel)
-    print("- Complex question model:", strcomplexquestionmodel)
+    print("- Entity identification model:", strcomplexquestionmodel)
     print("- Result entity model:", strresultentitymodel)
     print("- Vision identification model:", strvisionmodel)
 
@@ -3637,7 +3637,7 @@ async def search_text2sql(
     # extraction nor the first-pass SQL ever sees the image.
     #
     # **A pre-stage, not a recursive re-entry**, and that is the whole of the design. The
-    # complex-question retry re-enters this endpoint, which is why it has to merge and
+    # entity identification retry re-enters this endpoint, which is why it has to merge and
     # renumber two message arrays and why it writes TWO log files per request (Gotcha #8d).
     # Composing the question in place has neither: one counter, one log file, and nothing to
     # teach to whatever counts questions over logs/.
@@ -3661,7 +3661,7 @@ async def search_text2sql(
         Three cases reach here and none of them is a failure of the pipeline: a question about
         the pixels (answered from the image), an image with nothing of cinema in it, and an
         image the model could not read. All three return an `answer`, an empty `result` and no
-        SQL, which is the shape `authoritative_empty` was invented for on the complex-question
+        SQL, which is the shape `authoritative_empty` was invented for on the entity identification
         path (FASTAPI-TEXT2SQL-221): an affirmative emptiness, not an error.
         """
         try:
@@ -4072,7 +4072,7 @@ async def search_text2sql(
         # image alone gets the hash of the composed question back in the response.
         request.question = strvisioncomposed
         # From here on the composed question IS this request's question, including for the
-        # complex-question retry: a rewrite must start from the words the pipeline actually
+        # entity identification retry: a rewrite must start from the words the pipeline actually
         # ran on, not from a demonstrative the image is no longer attached to.
         original_question = strvisioncomposed
         if intansweredfromfaces:
@@ -4102,7 +4102,7 @@ async def search_text2sql(
     # with a direct indexed SQL lookup and skip the entire LLM pipeline (entity
     # extraction + text-to-SQL + resolution). Same response shape as text2sql:
     # result_entity is set, the entity's Result Columns are projected, and sql_query
-    # + messages show the direct lookup. Skipped on the complex-question retry
+    # + messages show the direct lookup. Skipped on the entity identification retry
     # re-entry (its resolved question is never a bare id).
     _bare_id = _detect_bare_id(request.question) if request.question else None
     # FASTAPI-TEXT2SQL-355: the one re-entry allowed through is the identity check's winner,
@@ -4168,7 +4168,7 @@ async def search_text2sql(
                 # never typed it and should read the work's name instead.
                 answer = strvisionidentityanswer
             elif _identity_winner and _id_value == _identity_winner and fast_path_results:
-                # FASTAPI-TEXT2SQL-368: same on the complex retry. The id was read in the base by
+                # FASTAPI-TEXT2SQL-368: same on the entity identification retry. The id was read in the base by
                 # the -355 identity check; the user asked a riddle and reads the work's name,
                 # with its year from the row (not the model's) and the credit that decided.
                 _row = fast_path_results[0].get("data") or {}
@@ -4302,7 +4302,7 @@ async def search_text2sql(
     # analysed) means the answer the cache holds is under suspicion: skip every cache lookup
     # (exact, anonymized, embeddings) and every cache write (exact, anonymized, ChromaDB) of this
     # request, so the answer is computed fresh and the evidence rows stay the latest. The cache
-    # rows themselves are never touched. The inner pass of a complex retry inherits the outer
+    # rows themselves are never touched. The inner pass of an entity identification retry inherits the outer
     # decision. A request with no question text (pagination by hash alone) cannot be answered
     # without the cache, so it is not bypassed. A missing table or grant degrades silently.
     intcachebypassfeedback = feedback.cache_bypass_active()
@@ -4510,7 +4510,7 @@ async def search_text2sql(
         # entity resolution with SQL generation (FASTAPI-TEXT2SQL-201).
         entity_extraction_start_time = time.time()
         if dctidentityseed:
-            # FASTAPI-TEXT2SQL-300. The complex step already typed the entity; a second LLM
+            # FASTAPI-TEXT2SQL-300. The entity identification step already typed the entity; a second LLM
             # extraction on `Serie Sherlock` read "Sherlock" as a character name.
             entity_extraction = dict(dctidentityseed["extraction"])
         else:
@@ -4749,15 +4749,15 @@ async def search_text2sql(
             # --- Fork: classify the answer type while the SQL is being written ---------
             # (FASTAPI-TEXT2SQL-286) The classifier's only inputs are the original question and
             # the label set, so nothing makes it wait for the SQL. It is forked HERE, after the
-            # anonymized-question cache lookup and the complex-question routing, and not at
+            # anonymized-question cache lookup and the routing to entity identification, and not at
             # request entry as first shipped (-306): the join and the answer-entity guard only
-            # run inside this block, so a label computed for a cache hit or a complex escalation
+            # run inside this block, so a label computed for a cache hit or an entity identification escalation
             # was always dropped (11 wasted calls out of 96 in the logs of 2026-09-29/30). Text2SQL
             # is the long step, so the overlap it offers is enough to keep the join wait near 0.
             # The classifier holds no DB connection, which is why, unlike the entity-resolution
             # fork (Gotcha #12), an early return between here and the join is harmless: the
             # thread finishes on its own and the label is dropped. Skipped on the identity
-            # re-entry of -300, whose expectation comes from the complex step's typed item and
+            # re-entry of -300, whose expectation comes from the entity identification step's typed item and
             # never calls the classifier.
             if RESULT_ENTITY_PARALLEL and input_text and not dctidentityseed:
                 result_entity_task = asyncio.create_task(asyncio.to_thread(
@@ -4778,7 +4778,7 @@ async def search_text2sql(
             # vocabularies, ChromaDB, RapidFuzz) can run in a worker thread here. Only
             # the substitution, microseconds of string work, waits for the SQL. The task
             # is always joined below, before the connection can be closed by the
-            # complex-question retry path.
+            # entity identification retry path.
             entity_resolution_task = None
             if ENTITY_RESOLUTION_PARALLEL and isinstance(entity_extraction, dict) and 'error' not in entity_extraction:
                 entity_resolution_task = asyncio.create_task(asyncio.to_thread(
@@ -4809,7 +4809,7 @@ async def search_text2sql(
             # stronger model. When that model already ran (this is the retry pass) or is
             # switched off, nobody is left to identify titles, and the refusal became a dead
             # end: "Hong Kong horror films in which high-density housing is a spooky backdrop..."
-            # went Text2SQL -> complex (which rewrote it, no title) -> Text2SQL, refused twice,
+            # went Text2SQL -> entity identification (which rewrote it, no title) -> Text2SQL, refused twice,
             # zero rows, while the database could filter on the country and the genre. One
             # more call, same model, asks for the closest filter the database can apply, the
             # rest declared in dropped_clause. Exactly once, and a pure riddle with no
@@ -4982,8 +4982,8 @@ async def search_text2sql(
             # it. Empty -> fall back to the LLM's own result_entity (legacy behavior).
             expected_result_entity = ""
             if sql_query and not error_text2sql and dctidentityseed:
-                # FASTAPI-TEXT2SQL-300. An identity lookup returns the entity the complex step
-                # typed, never an `*_image` variant; the classifier has nothing to add.
+                # FASTAPI-TEXT2SQL-300. An identity lookup returns the entity that the entity identification
+                # step typed, never an `*_image` variant; the classifier has nothing to add.
                 expected_result_entity = dctidentityseed["result_entity"]
                 if expected_result_entity != result_entity:
                     messages.append(TextMessage(
@@ -5109,7 +5109,7 @@ async def search_text2sql(
             # --- end answer-entity guard ----------------------------------------
 
             # --- Join: collect the resolution plan started before SQL generation ---
-            # Always joined here, whatever happened above: the complex-question retry
+            # Always joined here, whatever happened above: the entity identification retry
             # path below closes the connection the worker thread is using, so no task
             # may still be running past this point. A failed plan degrades to the
             # sequential path (the plan stays None and resolve_entities runs later).
@@ -5372,7 +5372,7 @@ async def search_text2sql(
                     # between them and stays below the truth.
                     retry_response.total_processing_time = time.time() - total_start_time
                 except Exception as consolidation_error:
-                    print(f"Failed to consolidate complex-retry timings: {str(consolidation_error)}")
+                    print(f"Failed to consolidate entity identification retry timings: {str(consolidation_error)}")
                     messages.append(TextMessage(
                         position=position_counter,
                         text=f"Complex retry: timing consolidation failed ({type(consolidation_error).__name__}: {consolidation_error}); the reported times cover the first pass only."
@@ -6874,7 +6874,7 @@ async def search_text2sql(
     total_processing_time = total_end_time - total_start_time
     
     # Surface prompt-cache observations (one per LLM call this request made, across
-    # entity extraction, text2sql and complex-question retry; for
+    # entity extraction, text2sql and entity identification retry; for
     # OpenAI / Anthropic / Google) into the response messages so caching is
     # verifiable through the API itself, not only the server stdout.
     for _cache_event in t2s.drain_prompt_cache_events():
@@ -11852,13 +11852,24 @@ async def get_job(job: str, ui_language: Optional[str] = "en", collection: Optio
                 (job, kind), kind), None, kind)
             for name, kind in (("movies", "movie"), ("series", "serie"))
         }
-        pcollections["persons"] = ("""
-            SELECT j.ID_PERSON, j.PERSON_NAME, j.PROFILE_PATH, j.CREDITS,
-                   CASE WHEN p.ID_PERSON IS NULL THEN 0 ELSE 1 END AS IN_READ_MODEL,
-                   COUNT(*) OVER() AS _TOTAL_COUNT
-            FROM T_WC_T2S_JOB_PERSON j LEFT JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = j.ID_PERSON
-            WHERE j.CREW_JOB = %s ORDER BY j.CREDITS DESC, j.ID_PERSON DESC
-        """, (job,), "person")
+        # The persons are counted by T_WC_T2S_JOB, and one page of ids is read from the
+        # PAGE_ORDER key before the join: COUNT(*) OVER() with the join read all 274k
+        # directors on each page, 2.1 s (2026-12-12), against 0.1 s this way.
+        person_total = int(record.get("PERSON_COUNT") or 0)
+
+        def persons_page(cursor, page, rows_per_page):
+            page, rpp, limit, offset = _collection_page_params(page, rows_per_page)
+            rows = _page_rows(cursor, """
+                SELECT j.ID_PERSON, j.PERSON_NAME, j.PROFILE_PATH, j.CREDITS,
+                       CASE WHEN p.ID_PERSON IS NULL THEN 0 ELSE 1 END AS IN_READ_MODEL
+                FROM (SELECT ID_PERSON, CREDITS FROM T_WC_T2S_JOB_PERSON WHERE CREW_JOB = %s
+                      ORDER BY CREDITS DESC, ID_PERSON DESC LIMIT %s OFFSET %s) k
+                JOIN T_WC_T2S_JOB_PERSON j ON j.CREW_JOB = %s AND j.ID_PERSON = k.ID_PERSON
+                LEFT JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = j.ID_PERSON
+                ORDER BY k.CREDITS DESC, k.ID_PERSON DESC
+            """, (job, limit, offset, job)) if person_total > offset else []
+            return rows, {"total": person_total, "page": page, "rows_per_page": rpp, "returned": len(rows)}
+        pcollections["persons"] = (persons_page, None, "person")
         with conn.cursor() as cursor:
             data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
             _attach_card_fields(cursor, data, kinds, row_detail)
@@ -12655,8 +12666,8 @@ async def _mcp_sql_search(
     persons). Use it to ask the user which one they mean before drilling in.
 
     Optional model overrides (each defaults to "default" = the server's configured
-    model: gpt-6-sol for entity extraction and text-to-SQL, gpt-6.2-sol for the complex
-    question, gpt-6-luna for the answer-entity classifier, and gpt-6.2-sol for the
+    model: gpt-6-sol for entity extraction and text-to-SQL, gpt-6.2-sol for entity
+    identification, gpt-6-luna for the answer-entity classifier, and gpt-6.2-sol for the
     vision one). The pipeline makes five distinct LLM calls and each has its own selector:
     llm_model_entity_extraction, llm_model_text2sql, llm_model_complex,
     llm_model_result_entity (the answer-entity classifier) and llm_model_vision (the
