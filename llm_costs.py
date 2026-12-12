@@ -56,6 +56,10 @@ PRICES = {
     "text-embedding-3-large": {"input": 0.13, "cached": 0.13, "cache_write": 0.13, "output": 0.0},
 }
 
+# Anthropic 1-hour cache write: 2 x the input rate on every Claude model (the `cache_write`
+# column is the 5-minute rate, 1.25 x). Anthropic's pricing page, read 2026-12-11.
+CACHE_WRITE_1H_FACTOR = 2.0
+
 # OpenAI Flex processing bills at Batch API rates: half the standard price on the GPT-6 line.
 FLEX_FACTOR = 0.5
 # OpenAI Fast mode (FASTAPI-TEXT2SQL-347): about twice the standard price, from aggregators only
@@ -112,10 +116,13 @@ def task_cost_usd(entry: dict) -> Optional[float]:
     prompt = int(entry.get("prompt_tokens") or 0)
     cached = int(entry.get("cached_tokens") or 0)
     write = int(entry.get("cache_write_tokens") or 0)
+    write_1h = min(int(entry.get("cache_write_1h_tokens") or 0), write)
     output = int(entry.get("completion_tokens") or 0)
     uncached = max(prompt - cached - write, 0)
     cost = (uncached * price["input"] + cached * price["cached"]
-            + write * price["cache_write"] + output * price["output"]) / 1_000_000
+            + (write - write_1h) * price["cache_write"]
+            + write_1h * price["input"] * CACHE_WRITE_1H_FACTOR
+            + output * price["output"]) / 1_000_000
     tiers = str(entry.get("service_tier") or "")
     if "ultrafast" in tiers.split(","):
         cost *= ULTRAFAST_FACTOR

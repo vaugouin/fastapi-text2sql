@@ -265,7 +265,9 @@ def snapshot_llm_usage() -> Optional[dict]:
 
     Shape: {task: {"model", "calls", "prompt_tokens", "cached_tokens", "completion_tokens",
     "reasoning_tokens", "cache_write_tokens"}}. cache_write_tokens (PROMPT-CACHING-010) is the
-    part of the uncached input billed as a cache write, 1.25x on gpt-5.6 and later. prompt_tokens INCLUDES cached_tokens (OpenAI's convention), so the
+    part of the uncached input billed as a cache write, 1.25x on gpt-5.6 and later;
+    cache_write_1h_tokens, present only on Anthropic tasks, is the part of it written to the
+    1-hour cache and billed 2x input. prompt_tokens INCLUDES cached_tokens (OpenAI's convention), so the
     uncached input is the difference. completion_tokens INCLUDES reasoning_tokens, which is how
     OpenAI bills them: the visible output is the difference. A provider that does not report a
     figure leaves it at 0, never at a guess.
@@ -278,14 +280,16 @@ def snapshot_llm_usage() -> Optional[dict]:
 
 
 def _record_llm_usage(label: str, model_norm: str, *, prompt_tokens=0, cached_tokens=0,
-                      completion_tokens=0, reasoning_tokens=0, cache_write_tokens=0) -> None:
+                      completion_tokens=0, reasoning_tokens=0, cache_write_tokens=0,
+                      cache_write_1h_tokens=0) -> None:
     """Add one call's usage to the request accumulator; a no-op outside a request."""
     usage = _llm_usage.get()
     if usage is None:
         return
     with _llm_usage_lock:
         _add_llm_usage(usage, label, model_norm, prompt_tokens, cached_tokens,
-                       completion_tokens, reasoning_tokens, cache_write_tokens)
+                       completion_tokens, reasoning_tokens, cache_write_tokens,
+                       cache_write_1h_tokens)
 
 
 def _new_llm_usage_entry(model_norm: str) -> dict:
@@ -296,7 +300,8 @@ def _new_llm_usage_entry(model_norm: str) -> dict:
 
 
 def _add_llm_usage(usage, label, model_norm, prompt_tokens, cached_tokens,
-                   completion_tokens, reasoning_tokens, cache_write_tokens=0) -> None:
+                   completion_tokens, reasoning_tokens, cache_write_tokens=0,
+                   cache_write_1h_tokens=0) -> None:
     entry = usage.setdefault(label, _new_llm_usage_entry(model_norm))
     if model_norm not in str(entry["model"]).split(","):
         # One label, two models: only the Gemini fallback chain can do that. Say so rather
@@ -308,6 +313,10 @@ def _add_llm_usage(usage, label, model_norm, prompt_tokens, cached_tokens,
     entry["completion_tokens"] += int(completion_tokens or 0)
     entry["reasoning_tokens"] += int(reasoning_tokens or 0)
     entry["cache_write_tokens"] = entry.get("cache_write_tokens", 0) + int(cache_write_tokens or 0)
+    if cache_write_1h_tokens:
+        # Only Anthropic writes to a 1-hour cache; the key stays absent elsewhere.
+        entry["cache_write_1h_tokens"] = (entry.get("cache_write_1h_tokens", 0)
+                                          + int(cache_write_1h_tokens))
 
 
 # TEXT2SQL-EVAL-002 (2026-10-18). OpenAI Flex processing, asked per request by the evaluator
@@ -641,11 +650,19 @@ def _log_anthropic_cache_usage(message, *, model_norm: str, label: str = "text2s
         cache_write = getattr(usage, "cache_creation_input_tokens", 0) or 0
         cache_read = getattr(usage, "cache_read_input_tokens", 0) or 0
         output_tokens = getattr(usage, "output_tokens", 0) or 0
+        # The part of the write that went to the 1-hour cache, billed 2x input instead of 1.25x.
+        # The breakdown comes in usage.cache_creation; without it, the configured lifetime decides.
+        breakdown = getattr(usage, "cache_creation", None)
+        if breakdown is not None and getattr(breakdown, "ephemeral_1h_input_tokens", None) is not None:
+            cache_write_1h = getattr(breakdown, "ephemeral_1h_input_tokens", 0) or 0
+        else:
+            cache_write_1h = cache_write if ANTHROPIC_CACHE_TTL == "1h" else 0
         total = input_tokens + cache_write + cache_read
         ratio = (cache_read / total) if total else 0.0
         _record_prompt_cache_event(
             f"Prompt cache ({label}): provider=anthropic, model={model_norm}, "
             f"input_tokens={input_tokens}, cache_write={cache_write}, "
+            f"cache_write_1h={cache_write_1h}, "
             f"cache_read={cache_read}, hit_ratio={ratio:.1%}, output_tokens={output_tokens}."
         )
         # Anthropic counts thinking inside output_tokens with no separate figure, so reasoning
@@ -655,7 +672,8 @@ def _log_anthropic_cache_usage(message, *, model_norm: str, label: str = "text2s
         # FASTAPI-TEXT2SQL-337: the write is passed on. Before, it was folded into the uncached
         # input of `total` and priced at $4 instead of $5 per million on Opus 5.5.
         _record_llm_usage(label, model_norm, prompt_tokens=total, cached_tokens=cache_read,
-                          completion_tokens=output_tokens, cache_write_tokens=cache_write)
+                          completion_tokens=output_tokens, cache_write_tokens=cache_write,
+                          cache_write_1h_tokens=cache_write_1h)
     except Exception as cache_log_error:
         print(f"[prompt-cache][anthropic][{label}] usage logging failed: {cache_log_error}")
 
@@ -692,11 +710,27 @@ def _log_gemini_cache_usage(response, *, model_norm: str, label: str = "text2sql
         print(f"[prompt-cache][google][{label}] usage logging failed: {cache_log_error}")
 
 
+# PROMPT-CACHING-011. Lifetime of the Anthropic cache on the static prefix: "1h" (default) or
+# "5m". Measured 2026-12-11 on Opus 5.5 with the 89K-token text2sql prefix, one call every
+# 7 minutes: the 5-minute cache expired between calls and 2 of 3 calls rewrote the whole prefix
+# ($0.94), the 1-hour cache wrote once then read twice ($0.78). A 1-hour write costs 2x input
+# (5-minute: 1.25x), a read 0.05x, so 1h pays from two Claude calls an hour; under steady load
+# (an evaluation campaign) both behave the same. ANTHROPIC_CACHE_TTL=5m restores the old setting.
+ANTHROPIC_CACHE_TTL = "5m" if os.getenv("ANTHROPIC_CACHE_TTL", "1h").strip().lower() == "5m" else "1h"
+
+
+def _anthropic_cache_control() -> dict:
+    if ANTHROPIC_CACHE_TTL == "1h":
+        return {"type": "ephemeral", "ttl": "1h"}
+    return {"type": "ephemeral"}
+
+
 def _build_anthropic_user_content(user_prompt: str):
     """Split the user prompt at the cache boundary into Anthropic content blocks.
 
     When the ``CACHE_BOUNDARY_MARKER`` is present, return a two-block list: the
-    static prefix carrying a ``cache_control: {"type": "ephemeral"}`` breakpoint,
+    static prefix carrying a ``cache_control`` breakpoint (``ttl: 1h`` unless
+    ANTHROPIC_CACHE_TTL=5m),
     followed by the dynamic suffix (no breakpoint). The schema/rules stay in the
     user message (no role change vs. the plain-string path), so SQL behaviour is
     unchanged — only a cache boundary is added. Falls back to the plain string
@@ -705,7 +739,7 @@ def _build_anthropic_user_content(user_prompt: str):
     if CACHE_BOUNDARY_MARKER in user_prompt:
         static_prefix, dynamic_suffix = user_prompt.split(CACHE_BOUNDARY_MARKER, 1)
         return [
-            {"type": "text", "text": static_prefix, "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": static_prefix, "cache_control": _anthropic_cache_control()},
             {"type": "text", "text": dynamic_suffix},
         ]
     return user_prompt
