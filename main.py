@@ -12060,6 +12060,124 @@ async def get_videos(kind: str, id: int, lang: Optional[str] = None, api_key: st
         conn.close()
 
 
+# Display fields of the records a text-to-SQL result names, for a web front that renders the
+# rows as cards: the generated SQL often returns an id without the name, the year or the
+# picture of the record, and the front used to read them from the database one by one (up to
+# a dozen lookups per card). kind -> (FROM clause, key column, columns, key type). Only
+# read-model tables, plus the Wikidata item labels a raw ID_WIKIDATA row needs.
+_LOOKUP_KINDS = {
+    "movie": ("T_WC_T2S_MOVIE", "ID_MOVIE",
+              "MOVIE_TITLE, MOVIE_TITLE_FR, POSTER_PATH, RELEASE_YEAR, DAT_RELEASE", int),
+    "serie": ("T_WC_T2S_SERIE", "ID_SERIE",
+              "SERIE_TITLE, SERIE_TITLE_FR, POSTER_PATH, FIRST_AIR_YEAR, LAST_AIR_YEAR, DAT_FIRST_AIR, DAT_LAST_AIR", int),
+    "person": ("T_WC_T2S_PERSON", "ID_PERSON", "PERSON_NAME, PROFILE_PATH", int),
+    "topic": ("T_WC_T2S_TOPIC", "ID_TOPIC",
+              "TOPIC_NAME, TOPIC_NAME_FR, TOPIC_TYPE, TOPIC_SOURCE, ID_RECORD, POSTER_PATH", int),
+    "company": ("T_WC_T2S_COMPANY", "ID_COMPANY", "COMPANY_NAME, LOGO_PATH", int),
+    "network": ("T_WC_T2S_NETWORK", "ID_NETWORK", "NETWORK_NAME, LOGO_PATH", int),
+    "genre": ("T_WC_T2S_GENRE g LEFT JOIN T_WC_T2S_GENRE_LANG gl ON gl.ID_GENRE = g.ID_GENRE AND gl.LANG = 'fr'",
+              "g.ID_GENRE", "g.GENRE_NAME, gl.GENRE_NAME AS GENRE_NAME_FR", int),
+    "list": ("T_WC_T2S_LIST", "ID_T2S_LIST", "LIST_NAME, LIST_NAME_FR", int),
+    "collection": ("T_WC_T2S_COLLECTION", "ID_T2S_COLLECTION", "COLLECTION_NAME, COLLECTION_NAME_FR", int),
+    "movement": ("T_WC_T2S_MOVEMENT", "ID_MOVEMENT", "MOVEMENT_NAME, MOVEMENT_NAME_FR", int),
+    "group": ("T_WC_T2S_GROUP", "ID_GROUP", "GROUP_NAME, GROUP_NAME_FR", int),
+    "death": ("T_WC_T2S_DEATH", "ID_DEATH", "DEATH_NAME, DEATH_NAME_FR", int),
+    "award": ("T_WC_T2S_AWARD", "ID_AWARD", "AWARD_NAME, AWARD_NAME_FR", int),
+    "nomination": ("T_WC_T2S_NOMINATION", "ID_NOMINATION", "NOMINATION_NAME, NOMINATION_NAME_FR", int),
+    "technical": ("T_WC_T2S_TECHNICAL", "ID_TECHNICAL", "DESCRIPTION, DESCRIPTION_FR", int),
+    "reception_label": ("T_WC_T2S_RECEPTION_LABEL", "ID_RECEPTION_LABEL", "LABEL_NAME, LABEL_NAME_FR", int),
+    "location": ("T_WC_T2S_LOCATION", "ID_LOCATION", "LOCATION_NAME, LOCATION_NAME_FR", int),
+    "source_work": ("T_WC_T2S_SOURCE_WORK", "ID_SOURCE_WORK",
+                    "SOURCE_WORK_NAME, SOURCE_WORK_NAME_FR, WIKIPEDIA_MAIN_IMAGE_URL, WIKIPEDIA_MAIN_IMAGE_URL_FR", int),
+    "wikidata": ("T_WC_WIKIDATA_ITEM_V1", "ID_WIKIDATA", "LABEL, WIKIPEDIA_IMAGE_PATH, LANG", str),
+}
+_LOOKUP_MAX_IDS = 200
+_LOOKUP_WIKIDATA_ID = re.compile(r"^[QP]\d{1,12}$")
+
+
+def _lookup_ids(kind, raw):
+    """The ids of one kind, from a comma-separated query value: ints for the read-model
+    kinds, Q or P identifiers for wikidata; anything else answers 400."""
+    _, _, _, key_type = _LOOKUP_KINDS[kind]
+    ids = []
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if key_type is int:
+            if not part.isdigit():
+                raise HTTPException(status_code=400, detail=f"{kind}: {part!r} is not an id")
+            value = int(part)
+        else:
+            if not _LOOKUP_WIKIDATA_ID.match(part):
+                raise HTTPException(status_code=400, detail=f"{kind}: {part!r} is not a Wikidata id")
+            value = part
+        if value not in ids:
+            ids.append(value)
+    if len(ids) > _LOOKUP_MAX_IDS:
+        raise HTTPException(status_code=400, detail=f"{kind}: at most {_LOOKUP_MAX_IDS} ids")
+    return ids
+
+
+@app.get("/lookup/cards", summary="Display fields of records named by id", response_class=RoundedJSONResponse)
+async def get_lookup(request: Request, ui_language: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return, for each kind given as a query parameter (``movie=603,604&person=287``), the
+    display fields of those records keyed by id: name or title, picture path and years,
+    each ``<COL>`` / ``<COL>_FR`` pair collapsed into the page language (localize_row). A movie or series title and poster are localized like the rows
+    of /search when ui_language is not the default. Ids absent from the tables are absent
+    from the answer. An unknown parameter answers 400 (a typo would otherwise read as
+    "nothing found"); at most 200 ids per kind."""
+    language = normalize_ui_language(ui_language)
+    wanted = {}
+    for name, raw in request.query_params.items():
+        if name in ("ui_language", "fr_columns"):
+            continue
+        if name not in _LOOKUP_KINDS:
+            raise HTTPException(status_code=400, detail=f"unknown kind {name!r}; kinds: {', '.join(_LOOKUP_KINDS)}")
+        ids = _lookup_ids(name, raw)
+        if ids:
+            wanted[name] = ids
+    result = {}
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            for kind, ids in wanted.items():
+                from_clause, key, columns, _ = _LOOKUP_KINDS[kind]
+                placeholders = ",".join(["%s"] * len(ids))
+                if kind == "wikidata":
+                    # One row per item and language: the page language first, then English, then any.
+                    sql = (f"SELECT {key} AS ID_KEY, {columns} FROM {from_clause} WHERE {key} IN ({placeholders})"
+                           " AND COALESCE(DELETED, 0) = 0 ORDER BY ID_KEY, (LANG = %s) DESC, (LANG = 'en') DESC, ID_ROW")
+                    rows = _page_rows(cursor, sql, (*ids, language))
+                else:
+                    deleted = "" if kind == "genre" else " AND COALESCE(DELETED, 0) = 0"
+                    sql = f"SELECT {key} AS ID_KEY, {columns} FROM {from_clause} WHERE {key} IN ({placeholders}){deleted}"
+                    rows = _page_rows(cursor, sql, tuple(ids))
+                by_id = {}
+                for row in rows:
+                    id_key = row.pop("ID_KEY")
+                    row.pop("LANG", None)
+                    if id_key not in by_id:
+                        by_id[id_key] = localize_row(row, language)
+                if kind in ("movie", "serie") and language != DEFAULT_UI_LANGUAGE and by_id:
+                    title_key = "MOVIE_TITLE" if kind == "movie" else "SERIE_TITLE"
+                    rows_by_id = {id_key: [(row, title_key)] for id_key, row in by_id.items()}
+                    try:
+                        if kind == "movie":
+                            _localize_search_rows(cursor, rows_by_id, language, "T_WC_T2S_MOVIE", "T_WC_T2S_MOVIE_LANG",
+                                                  "T_WC_T2S_MOVIE_IMAGE", "ID_MOVIE", "MOVIE_TITLE_FR")
+                        else:
+                            _localize_search_rows(cursor, rows_by_id, language, "T_WC_T2S_SERIE", "T_WC_T2S_SERIE_LANG",
+                                                  "T_WC_T2S_SERIE_IMAGE", "ID_SERIE", "SERIE_TITLE_FR")
+                    except Exception:
+                        pass  # the English fields stay, as on /search
+                result[kind] = {str(id_key): row for id_key, row in by_id.items()}
+        logs.log_usage("lookup", {"ui_language": language, "kinds": {k: len(v) for k, v in wanted.items()}}, strapiversion)
+        return {"ui_language": language, **result}
+    finally:
+        conn.close()
+
+
 # Index pages of a web front: kind -> (FROM clause, columns, searched columns, order, order
 # of a French page when the names are sorted, None when the order is not by name).
 # NAME is the name in the page language when a French twin exists (localize_row); the

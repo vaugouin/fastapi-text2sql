@@ -191,7 +191,8 @@ class LookupConn:
 
 lookup_cur = FakeCursor([("FROM T_WC_T2S_MOVIE", [{"ID": 603, "ID_IMDB": "tt0133093", "IMDB_RATING": 8.7, "IMDB_VOTES": 2100000}]), ("FROM T_WC_T2S_PERSON", []), ("FROM T_WC_T2S_COLLECTION", [{"ID_RECORD": 2344, "ID": 17}])])
 lookup_conn = LookupConn(lookup_cur)
-lookup_ns = {"COLLECTION_ROWS_PER_PAGE_DEFAULT": ns["COLLECTION_ROWS_PER_PAGE_DEFAULT"], "Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: lookup_conn}
+import re as _re_lookup
+lookup_ns = {"re": _re_lookup, "Request": object, "COLLECTION_ROWS_PER_PAGE_DEFAULT": ns["COLLECTION_ROWS_PER_PAGE_DEFAULT"], "Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: lookup_conn}
 exec(block("_LOOKUP_TMDB_MAX_IDS = ", '\n@app.get("/countries"'), lookup_ns)
 parse = lookup_ns["_lookup_tmdb_ids"]
 ok(parse(" 603, 604,603,,", "movies") == [603, 604] and parse(None, "movies") == [], "ids parsed, duplicates and blanks dropped")
@@ -213,7 +214,7 @@ prov_cur = FakeCursor([
     ("JOIN T_WC_T2S_MOVIE p ON p.ID_MOVIE = w.ID_WORK", [{"ID_WORK": 603, "WORK_TITLE": "The Matrix", "WORK_TITLE_FR": "Matrix", "MONETIZATION_TYPES": "flatrate"}]),
 ])
 prov_conn = LookupConn(prov_cur)
-prov_ns = {"COLLECTION_ROWS_PER_PAGE_DEFAULT": ns["COLLECTION_ROWS_PER_PAGE_DEFAULT"], "Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: prov_conn,
+prov_ns = {"re": _re_lookup, "Request": object, "COLLECTION_ROWS_PER_PAGE_DEFAULT": ns["COLLECTION_ROWS_PER_PAGE_DEFAULT"], "Optional": Optional, "HTTPException": LookupHTTPException, "app": LookupApp(), "Depends": lambda f: None, "get_api_key": None, "RoundedJSONResponse": None, "get_db_connection": lambda: prov_conn,
            "_page_rows": ns["_page_rows"], "_page_country_code": ns["_page_country_code"], "_page_country_name_sql": ns["_page_country_name_sql"], "localize_row": ns["localize_row"], "_synthetic_image_path": lambda cur, cls, i: "synthetic-images/p.png" if (cls, i) == ("provider", 8) else None, "normalize_ui_language": lambda v: v if v in ("en", "fr") else "en"}
 exec(block("_PROVIDER_WORKS = {", '\n@app.get("/countries"'), prov_ns)
 answer = asyncio.run(prov_ns["get_provider"](8, watch_country="us", ui_language="fr", movie_page=9, serie_page=1, rows_per_page=2, api_key=None))
@@ -270,7 +271,8 @@ page_cur = FakeCursor([
     ("FROM T_WC_T2S_KEYWORD WHERE", []),
     ("FROM T_WC_T2S_JOB WHERE", []),
 ])
-page_ns = dict(prov_ns, get_db_connection=lambda: LookupConn(page_cur), _collection_page_params=ns["_collection_page_params"])
+page_ns = dict(prov_ns, get_db_connection=lambda: LookupConn(page_cur), _collection_page_params=ns["_collection_page_params"],
+               Request=object, DEFAULT_UI_LANGUAGE="en", _localize_search_rows=lambda *a: None)
 exec(block("_WORK_LIST_COLUMNS = {", "\n# Index pages of a web front"), page_ns)
 rows, meta = page_ns["_ordered_page"]("SELECT COUNT(*) AS TOTAL FROM T_WC_T2S_MOVIE WHERE ORIGINAL_LANGUAGE = %s",
     "SELECT ID_MOVIE AS ID, POPULARITY FROM T_WC_T2S_MOVIE WHERE ORIGINAL_LANGUAGE = %s ORDER BY POPULARITY DESC, ID_MOVIE DESC LIMIT %s OFFSET %s", ("en",), "movie")(page_cur, 3, 50)
@@ -312,5 +314,29 @@ for call, label in ((lambda: page_ns["get_images"]("planet", 1, api_key=None), "
         ok(False, label)
     except LookupHTTPException as exc:
         ok(exc.status_code == (400 if "400" in label else 404), label)
+
+# --- /lookup/cards: display fields of the records a search result names by id -------------------
+class FakeQuery:
+    def __init__(self, **kw):
+        self.query_params = kw
+localized = []
+page_ns["_localize_search_rows"] = lambda cur, rows_by_id, lang, *a: localized.append((sorted(rows_by_id), lang, a[-1]))
+cards_cur = FakeCursor([
+    ("FROM T_WC_T2S_MOVIE WHERE", [{"ID_KEY": 603, "MOVIE_TITLE": "The Matrix", "MOVIE_TITLE_FR": "Matrix", "POSTER_PATH": "/m.jpg", "RELEASE_YEAR": 1999}]),
+    ("FROM T_WC_T2S_GENRE g", [{"ID_KEY": 28, "GENRE_NAME": "Action", "GENRE_NAME_FR": None}]),
+    ("FROM T_WC_WIKIDATA_ITEM_V1", [{"ID_KEY": "Q42", "LABEL": "Douglas Adams", "WIKIPEDIA_IMAGE_PATH": "a.jpg", "LANG": "fr"}, {"ID_KEY": "Q42", "LABEL": "Douglas Adams (en)", "WIKIPEDIA_IMAGE_PATH": "", "LANG": "en"}]),
+])
+page_ns["get_db_connection"] = lambda: LookupConn(cards_cur)
+answer = asyncio.run(page_ns["get_lookup"](FakeQuery(movie="603,604,603", genre="28", wikidata="Q42", ui_language="fr"), ui_language="fr", api_key=None))
+ok(answer["movie"] == {"603": {"MOVIE_TITLE": "Matrix", "POSTER_PATH": "/m.jpg", "RELEASE_YEAR": 1999}}, "cards: movie title in the page language, unknown id absent")
+ok(answer["genre"] == {"28": {"GENRE_NAME": "Action"}} and answer["wikidata"] == {"Q42": {"LABEL": "Douglas Adams", "WIKIPEDIA_IMAGE_PATH": "a.jpg"}}, "cards: English kept without a French twin; one Wikidata row, page language first")
+ok(localized == [([603], "fr", "MOVIE_TITLE_FR")] and "DELETED" not in cards_cur.asked[1] and "(LANG = %s) DESC" in cards_cur.asked[2], "cards: movie poster localized as on /search; genre has no DELETED column")
+for query, label in ((FakeQuery(planet="1"), "an unknown kind answers 400"), (FakeQuery(movie="12a"), "a non-numeric id answers 400"),
+                     (FakeQuery(wikidata="Q1;DROP"), "a malformed Wikidata id answers 400"), (FakeQuery(person=",".join(str(i) for i in range(1, 202))), "more than 200 ids answers 400")):
+    try:
+        asyncio.run(page_ns["get_lookup"](query, api_key=None))
+        ok(False, label)
+    except LookupHTTPException as exc:
+        ok(exc.status_code == 400, label)
 
 print(f"OK: {checks} checks")
