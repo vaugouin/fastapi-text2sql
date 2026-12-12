@@ -361,7 +361,9 @@ The title of a song or a single used in a movie or a series: `Space Oddity`, `In
 Disambiguation:
 - A song is never a `Movie_title`, a `Topic_name` or a `Source_work_name`, even when a film shares its title.
 - `Which songs are used in Guardians of the Galaxy?` names no song: extract only `Movie_title1`.
-- A composer or a performer is a `Person_name`: `Which films did Hans Zimmer compose the music for?` → only `Person_name1` = `Hans Zimmer`.
+- A composer or a singer is a `Person_name`: `Which films did Hans Zimmer compose the music for?` → only `Person_name1` = `Hans Zimmer`; `How many films use a David Bowie song?` → only `Person_name1` = `David Bowie`.
+- A band that performs songs is a `Group_name`, not a `Song_name` nor a `Company_name`: `Which films use a Queen song?` → only `Group_name1` = `Queen`; `Quelles chansons des Beatles sont utilisées dans des films ?` → only `Group_name1` = `The Beatles`.
+- How a song is used (`end credits`, `générique de fin`, `theme song`) stays in the question: `Which films play Le Freak over the end credits?` → only `Song_name1` = `Le Freak`.
 
 ## Important Extraction Rules
 
@@ -980,6 +982,14 @@ Output:
   "question": "Which films have a {{Version_type1}} longer than three hours?",
   "query_mode": "ordinary_filter_query",
   "Version_type1": "director's cut"
+}
+
+Input: `Which films use a Queen song?`
+Output:
+{
+  "question": "Which films use a {{Group_name1}} song?",
+  "query_mode": "named_entity_query",
+  "Group_name1": "Queen"
 }
 
 Input: `Combien de films utilisent La Marseillaise ?`
