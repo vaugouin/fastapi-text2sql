@@ -114,7 +114,7 @@ Always also: define the placeholder with examples in `data/entity_extraction.md`
 
 ## Pipeline scheduling and the fork-join
 
-LLM calls and the generated SQL run through `asyncio.to_thread`; a blocking call inside the async endpoint serializes every client. `plan_entity_resolutions()` is forked just before the text-to-SQL call and joined after the answer-entity guard: **the join is unconditional and must stay where it is**, because the complex-retry path below it closes the connection the worker uses. The result-entity classifier is a second fork (no DB connection, so an early return is harmless). Details and the one accepted behavioural divergence: `doc/pipeline-internals.md` § *Pipeline scheduling*.
+LLM calls and the generated SQL run through `asyncio.to_thread`; a blocking call inside the async endpoint serializes every client. `plan_entity_resolutions()` is forked just before the text-to-SQL call and joined after the answer-entity guard: **the join is unconditional and must stay where it is**, because the entity identification retry path below it closes the connection the worker uses. The result-entity classifier is a second fork (no DB connection, so an early return is harmless). Details and the one accepted behavioural divergence: `doc/pipeline-internals.md` § *Pipeline scheduling*.
 
 ## Generated SQL goes through `_run_generated_sql`, always (FASTAPI-TEXT2SQL-302)
 
@@ -180,8 +180,8 @@ The rules; the measurements and traces behind them are in `doc/pipeline-internal
 - The no-entity rescue (-244) runs before the stronger model, only on an empty page 1 with nothing extracted; a rescued SQL is adopted whatever its row count, anonymized copy included.
 - The co-constrained title rescue (-369) runs right after it, on an empty page 1 with every placeholder resolved, one movie or series title or one collection, and at least one resolved person: the name is scored (`entity.score_partial_title`, bar 80, lower than the lexicon gates because the pool is the person's credits only) against the works the person is credited on (for a collection, the collections holding one of their films), the predicate becomes `ID IN (...)` and the SQL re-runs. Adopted only when rows come back; the anonymized template is never rewritten. Outcome in `co_constraint_rescue_outcome`. Offline check: `checks/test-co-constraint-title.py`.
 - When the title rescue cannot help (the person on raw fallback, or resolved to someone credited on none of the matching works), the co-constrained person rescue (-371) runs instead: exactly one person and at least one resolved movie or series title; the name the user gave is scored (`entity.score_partial_person`: a bare surname equal to the last word of a name scores 100, a first name 90, else `token_set_ratio`, bar 80) against the cast and crew of every work carrying that title, a cast credit beats a crew credit at the same score, and the person predicate becomes `ID_PERSON IN (...)`. Both run through `entity.plan_co_constrained_rescue`. Offline check: `checks/test-co-constraint-person.py`.
-- An entity type with no resolver (no entry in `entity_resolution.json`, today only `Character_name`) is substituted raw and flagged `is_generic`; `apply_entity_resolutions` returns `generic_count`. An empty first page with `generic_count > 0` opens the complex retry (signal `generic_substitution`) instead of the -221 "authoritative empty": a character named by a nickname ("the Six Million Dollar Man", the credit reads "Steve Austin") is not literal in `CAST_CHARACTER` (-371 step 4). Offline check: `checks/test-generic-substitution.py`.
-- `authoritative_empty` from the complex model is honoured only when the first pass ran SQL. With no first-pass SQL (a `descriptive_identification` routed before Text2SQL, or a failed generation) there is no result to defer to: `_retry_with_resolved_complex_question` asks once more with `text2sql.COMPLEX_NO_QUERY_RAN_NOTE` appended below the cache boundary (-367). Offline check: `checks/test-367-no-query-note.py`.
+- An entity type with no resolver (no entry in `entity_resolution.json`, today only `Character_name`) is substituted raw and flagged `is_generic`; `apply_entity_resolutions` returns `generic_count`. An empty first page with `generic_count > 0` opens the entity identification retry (signal `generic_substitution`) instead of the -221 "authoritative empty": a character named by a nickname ("the Six Million Dollar Man", the credit reads "Steve Austin") is not literal in `CAST_CHARACTER` (-371 step 4). Offline check: `checks/test-generic-substitution.py`.
+- `authoritative_empty` from the entity identification model is honoured only when the first pass ran SQL. With no first-pass SQL (a `descriptive_identification` routed before Text2SQL, or a failed generation) there is no result to defer to: `_retry_with_resolved_complex_question` asks once more with `text2sql.COMPLEX_NO_QUERY_RAN_NOTE` appended below the cache boundary (-367). Offline check: `checks/test-367-no-query-note.py`.
 - After a retry, the cache row under the original wording is skipped when the rewrite adds a year absent from the question (-242).
 - **The client's `question_hashed` is a claim, never a cache key on its own** (-429). It is checked once, after the vision step and before the cache tiers (`sql_cache.trusted_question_hash`): a hash that disagrees with the question is dropped; a row found by hash serves only its own question (`cache_row_matches_question`); a cache write is keyed on `sql_cache.question_hash(request.question)`. A new cache read or write keyed on a hash goes through the same helpers. Offline check: `uv run --no-project checks/verif-429.py`.
 - **User feedback never touches a cache row** (-061). A thumbs down (`POST /feedback`, table `T_WC_T2S_FEEDBACK`, module `feedback.py`) is evidence, and the anonymized row carries the original question's hash, so flagging rows by hash would poison a shared template. Instead `intcachebypassfeedback`, computed once before the cache tiers and inherited by the retry's inner pass through a ContextVar, turns off every lookup (`intretrievefromcache`) and every write (`store_to_cache_allowed`, `retry_store_allowed`) while a negative rating is `new` or `analysed`. A new cache read or write must honour it. Every `Text2SQLResponse(...)` passes `request_id=feedback.current_request_id()`. Offline check: `checks/verif-061.py`.
@@ -250,7 +250,7 @@ Prefer `bash script.sh` over `./script.sh` when a first run must not be about pe
 - **Hungarian notation** for variables (legacy style): `str` strings, `lng` integers, `dbl` floats, `arr` lists, `int` boolean-like flags (`strapiversion`, `lngpage`, `intcleanupenabled`).
 - **Function naming**: public pipeline entry points use `f_` (`f_text2sql`, `f_entity_extraction`); private helpers use `_`.
 - **Docstrings**: Google-style on public functions.
-- **Error handling**: broad try/except with console logging; surface failures via the `error` field and the `messages` trace. Database execution errors are not returned raw to clients; they go through the complex-question retry path when enabled.
+- **Error handling**: broad try/except with console logging; surface failures via the `error` field and the `messages` trace. Database execution errors are not returned raw to clients; they go through the entity identification retry path when enabled.
 - **JSON serialization**: `logs.decimal_serializer()` for `Decimal` and `datetime`.
 - **Encoding**: Markdown, prompts, JSON config and logs are UTF-8 with non-ASCII names; avoid operations that rewrite them with mojibake.
 
@@ -278,7 +278,7 @@ git pull
 
 ## Messages array invariant
 
-Every step appends `TextMessage(position=position_counter, text=...)` then increments the counter. Delegated calls (`entity.resolve_entities()`, `_retry_with_resolved_complex_question()`) return the updated counter in their result dict; on a complex retry the outer and inner messages are renumbered and merged.
+Every step appends `TextMessage(position=position_counter, text=...)` then increments the counter. Delegated calls (`entity.resolve_entities()`, `_retry_with_resolved_complex_question()`) return the updated counter in their result dict; on an entity identification retry the outer and inner messages are renumbered and merged.
 
 ## Cache API-version filtering
 
@@ -332,7 +332,7 @@ Open once per request, pass it around, close in a `finally`. Never call `get_db_
 ### Gotcha #7 — Custom Embedding Function Interface
 `OpenAIEmbeddingFunction` must implement both `__call__()` (batch) and `embed_query()` (single query).
 
-### Gotcha #8 — Complex Question Retry Recursion Guard
+### Gotcha #8 : Entity Identification Retry Recursion Guard
 The stronger-model retry only fires when `complex_question_already_resolved = False`; the recursive call sets it to `True`.
 
 ### Gotcha #8b : An empty result is never cached (FASTAPI-TEXT2SQL-212)

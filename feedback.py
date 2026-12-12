@@ -23,7 +23,7 @@ The module also owns the request id: a uuid4 hex generated when the outer search
 echoed as `request_id` in the response and the JSON journal, and sent back by the client with
 its rating so the analysis finds the journal of that very request. Both values live in
 ContextVars, with the lifecycle of the other per-request buffers (text2sql.py): set by the outer
-pass, inherited by the complex-question retry, which re-enters the endpoint in the same context.
+pass, inherited by the entity identification retry, which re-enters the endpoint in the same context.
 """
 
 import contextvars
@@ -73,7 +73,7 @@ VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, %s, %s, %s)
 def f_start_request() -> str:
     """Open a new search request: fresh request id, cache bypass reset.
 
-    Called by the outer pass of `/search/text2sql` only; the complex-question retry inherits
+    Called by the outer pass of `/search/text2sql` only; the entity identification retry inherits
     both values.
 
     Returns:

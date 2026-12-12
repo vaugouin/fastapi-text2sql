@@ -2,7 +2,7 @@
 
 ## Sub-features
 - A question that is only an identifier is answered by a direct lookup: no LLM call, no cache write, no cost. Measured on 2026-11-24: `tt0033467` (Citizen Kane), `nm0000033` (Alfred Hitchcock), Wikidata `Q25188` (Inception) each return one row.
-- Also the target of the complex retry when it identifies a work by its credits (`complex_identity_check` decision `picked`): the retry queries the winner's IMDb id through this path.
+- Also the target of the entity identification retry when it identifies a work by its credits (`complex_identity_check` decision `picked`): the retry queries the winner's IMDb id through this path.
 
 ## How to get to it
 `POST /search/text2sql` with `{"question": "tt0033467"}`.

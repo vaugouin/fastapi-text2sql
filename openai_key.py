@@ -10,7 +10,7 @@ would let two concurrent requests pay for each other. ``asyncio.to_thread`` and
 ``asyncio.create_task`` copy the context, so the worker threads of one request see that
 request's key and no other. Same lifecycle as the per-request buffers of ``text2sql.py``
 and ``feedback.py``: set by the outer pass of ``/search/text2sql``, inherited by the
-complex retry's inner pass.
+entity identification retry's inner pass.
 
 The key is never logged, never stored, never echoed: use ``fingerprint()`` when a trace
 needs to tell two keys apart.

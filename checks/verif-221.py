@@ -9,7 +9,7 @@ des "items" vides et une "error" vide signifiaient « la base a repondu, son res
 fait autorite ». Or `any_of_required` refuse cette forme par construction, si bien que
 chaque application correcte de la regle etait enregistree comme sortie malformee.
 
-Mesure du 2026-08-28 sur 18 097 appels : 13 des 17 reprises complexes de la version en
+Mesure du 2026-08-28 sur 18 097 appels : 13 des 17 reprises d'identification des entites de la version en
 service, 1.1.18, mouraient la, et cette version n'a produit aucune conclusion utilisable.
 Aucune occurrence en 1.1.15 ni en 1.1.16, ce qui date le defaut de la regle de prompt
 ajoutee le 2026-07-12.

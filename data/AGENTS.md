@@ -27,7 +27,7 @@ is the per-request part, so it stays last.
 ## The twinned rules of `complex_question.md` and `vision_identification.md`
 
 **Three rules exist in both files, and they must NOT be made identical.** They share a motive
-and nothing else, because the two tasks fill opposite fields: the complex-question resolver
+and nothing else, because the two tasks fill opposite fields: the entity identification task
 emits a `question` (its `items` are optional metadata), while the vision task emits `items` and
 **never** a question, the composition being done in code so that a cached identification and a
 fresh one produce the same question (FASTAPI-TEXT2SQL-114, see *The vision pre-stage* in

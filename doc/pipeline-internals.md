@@ -23,7 +23,7 @@ Edit at the right layer; the architecture is intentionally split.
 **[text2sql.py](../text2sql.py)** — core LLM logic.
 - `_call_chat_llm()` — unified multi-provider dispatcher (OpenAI / Anthropic / Google). Routes on prefix: `gpt-*`/`o1*`/`o3*` → OpenAI; `claude-*` → Anthropic; `gemini-*` → Google.
 - `f_text2sql(user_question, model, ui_language)` — text-to-SQL conversion; replaces `{ui_language}` in the prompt template so the LLM generates the `answer` field in the requested language.
-- `f_resolve_complex_question()` / `f_resolve_complex_question_retry_payload()` — complex-question simplification via stronger model.
+- `f_resolve_complex_question()` / `f_resolve_complex_question_retry_payload()` : entity identification via the stronger model.
 - `f_build_retry_question_from_reasoning()` — deterministic retry-question composer (typed entities + years).
 - `f_identify_from_image()` / `_call_vision_llm()` : the sixth task, the only one whose input
   is an image (FASTAPI-TEXT2SQL-114). OpenAI route only, and the error says so.
@@ -67,7 +67,7 @@ its own table `T_WC_T2S_VISION_CACHE`.
   and not on the question. Adding a question-dependent key here makes the cache serve
   yesterday's answer to today's question.
 
-**[question_decline.py](../question_decline.py)** : what the client receives when a question ends with nothing to run (FASTAPI-TEXT2SQL-295). Pure, no DB and no LLM. `main.py` decides *when* a question is declined (the complex routing gave no question to retry, or Text2SQL refused and no retry changed that); this module decides *what* leaves: a stable `error_code` (`clarification_needed`, `unanswerable_question`), an `error` text an older client can print as it is, and an `answer` for the person who asked.
+**[question_decline.py](../question_decline.py)** : what the client receives when a question ends with nothing to run (FASTAPI-TEXT2SQL-295). Pure, no DB and no LLM. `main.py` decides *when* a question is declined (entity identification gave no question to retry, or Text2SQL refused and no retry changed that); this module decides *what* leaves: a stable `error_code` (`clarification_needed`, `unanswerable_question`), an `error` text an older client can print as it is, and an `answer` for the person who asked.
 - `read_decline(retry_payload)` : what the stronger model said when it gave no question to retry. Its `error` field is, by its prompt, a request for clarification addressed to the user; a failed call or a failed parse (`raw_content`, or none of the contract keys) is never taken for one.
 - `model_refusal(json)` and `fill_placeholders(text, entity_extraction)` : the refusal Text2SQL writes in its own `error` field when it returns no SQL, then the user's own words put back in place of the `{{placeholders}}`. Nothing is resolved here: the values are the ones extraction read in the question.
 - `response_fields(routing_code, decline, pass_sentence, ui_language)` : the order is what Text2SQL wrote on this pass (unless it announces rows, `announces_rows()`), then the stronger model's question, then a fixed sentence in English or French. Measured on 2026-12-09 over 30,112 logs: of 427 declined responses, 368 had no `answer`, 21 announced rows that no query returned (all beginning with "Here is", "Here are" or "Voici") and 38 were fit to show.
@@ -108,7 +108,7 @@ what only matters when editing one of these files, in particular the three rules
 between `complex_question.md` and `vision_identification.md`, which share a motive and must
 keep different instructions:
 - `text_to_sql.md` — main Text2SQL prompt (loaded by [text2sql.py](../text2sql.py))
-- `complex_question.md` — complex-question resolver prompt (loaded by [text2sql.py](../text2sql.py))
+- `complex_question.md` : entity identification prompt (loaded by [text2sql.py](../text2sql.py))
 - `entity_extraction.md` — entity extraction prompt (loaded by [entity.py](../entity.py))
 - `entity_resolution.json` — per-placeholder resolution strategy list (loaded by [entity.py](../entity.py))
 - `closed_vocabularies.json` — alias dictionaries (loaded by [closed_vocab.py](../closed_vocab.py))
@@ -125,9 +125,9 @@ keep different instructions:
   six, and blocking the event loop on it would serialize every concurrent request behind one
   photo.
 - **Requests now genuinely interleave.** Per-request state (the DB connection, the messages list) is local; module state touched at request time is either read-only after startup (prompts, closed-vocab canonicals) or lock-protected (`_BKTREE_CACHE`). The prompt-cache buffer is a `ContextVar` holding a list, and `asyncio.to_thread` copies the context by reference, so appends from worker threads still reach the response.
-**The fork-join (FASTAPI-TEXT2SQL-201).** Entity resolution iterates over the extraction payload, not over the placeholders found in the SQL, and `f_text2sql` only ever sees `input_text_anonymized`. The two branches are therefore independent, and `plan_entity_resolutions()` is started in a worker thread just before the text-to-SQL call, then joined right after the answer-entity guard. **The join is unconditional and must stay where it is**: the complex-question retry path below it closes the connection the worker thread is using. A plan that raised degrades to `resolve_entities()` on the sequential path.
+**The fork-join (FASTAPI-TEXT2SQL-201).** Entity resolution iterates over the extraction payload, not over the placeholders found in the SQL, and `f_text2sql` only ever sees `input_text_anonymized`. The two branches are therefore independent, and `plan_entity_resolutions()` is started in a worker thread just before the text-to-SQL call, then joined right after the answer-entity guard. **The join is unconditional and must stay where it is**: the entity identification retry path below it closes the connection the worker thread is using. A plan that raised degrades to `resolve_entities()` on the sequential path.
 
-**The second fork (FASTAPI-TEXT2SQL-286).** `f_classify_result_entity` reads only the original question and the label set, so it is started as a task at the top of the text2sql block (after the anonymized-question cache lookup and the complex-question routing) and joined just before the answer-entity guard; it was first forked at request entry, but the join and the guard only run inside that block, so its label was dropped on every anonymized-cache hit and complex escalation (11 wasted calls out of 96, FASTAPI-TEXT2SQL-306); until 1.1.19 it ran serially after SQL generation (0.96 s median, 12.8 s p99). It holds **no** DB connection, so unlike the resolution fork an early return between fork and join is harmless: the thread finishes, the label is dropped. Consequences: `result_entity_processing_time` is the call's own duration and **overlaps** extraction and text2sql, so `total - sum of stages` goes negative; a wasted classification is paid on requests that end without SQL (errors, complex escalations), about a thousandth of a cent each; a failed call abstains. Not forked on the exact-cache hit (nothing to overlap) nor on the identity re-entry of -300. `RESULT_ENTITY_PARALLEL=0` restores the sequential call.
+**The second fork (FASTAPI-TEXT2SQL-286).** `f_classify_result_entity` reads only the original question and the label set, so it is started as a task at the top of the text2sql block (after the anonymized-question cache lookup and the routing to entity identification) and joined just before the answer-entity guard; it was first forked at request entry, but the join and the guard only run inside that block, so its label was dropped on every anonymized-cache hit and entity identification escalation (11 wasted calls out of 96, FASTAPI-TEXT2SQL-306); until 1.1.19 it ran serially after SQL generation (0.96 s median, 12.8 s p99). It holds **no** DB connection, so unlike the resolution fork an early return between fork and join is harmless: the thread finishes, the label is dropped. Consequences: `result_entity_processing_time` is the call's own duration and **overlaps** extraction and text2sql, so `total - sum of stages` goes negative; a wasted classification is paid on requests that end without SQL (errors, entity identification escalations), about a thousandth of a cent each; a failed call abstains. Not forked on the exact-cache hit (nothing to overlap) nor on the identity re-entry of -300. `RESULT_ENTITY_PARALLEL=0` restores the sequential call.
 
 **One accepted behavioural divergence.** When a placeholder is extracted but appears nowhere in the SQL, the justification or the answer, the old resolver ran *every* strategy and logged each one before discarding the result; the planner stops at the first strategy that resolves. The three texts come out identical, only the message trace is shorter. Everything else is byte-identical, message traces included.
 
@@ -220,8 +220,8 @@ serialization time. Two hooks, one function (`round_tree`):
 
 - `Text2SQLResponse` carries a `@field_serializer("*", mode="wrap")`: every field, `result`
   rows included, is rounded in `model_dump()` and in the JSON. **The attributes keep their raw
-  values**, so the code that reads a response after building it (the complex retry, the
-  first-pass record) still sees exact numbers, and the log, built from `model_dump()`, holds
+  values**, so the code that reads a response after building it (the entity identification
+  retry, the first-pass record) still sees exact numbers, and the log, built from `model_dump()`, holds
   what the client received.
 - The 18 entity endpoints declare `response_class=RoundedJSONResponse`. A new entity endpoint
   must declare it too; `checks/verif-308.py` counts them and fails otherwise.
@@ -310,7 +310,7 @@ clients although the data is present.
 76157) at rank 1 of the shortlist, distance 0.361, and the gate refused it at `fuzz.ratio` **85.7**
 for a movie threshold of **85.85**. One of the four characters counted against it is the space typed
 after the elision apostrophe; the French spelling of the same eval, `Bell'Antonio`, scores 88.9 and
-passes. The question then escalated to the complex model, which on gpt-4o returned it unchanged.
+passes. The question then went to entity identification, whose model, gpt-4o, returned it unchanged.
 
 **How.** A **second pass** over the same shortlist, reached only when the first pass (gate plus the
 -224 walk) has refused **every** candidate. Same thresholds, same `score_stopwords`; only the strings
@@ -320,7 +320,7 @@ Three properties follow, and they are why it was built as a second pass and not 
 gate:
 
 - A value that resolves today never reaches the new code, so **no current answer can change**. Only
-  today's raw fallbacks can, and those are already failures (0 rows, then the complex model).
+  today's raw fallbacks can, and those are already failures (0 rows, then entity identification).
 - The first pass computes exactly what it computed before: `_score_candidate` only normalises when
   the second pass passes it normalisers.
 - What is written into the SQL is the stored document, never the normalised form.
@@ -412,7 +412,7 @@ ChromaDB document ID format is always `{entity}_{id}_{lang}` (e.g., `movie_12345
 
 ## The first pass of a retried request is recorded (FASTAPI-TEXT2SQL-241)
 
-When one of the three complex-retry paths fires (text2sql error, execution failure, 0 rows on
+When one of the three entity identification retry paths fires (text2sql error, execution failure, 0 rows on
 page 1), `_retry_with_resolved_complex_question` reruns the whole pipeline on the stronger
 model's rewrite and returns the INNER response, with the outer messages merged in front. Before
 -241 the SQL that failed and the reason it failed survived nowhere: that early return skipped the
@@ -502,7 +502,7 @@ marking retry-derived rows, which would need a column in `T_WC_T2S_CACHE`.
 
 ## An identity retry carries the resolver's type as data (FASTAPI-TEXT2SQL-300)
 
-When the complex step answers with exactly one typed item and an identity card of that type
+When the entity identification step answers with exactly one typed item and an identity card of that type
 (`Serie Sherlock`, `Movie Alien (1979)`, `Person John Wayne`), `f_build_identity_retry_seed`
 builds the extraction the retry would have needed and `main.py` passes it on
 `retry_request.complex_retry_seed`. The inner pass then skips the LLM extraction, skips the

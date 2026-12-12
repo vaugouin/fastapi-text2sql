@@ -11,7 +11,7 @@ Moved out of the root `AGENTS.md` on 2026-10-31 so that file keeps only the rule
 edit this path.
 
 **It is a PRE-STAGE, not a recursive re-entry, and that is the whole design.** The
-complex-question retry re-enters `search_text2sql`, which is why it has to merge and renumber
+entity identification retry re-enters `search_text2sql`, which is why it has to merge and renumber
 two message arrays (`main.py`) and why it writes **two** log files per request (Gotcha #8d).
 The vision path composes the question in place and falls through to the ordinary pipeline: one
 message counter, **one** log file, and nothing new to teach whatever counts questions over
@@ -28,7 +28,7 @@ identification round-tripped through the cache composes the same question as the
 
 **Two shapes of composition, and the second one is the one to protect.** A lone photo goes
 through `f_build_retry_question_from_reasoning`, the same deterministic composer the
-complex-question retry uses. A photo carrying a question keeps the question and has the entity
+entity identification retry uses. A photo carrying a question keeps the question and has the entity
 substituted into it (`who directed this film?` -> `who directed the movie Blade Runner
 (1982)?`). Flattening the second case into an entity card returns the film and answers
 nothing, which is the defect recorded as **-263**, and the vision prompt inherits that rule in

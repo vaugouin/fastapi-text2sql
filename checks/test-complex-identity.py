@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Offline battery for the homonym check of the complex retry (FASTAPI-TEXT2SQL-355).
+"""Offline battery for the homonym check of the entity identification retry (FASTAPI-TEXT2SQL-355).
 
     uv run checks/test-complex-identity.py            # exit 0 when every case passes
     uv run checks/test-complex-identity.py --verbose  # print scores and matches
 
-No API, no database, no model. The complex retry reuses the decision of the vision path
+No API, no database, no model. The entity identification retry reuses the decision of the vision path
 (``vision_identity.pick_vision_identity``, FASTAPI-TEXT2SQL-307) with one difference: there is
-no face, only the credits the complex model KNOWS for the work it named (``known_credits``).
+no face, only the credits the entity identification model KNOWS for the work it named (``known_credits``).
 These cases pin that the credits alone choose the right namesake, in both directions, and that
 nothing is chosen when they cannot. The candidate rows are the real collisions of
 ``text2sql-eval/harvest-title-year-homonyms-20260930.txt`` (ids, original titles, languages,
@@ -54,7 +54,7 @@ DIPLOMAT = [row(203857, "tt17491088", "The Diplomat", "en", ["Debora Cahn"], ["K
 
 
 def credits(directors=(), lead_cast=(), original_title="", original_language=""):
-    """What the complex model returns, turned into discriminators exactly as main.py does."""
+    """What the entity identification model returns, turned into discriminators exactly as main.py does."""
     return vi.discriminators_from_vision(
         {"known_credits": {"directors": list(directors), "lead_cast": list(lead_cast),
                            "original_title": original_title,
@@ -94,7 +94,7 @@ CASES = [
 
 
 # FASTAPI-TEXT2SQL-372. Persons: the rewrite `Person <name> born in <year>`, the namesakes read on
-# the name within a birth-year window, and what the complex model knows of the person
+# the name within a birth-year window, and what the entity identification model knows of the person
 # (``known_for``, ``department``, ``country_of_birth``). The rows are the real collisions of
 # ``text2sql-eval/check-355-homonyms-series-persons-20261108.txt`` (ids, departments, countries,
 # popularity), the same persons the evaluations 2692 to 2704 assert on; the titles are a sample of

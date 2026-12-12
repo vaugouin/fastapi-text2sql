@@ -1,6 +1,6 @@
 """Offline check of the FASTAPI-TEXT2SQL-367 second call (no API, no database).
 
-When the complex model answers `authoritative_empty` and the first pass wrote no SQL, main.py asks
+When the entity identification model answers `authoritative_empty` and the first pass wrote no SQL, main.py asks
 it once more with ``text2sql.COMPLEX_NO_QUERY_RAN_NOTE``. This checks the text2sql side: the note
 reaches the user prompt, after the cache boundary, and a call without a note sends the template
 unchanged (so the -221 path and the provider prompt cache are untouched).

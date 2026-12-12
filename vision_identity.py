@@ -220,7 +220,7 @@ def discriminator_phrase(candidate, disc, item_type: str = "movie") -> dict:
     return {"en": "", "fr": ""}
 
 
-# FASTAPI-TEXT2SQL-372. The same decision for a PERSON the complex model rewrote as
+# FASTAPI-TEXT2SQL-372. The same decision for a PERSON the entity identification model rewrote as
 # `Person <name> born in <year>`. Name plus birth year is not a key either (93 groups of living
 # persons share both: Michael Jackson 1958 is the singer and a British television executive),
 # and the model's birth year can be one or two off the base (Chris Williams 1968 for 1967, Bob

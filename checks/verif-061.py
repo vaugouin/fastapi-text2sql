@@ -15,7 +15,7 @@ Needs neither the API nor the database. Five parts:
 3. `feedback.f_record_feedback` against a fake connection: parameters in column order, Paris
    date formats, the returned id.
 4. The request id and the bypass flag: ContextVars inherited by an awaited call, as the
-   complex retry re-enters the endpoint, and isolated between two concurrent tasks.
+   entity identification retry re-enters the endpoint, and isolated between two concurrent tasks.
 5. Source checks on main.py: every Text2SQLResponse construction carries request_id, the two
    cache lookups read `intretrievefromcache`, the two write gates read `intcachebypassfeedback`,
    and the hash normalization feedback.py mirrors is still the one of the search route.
@@ -257,7 +257,7 @@ print("-- 4. ContextVars")
 
 
 async def passe_interne():
-    """The complex retry re-enters the endpoint in the same context: it reads, never resets."""
+    """The entity identification retry re-enters the endpoint in the same context: it reads, never resets."""
     return feedback.current_request_id(), feedback.cache_bypass_active()
 
 

@@ -12,7 +12,7 @@ images (qui, lui, mesure la reconnaissance, ce qu'aucun test hors ligne ne saura
 
 1. **La composition de la question.** C'est elle qui decide si une photo accompagnee de
    "qui a realise ca ?" repond a la question ou rend la fiche nue du film, defaut
-   FASTAPI-TEXT2SQL-263 deja paye une fois sur le chemin du complex mode. C'est elle aussi
+   FASTAPI-TEXT2SQL-263 deja paye une fois sur le chemin de l'identification des entites. C'est elle aussi
    qui rend la pagination gratuite : le hachage porte sur la question composee, donc la page 2
    d'une recherche nee d'une image n'est une requete ordinaire QUE SI l'identification rangee
    en cache compose la MEME question que celle qui sort du modele. Un test le verifie en

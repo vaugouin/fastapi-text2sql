@@ -204,7 +204,7 @@ def response_fields(routing_code, decline, pass_sentence, ui_language) -> dict:
             `text2sql_refusal` (Text2SQL returned no SQL and a refusal in its `error` field) or
             `unbacked_entity_literal` (the provenance guard refused a value in the SQL).
         decline: read_decline() of the last stronger-model call of this request, or None when
-            that model was not asked (the pass that follows its rewrite, or complex processing off).
+            that model was not asked (the pass that follows its rewrite, or entity identification off).
         pass_sentence: What Text2SQL wrote for the user on this pass, de-anonymized: its
             refusal on `text2sql_refusal`, its `answer` otherwise. "" when it wrote nothing.
         ui_language: The request's `ui_language`.

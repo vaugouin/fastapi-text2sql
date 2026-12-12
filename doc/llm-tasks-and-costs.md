@@ -105,7 +105,7 @@ input (priced $4 instead of $5 per million on Opus 5.5), and the entity endpoint
   of `llm_usage`, on purpose**: the evaluator's token columns, `analyze-usage-logs.py` and
   pipeline-3d sum the entries of `llm_usage` as chat calls. Do not merge them.
 - **The construction sites call `**t2s.snapshot_usage_fields()`**, which fills the three fields
-  at once; the complex retry assigns them with `setattr`. A new response site does the same.
+  at once; the entity identification retry assigns them with `setattr`. A new response site does the same.
 - **`server_time` and `cpu_time`** follow `ts` in every log written during an HTTP request:
   wall seconds since the request entered the API, and process CPU seconds meanwhile (all
   threads, so concurrent requests leak in: read medians). The `_RequestClock` middleware is
@@ -494,7 +494,7 @@ into `api_output` in `/shared/evaluation_execution/`. So:
 
 1. **Add the field to `Text2SQLResponse` and populate it.** That alone puts it in the API
    answer, in the database and in the export. Give it a default so the early-return response
-   sites (cache miss, bare-identifier fast path, complex-question retry) keep working.
+   sites (cache miss, bare-identifier fast path, entity identification retry) keep working.
 2. **Add a dedicated column only if you need to aggregate it in SQL.** The columns are a
    duplicate of what `JSON_RESULT` already holds, kept so a campaign can be sliced without
    `JSON_EXTRACT` on every row (the PHP graphs under `text2sql-eval/lib/` rely on them). That step is

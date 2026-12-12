@@ -3,7 +3,7 @@
 No API, no database. A Character_name has no resolver in entity_resolution.json: its raw value is
 substituted ("generic"). ``entity.plan_entity_resolutions`` must flag it ``is_generic`` and
 ``entity.apply_entity_resolutions`` must count it in ``generic_count``, the signal main.py reads
-to open the complex retry on an empty result instead of declaring it authoritative.
+to open the entity identification retry on an empty result instead of declaring it authoritative.
 
     uv run --no-project --with-requirements requirements.txt checks/test-generic-substitution.py
 """

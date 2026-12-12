@@ -1421,7 +1421,7 @@ def plan_entity_resolutions(
                         #
                         # Same semantics as the embeddings gate, to the letter: an exact
                         # normalized match always passes, a rejection falls through to the next
-                        # strategy and, failing that, to the raw fallback the complex-question
+                        # strategy and, failing that, to the raw fallback the entity identification
                         # retry then catches.
                         # FASTAPI-TEXT2SQL-225 and -227: the exactness escape runs on a key that
                         # neutralises the descriptors this strategy declares, then folds

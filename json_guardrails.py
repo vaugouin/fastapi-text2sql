@@ -58,7 +58,7 @@ _SCHEMAS = {
     #   {"question"|"error"|"authoritative_empty", "justification"?, "answer"?}
     # FASTAPI-TEXT2SQL-221: an authoritative empty is an answer, so it gets its own field.
     # The prompt used to signal it with an empty question, items and error, which this gate
-    # rejects: measured 2026-08-28, 13 of 17 complex retries died on that shape.
+    # rejects: measured 2026-08-28, 13 of 17 entity identification retries died on that shape.
     # Do not loosen any_of_required to accept three empty fields instead: that would admit
     # a genuinely empty output, indistinguishable from a model failure, which is what this
     # guardrail exists to catch.

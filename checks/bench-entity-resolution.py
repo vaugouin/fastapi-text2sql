@@ -84,7 +84,7 @@ came out at 93.3 where anything above 76.5 did just as well; announcing 93.3 alo
 precision. A field whose positive sample is too thin gets no recommendation at all, since on
 Collection_name 98 of 119 positives resolve through rapidfuzz and carry no vector distance, and
 the 21 that do are precisely the ones rapidfuzz missed. A false rejection
-degrades into a raw fallback, then an empty result, then the complex-question retry: expensive,
+degrades into a raw fallback, then an empty result, then the entity identification retry: expensive,
 but visible and caught. A false acceptance produces a confidently wrong answer nobody notices.
 Prefer the strict side. The retry is precisely what makes strictness affordable.
 
@@ -743,7 +743,7 @@ def best_cut(positives, negatives, higher_is_better):
     """Return the cut minimising total misclassification, both error counts kept apart.
 
     Ties break toward the strict side, because the two errors do not cost the same: a false
-    rejection is caught downstream by the complex-question retry, a false acceptance is not.
+    rejection is caught downstream by the entity identification retry, a false acceptance is not.
     """
     values = sorted({v for v in list(positives) + list(negatives)})
     if not values:

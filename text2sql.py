@@ -50,7 +50,7 @@ strtext2sqlprompttemplate = "text_to_sql.md"
 # much for the voice path. Retest with text2sql-eval/latency-text2sql-models.py before switching.
 strtext2sqlmodeldefault = "gpt-6-sol"
 
-# Complex question feature (stronger model)
+# Entity identification (stronger model)
 strcomplexquestionprompttemplate = "complex_question.md"
 # GPT-6-007 (2026-10-17, Philippe's decision): gpt-6.1-sol. Three arms on the escalated subset,
 # same prompt, same day: on the questions both escalated, gpt-6.1-sol 28/48 EN and 38/65 FR,
@@ -60,7 +60,7 @@ strcomplexquestionprompttemplate = "complex_question.md"
 # on the same questions: 7 fixed, 1 lost, 81/96 EN and 88/114 FR, about 3 s on the step.
 # gpt-6.2-astra did barely better (+9/-1) at about 3.6 times gpt-6.2-sol's cost.
 strcomplexquestionmodeldefault = "gpt-6.2-sol"
-# LLM-TASKS-002 / LLM-TASKS-012 (2026-10-17): the one-time fallback when the complex model is not
+# LLM-TASKS-002 / LLM-TASKS-012 (2026-10-17): the one-time fallback when the entity identification model is not
 # found or not accessible. It was a hardcoded gpt-4o, which OpenAI retires on 2027-01-14; it is now
 # the previous Sol, measured on the same subset (26/48 EN, 36/65 FR) and known to answer our key.
 strcomplexquestionfallbackmodel = "gpt-6-sol"
@@ -164,7 +164,7 @@ def _normalize_llm_model(model_name: str, default_value: str) -> str:
 # Per-request buffer of OpenAI prompt-cache observations, surfaced into the
 # /search/text2sql response `messages` array by main.py. Isolated per request via
 # contextvars: FastAPI runs each request in its own task, which copies the context,
-# so concurrent requests never mix events. The complex-question retry re-enters the
+# so concurrent requests never mix events. The entity identification retry re-enters the
 # endpoint in the SAME task/context, so it shares this buffer on purpose (main.py
 # only resets it for the outer call, keyed on complex_question_already_resolved).
 _prompt_cache_events: "contextvars.ContextVar" = contextvars.ContextVar(
@@ -195,7 +195,7 @@ def drain_prompt_cache_events() -> list:
 # threw the rest of the usage object away, so the output bill was unmeasured, and on a
 # reasoning model (GPT-6) the reasoning tokens, billed at the OUTPUT price, were invisible.
 # Same lifecycle as the cache buffer: reset once by the outer request, shared with the
-# complex-question retry, which re-enters the endpoint in the same context, so a retried
+# entity identification retry, which re-enters the endpoint in the same context, so a retried
 # request reports the calls of both passes. Unlike the cache buffer it is never drained,
 # only read, because the inner pass ends before the outer one and must not empty it.
 _llm_usage: "contextvars.ContextVar" = contextvars.ContextVar("llm_usage", default=None)
@@ -323,7 +323,7 @@ def _add_llm_usage(usage, label, model_norm, prompt_tokens, cached_tokens,
 # (`flex_processing`): billed at Batch API rates, half the standard price on the GPT-6 line, but
 # slower, and refused with a 429 "Resource Unavailable" (not billed) when OpenAI lacks capacity.
 # Same lifecycle as the two buffers above: set by the outer request, inherited by the
-# complex-question retry, copied into worker threads by asyncio.to_thread.
+# entity identification retry, copied into worker threads by asyncio.to_thread.
 _flex_processing: "contextvars.ContextVar" = contextvars.ContextVar("flex_processing", default=False)
 # Flex is offered on the reasoning lines only; gpt-4o and gpt-4.1 are not on OpenAI's Flex list.
 # The o-series is left out too: it goes through the Responses API route first, which stays at
@@ -413,8 +413,8 @@ def flex_processing_enabled() -> bool:
 
 # 2026-11-17: the GPT-6.2 line refuses Flex with a 400 ("This model does not support
 # service_tier=flex. Use background=true with background_options.completion_window instead."),
-# seen on every complex-question call of the first 6.2 campaign. A 400 is not retried by
-# _openai_flex_call, so the whole complex step failed. These models go to the standard tier.
+# seen on every entity identification call of the first 6.2 campaign. A 400 is not retried by
+# _openai_flex_call, so the whole entity identification step failed. These models go to the standard tier.
 _FLEX_UNSUPPORTED_MODEL_PREFIXES = ("gpt-6.2-",)
 
 
@@ -765,7 +765,7 @@ _REASONING_MODEL_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
 # Per-task effort TIER, resolved to a provider value by _resolve_reasoning_effort below.
 # Deliberately conservative: the tasks on the 100 % path get the cheapest setting, because
 # the API's p50 is 5.45 s end to end and there is no room for a thinking budget there. Only
-# the complex-question pair, which fires on ~1 % of requests, is allowed to spend.
+# the entity identification pair, which fires on ~1 % of requests, is allowed to spend.
 #
 # `vision_identification` (FASTAPI-TEXT2SQL-114) starts at the cheapest setting on purpose:
 # raise it only if recognition weakens on the twenty-image bench. Its row costing ~4 cents a
@@ -1175,7 +1175,7 @@ def _call_chat_llm(*, model: str, system_prompt: str, user_prompt: str, temperat
 
 
 def _complex_question_temperature(model: str) -> float:
-    """Return a model-compatible temperature for complex-question resolution.
+    """Return a model-compatible temperature for entity identification.
 
     Since FASTAPI-TEXT2SQL-231 the value returned here is simply ignored for reasoning
     models: `_openai_sampling_kwargs` omits `temperature` for the whole o-series and
@@ -1512,7 +1512,7 @@ def f_classify_result_intent(user_question: str, allowed_entities, strmodel: str
 
 def f_resolve_complex_question(user_question: str, strcomplexquestionmodel: str = "default",
                                context_note: str = ""):
-    """Rewrite a complex, non-anonymized question into a simpler question for Text-to-SQL.
+    """Entity identification: rewrite a non-anonymized question into a simpler question for Text-to-SQL.
 
     ``context_note`` (FASTAPI-TEXT2SQL-367) is appended after the filled template, below the
     cache boundary, so the provider prompt cache keeps the whole instruction prefix. It tells
@@ -1523,7 +1523,7 @@ def f_resolve_complex_question(user_question: str, strcomplexquestionmodel: str 
 
     model_to_use = _normalize_llm_model(strcomplexquestionmodel, strcomplexquestionmodeldefault)
     temperature_to_use = _complex_question_temperature(model_to_use)
-    print("Complex question LLM model:", model_to_use)
+    print("Entity identification LLM model:", model_to_use)
 
     try:
         try:
@@ -1531,7 +1531,7 @@ def f_resolve_complex_question(user_question: str, strcomplexquestionmodel: str 
             if context_note:
                 formatted_prompt = formatted_prompt.rstrip() + "\n\n" + context_note.strip() + "\n"
         except Exception as format_error:
-            print(f"Error formatting complex question prompt template: {str(format_error)}")
+            print(f"Error formatting entity identification prompt template: {str(format_error)}")
             print(f"User question: '{user_question}'")
             return {"error": f"Prompt formatting failed: {str(format_error)}"}
 
@@ -1557,7 +1557,7 @@ def f_resolve_complex_question(user_question: str, strcomplexquestionmodel: str 
                 )
             ):
                 # LLM-TASKS-002: say that it fired, it was silent until then.
-                print(f"Complex question model {model_to_use} unavailable ({msg[:160]}); "
+                print(f"Entity identification model {model_to_use} unavailable ({msg[:160]}); "
                       f"falling back once to {strcomplexquestionfallbackmodel}.")
                 try:
                     json_content = _call_chat_llm(
@@ -1588,22 +1588,22 @@ def f_resolve_complex_question(user_question: str, strcomplexquestionmodel: str 
         try:
             parsed = json.loads(cleaned_content)
         except json.JSONDecodeError as json_error:
-            print(f"JSON parsing error in complex question resolution: {str(json_error)}")
+            print(f"JSON parsing error in entity identification: {str(json_error)}")
             return {"error": f"JSON parsing failed: {str(json_error)}", "raw_content": json_content}
         # JSON guardrail (FASTAPI-TEXT2SQL-038): validate the output shape.
         ok, guard_error = json_guardrails.validate_llm_json(parsed, "complex_question")
         if not ok:
-            print(f"JSON guardrail failed in complex question resolution: {guard_error}")
+            print(f"JSON guardrail failed in entity identification: {guard_error}")
             return {"error": f"JSON guardrail: {guard_error}", "raw_content": json_content}
         return parsed
 
     except Exception as e:
-        print(f"Error in complex question resolution: {str(e)}")
+        print(f"Error in entity identification: {str(e)}")
         return {"error": str(e)}
 
 
 def f_build_retry_question_from_reasoning(resolved: dict) -> str:
-    """Convert structured complex-question reasoning output into a retry question string."""
+    """Convert structured entity identification output into a retry question string."""
     try:
         if not isinstance(resolved, dict):
             return ""
@@ -1635,7 +1635,7 @@ def f_build_retry_question_from_reasoning(resolved: dict) -> str:
             # The title WITHOUT its parenthesised year, because the single-item patterns below
             # state the year themselves: `Movie Blade Runner (1982) released in 1982` was what
             # this branch produced, and the redundancy only stayed invisible because the branch
-            # is nearly dead on the complex-retry path (the stronger model almost always fills
+            # is nearly dead on the entity identification retry path (the stronger model almost always fills
             # `question`, so `base_q` is not empty and this code is skipped). The vision
             # pre-stage of FASTAPI-TEXT2SQL-114 never fills `question`, so it exercises this
             # branch on every lone photo. The list branch below keeps the parenthesised form,
@@ -1708,7 +1708,7 @@ _IDENTITY_SEED_TYPES = {
 
 
 def f_build_identity_retry_seed(resolved: dict, retry_question: str) -> "dict | None":
-    """Seed the complex retry with the entity the resolver already typed (FASTAPI-TEXT2SQL-300).
+    """Seed the entity identification retry with the entity the resolver already typed (FASTAPI-TEXT2SQL-300).
 
     Returns None unless the retry is an IDENTITY lookup: exactly one item, of a seedable
     type, and a retry question that starts with that type's pattern word (`Serie Sherlock`
@@ -1802,7 +1802,7 @@ def f_retry_question_drops_intent(
     FASTAPI-TEXT2SQL-263. Not every rewrite is a loss. `Marion Morrison` -> `Person John
     Wayne` keeps the intention and serves it better, and `guess the movie with a rosebud` ->
     `Movie Citizen Kane (1941)` IS the answer, in entity-card form, which is exactly what the
-    complex-question prompt exists to produce. But `In which city the action of movie Pulp
+    entity identification prompt exists to produce. But `In which city the action of movie Pulp
     Fiction takes place?` -> `Movie Pulp Fiction (1994)` REPLACES the question, and the API
     then answers something nobody asked, with no error and no signal. That is the one failure
     mode `data/complex_question.md` tells the model never to produce, applied to questions
@@ -1865,7 +1865,7 @@ _COMPLEX_PERSON_IDENTITY_PATTERN = re.compile(
 
 
 def f_build_complex_identity_target(resolved, retry_question: str):
-    """The work a complex rewrite identifies, for the homonym check of the retry (-355).
+    """The work an entity identification rewrite identifies, for the homonym check of the retry (-355).
 
     Returns ``{"type": "movie"|"serie"|"person", "title", "year", "known_credits"}`` when the rewritten
     question is ONE identity lookup and the model gave at least one credit, else None. The
@@ -1911,7 +1911,7 @@ COMPLEX_NO_QUERY_RAN_NOTE = (
 
 def f_resolve_complex_question_retry_payload(user_question: str, strcomplexquestionmodel: str = "default",
                                              context_note: str = ""):
-    """Resolve a complex question and package the retry payload used by the API flow."""
+    """Run entity identification and package the retry payload used by the API flow."""
     resolved_complex = f_resolve_complex_question(user_question, strcomplexquestionmodel,
                                                   context_note=context_note)
     retry_question = f_build_retry_question_from_reasoning(resolved_complex)
@@ -1982,7 +1982,7 @@ VISION_CONFIDENCE_MARGIN = 0.20
 VISION_MAX_CANDIDATES = 5
 
 # The item types the composer knows how to phrase. Same vocabulary as complex_question.md,
-# deliberately: f_build_retry_question_from_reasoning is shared with the complex-retry path.
+# deliberately: f_build_retry_question_from_reasoning is shared with the entity identification retry path.
 _VISION_ITEM_TYPES = (
     "movie", "serie", "person", "collection", "topic",
     "company", "network", "location", "other",
@@ -2188,7 +2188,7 @@ def _normalize_known_credits(raw) -> dict:
         "original_title": str(raw.get("original_title") or "").strip(),
         "original_language": str(raw.get("original_language") or "").strip().lower()[:2],
     }
-    # FASTAPI-TEXT2SQL-372: what the complex model knows of a PERSON it rewrote as
+    # FASTAPI-TEXT2SQL-372: what the entity identification model knows of a PERSON it rewrote as
     # `Person <name> born in <year>`. Absent from a work's block, so a vision item is unchanged.
     person = {
         "known_for": _names(raw.get("known_for"), 3),
@@ -2330,7 +2330,7 @@ def compose_vision_question(payload, user_question: str = "", ui_language: str =
     Two shapes, one per case of the ticket:
 
     - **Photo alone.** ``f_build_retry_question_from_reasoning`` composes the canonical
-      identity question, exactly as it does for the complex-question retry: ``Movie Blade
+      identity question, exactly as it does for the entity identification retry: ``Movie Blade
       Runner released in 1982``, or a list when several candidates are close.
     - **Photo plus a question.** The user's own question is kept and the identified entity is
       substituted into it, so ``who directed this film?`` becomes ``who directed the movie

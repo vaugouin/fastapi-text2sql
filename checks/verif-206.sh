@@ -1,6 +1,6 @@
 #!/bin/sh
 # Verifie la mesure de correspondance d'entites (FASTAPI-TEXT2SQL-206) et, au passage,
-# l'anomalie de reprise complexe (FASTAPI-TEXT2SQL-208).
+# l'anomalie de reprise d'identification des entites (FASTAPI-TEXT2SQL-208).
 #
 # TROIS QUESTIONS, TROIS REGIONS DE LA DISTRIBUTION
 #   Bogart    le temoin : un nom correctement ecrit, resolu en rapidfuzz, ratio proche de 100.

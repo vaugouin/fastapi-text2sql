@@ -24,7 +24,7 @@ None of these produced any signal. A wrong answer stated with confidence is the 
 nobody notices, which is what makes it worse than an empty one.
 
 **The two errors do not cost the same, and that asymmetry decides the direction of the cursor.**
-A false rejection degrades into a raw fallback, then an empty result, then the complex-question
+A false rejection degrades into a raw fallback, then an empty result, then the entity identification
 retry (FASTAPI-TEXT2SQL-156): expensive in latency and tokens, but visible and caught. A false
 acceptance produces a confidently wrong answer nobody sees. Prefer the strict side. The retry is
 precisely what makes strictness affordable, and the two mechanisms are complements: while the

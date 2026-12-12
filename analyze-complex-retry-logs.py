@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Count, and classify, the empty results the no-results complex retry declines to rescue.
+"""Count, and classify, the empty results the no-results entity identification retry declines to rescue.
 
 Why this exists (FASTAPI-TEXT2SQL-156). Since 1.1.17, `can_retry_no_results` in `main.py`
 ends with `and bool(ambiguous_question_for_text2sql)`. The intent is right: a well-formed
@@ -7,7 +7,7 @@ query that legitimately returns 0 rows must not be masked by a memory-fabricated
 The signal is wrong: `ambiguous` is only 1 when a `{{placeholder}}` SURVIVES in the final
 SQL, and the raw-fallback branch removes the placeholder by substituting the user's own
 words. So the flag drops to 0 at the exact moment resolution failed, and the guard blocks
-a recoverable empty. The 1.1.17 evaluation measured the cost: complex invocations
+a recoverable empty. The 1.1.17 evaluation measured the cost: entity identification invocations
 collapsed 47 to 4, `empty_result` failures tripled.
 
 Before widening the trigger, measure. This reads the retained usage logs and splits every
@@ -158,7 +158,7 @@ def classify(response: dict) -> str:
 
 def main():
     """Walk the logs, tally the outcomes and print the report."""
-    parser = argparse.ArgumentParser(description="Measure the no-results complex-retry guard (FASTAPI-TEXT2SQL-156).")
+    parser = argparse.ArgumentParser(description="Measure the no-results entity identification retry guard (FASTAPI-TEXT2SQL-156).")
     parser.add_argument("logs_dir", nargs="?", default="logs", help="Log directory (default: ./logs).")
     parser.add_argument("--archives", action="store_true", help="Also read logs/archive/<YYYYMM>.tar.gz.")
     parser.add_argument("--by-version", action="store_true", help="Split every figure per API version.")
@@ -286,9 +286,9 @@ def main():
         print()
         print(f"=== {version} ===")
         print(f"  text2sql calls                        {c['calls']:>6}")
-        print(f"    complex mode off (cannot trigger)   {c['complex_disabled']:>6}")
-        print(f"    complex mode on                     {c['complex_enabled']:>6}")
-        print(f"      complex model actually used       {c['complex_used']:>6}")
+        print(f"    entity identification off (no retry){c['complex_disabled']:>6}")
+        print(f"    entity identification on            {c['complex_enabled']:>6}")
+        print(f"      entity identification model used  {c['complex_used']:>6}")
         print(f"      dropped a clause (any outcome)    {c['dropped_any']:>6}  <- answer wider than the question")
         print(f"        responses carrying the field    {c['dropped_field_present']:>6}  <- if 0, the line above is meaningless")
         print(f"      empty result on page 1            {c['empty_page1']:>6}")
