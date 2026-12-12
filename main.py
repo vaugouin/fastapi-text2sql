@@ -11881,6 +11881,185 @@ async def get_job(job: str, ui_language: Optional[str] = "en", collection: Optio
         conn.close()
 
 
+# Image and video galleries of a web front. Each read-model work, person, company, network
+# and collection has its TMDb images in a T_WC_T2S_*_IMAGE table (process 76 copies them for
+# the read-model records only); kind -> (image table, key column, SELECT of the owner giving
+# ID, the key of its images, and NAME). The id of a collection is ID_T2S_COLLECTION, while
+# its images are keyed by the TMDb id, ID_RECORD of a 'collection' row.
+_IMAGE_OWNERS = {
+    "movie": ("T_WC_T2S_MOVIE_IMAGE", "ID_MOVIE",
+              "SELECT ID_MOVIE AS ID, MOVIE_TITLE AS NAME FROM T_WC_T2S_MOVIE WHERE ID_MOVIE = %s AND COALESCE(DELETED, 0) = 0"),
+    "serie": ("T_WC_T2S_SERIE_IMAGE", "ID_SERIE",
+              "SELECT ID_SERIE AS ID, SERIE_TITLE AS NAME FROM T_WC_T2S_SERIE WHERE ID_SERIE = %s AND COALESCE(DELETED, 0) = 0"),
+    "person": ("T_WC_T2S_PERSON_IMAGE", "ID_PERSON",
+               "SELECT ID_PERSON AS ID, PERSON_NAME AS NAME FROM T_WC_T2S_PERSON WHERE ID_PERSON = %s AND COALESCE(DELETED, 0) = 0"),
+    "company": ("T_WC_T2S_COMPANY_IMAGE", "ID_COMPANY",
+                "SELECT ID_COMPANY AS ID, COMPANY_NAME AS NAME FROM T_WC_T2S_COMPANY WHERE ID_COMPANY = %s"),
+    "network": ("T_WC_T2S_NETWORK_IMAGE", "ID_NETWORK",
+                "SELECT ID_NETWORK AS ID, NETWORK_NAME AS NAME FROM T_WC_T2S_NETWORK WHERE ID_NETWORK = %s"),
+    "collection": ("T_WC_T2S_COLLECTION_IMAGE", "ID_COLLECTION",
+                   "SELECT ID_RECORD AS ID, COLLECTION_NAME AS NAME, COLLECTION_NAME_FR AS NAME_FR FROM T_WC_T2S_COLLECTION"
+                   " WHERE ID_T2S_COLLECTION = %s AND COLLECTION_SOURCE = 'collection' AND COALESCE(DELETED, 0) = 0"),
+}
+_IMAGE_TYPES = ("all", "poster", "backdrop", "logo", "profile", "still")
+
+
+def _gallery_filters(image_type, lang):
+    """Check the type and language filters of an image gallery (400 when invalid)."""
+    image_type = (image_type or "all").strip().lower()
+    if image_type not in _IMAGE_TYPES:
+        raise HTTPException(status_code=400, detail=f"image_type must be one of {', '.join(_IMAGE_TYPES)}")
+    lang = (lang or "").strip().lower()
+    if lang and not re.fullmatch(r"[a-z]{2}", lang):
+        raise HTTPException(status_code=400, detail="lang must be two letters")
+    return image_type, lang
+
+
+def _gallery_images(cursor, table, where, params, image_type, lang):
+    """The images of one owner, best first within each type, as the galleries showed them:
+    soft-deleted rows and empty paths left out; with a language, the images in that language
+    and those without one (a backdrop has no text)."""
+    sql = (f"SELECT TYPE_IMAGE, IMAGE_PATH, WIDTH, HEIGHT FROM {table} WHERE {where}"
+           " AND COALESCE(DELETED, 0) = 0 AND IMAGE_PATH IS NOT NULL AND IMAGE_PATH <> ''")
+    params = tuple(params)
+    if image_type != "all":
+        sql += " AND TYPE_IMAGE = %s"
+        params += (image_type,)
+    if lang:
+        sql += " AND (LANG = %s OR LANG IS NULL OR LANG = '')"
+        params += (lang,)
+    return _page_rows(cursor, sql + " ORDER BY TYPE_IMAGE, DISPLAY_ORDER, ID_ROW", params)
+
+
+def _gallery_response(usage_name, result, images):
+    result = {**result, "total": len(images), "images": images}
+    logs.log_usage(usage_name, {k: v for k, v in result.items() if k != "images"}, strapiversion)
+    return result
+
+
+@app.get("/images/season/{id_serie}/{season_number}", summary="Image gallery of a TV season", response_class=RoundedJSONResponse)
+async def get_season_images(id_serie: int, season_number: int, image_type: Optional[str] = "all", lang: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return the TMDb images of one season of a read-model series (TYPE_IMAGE, IMAGE_PATH,
+    WIDTH, HEIGHT), filtered like GET /images/{kind}/{id}. An unknown season answers 404."""
+    image_type, lang = _gallery_filters(image_type, lang)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            found = _page_rows(cursor, "SELECT ID_SEASON, SEASON_TITLE AS NAME FROM T_WC_T2S_SEASON WHERE ID_SERIE = %s AND SEASON_NUMBER = %s AND COALESCE(DELETED, 0) = 0", (id_serie, season_number))
+            if not found:
+                raise HTTPException(status_code=404, detail=f"Season {season_number} of series {id_serie} not found")
+            images = _gallery_images(cursor, "T_WC_T2S_SEASON_IMAGE", "ID_SERIE = %s AND ID_SEASON = %s", (id_serie, found[0]["ID_SEASON"]), image_type, lang)
+        return _gallery_response("images_season", {"kind": "season", "ID_SERIE": id_serie, "SEASON_NUMBER": season_number, "NAME": found[0]["NAME"], "image_type": image_type, "lang": lang}, images)
+    finally:
+        conn.close()
+
+
+@app.get("/images/episode/{id_serie}/{season_number}/{episode_number}", summary="Image gallery of a TV episode", response_class=RoundedJSONResponse)
+async def get_episode_images(id_serie: int, season_number: int, episode_number: int, image_type: Optional[str] = "all", lang: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return the TMDb images of one episode of a read-model series (the stills, mostly),
+    filtered like GET /images/{kind}/{id}. An unknown episode answers 404."""
+    image_type, lang = _gallery_filters(image_type, lang)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            found = _page_rows(cursor, "SELECT ID_SEASON, ID_EPISODE, EPISODE_TITLE AS NAME FROM T_WC_T2S_EPISODE WHERE ID_SERIE = %s AND SEASON_NUMBER = %s AND EPISODE_NUMBER = %s AND COALESCE(DELETED, 0) = 0", (id_serie, season_number, episode_number))
+            if not found:
+                raise HTTPException(status_code=404, detail=f"Episode {season_number}x{episode_number} of series {id_serie} not found")
+            images = _gallery_images(cursor, "T_WC_T2S_EPISODE_IMAGE", "ID_SERIE = %s AND ID_SEASON = %s AND ID_EPISODE = %s", (id_serie, found[0]["ID_SEASON"], found[0]["ID_EPISODE"]), image_type, lang)
+        return _gallery_response("images_episode", {"kind": "episode", "ID_SERIE": id_serie, "SEASON_NUMBER": season_number, "EPISODE_NUMBER": episode_number, "NAME": found[0]["NAME"], "image_type": image_type, "lang": lang}, images)
+    finally:
+        conn.close()
+
+
+@app.get("/images/{kind}/{id}", summary="Image gallery of a movie, series, person, company, network or collection", response_class=RoundedJSONResponse)
+async def get_images(kind: str, id: int, ui_language: Optional[str] = "en", image_type: Optional[str] = "all", lang: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return what the image gallery of a web front shows: the TMDb images of one read-model
+    record (TYPE_IMAGE, IMAGE_PATH, WIDTH, HEIGHT), grouped by type, best first. kind is movie,
+    serie, person, company, network or collection (id: ID_T2S_COLLECTION, as /collections);
+    image_type keeps one type (poster, backdrop, logo, profile, still; default all); lang
+    keeps the images in that language and those without one. NAME names the owner, in French
+    for a French collection page when it has a French name. An unknown kind answers 400, a
+    record outside the read-model 404."""
+    if kind not in _IMAGE_OWNERS:
+        raise HTTPException(status_code=400, detail=f"kind must be one of {', '.join(_IMAGE_OWNERS)}")
+    ui_language = normalize_ui_language(ui_language)
+    image_type, lang = _gallery_filters(image_type, lang)
+    table, key, owner_sql = _IMAGE_OWNERS[kind]
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            found = _page_rows(cursor, owner_sql + " LIMIT 1", (id,))
+            if not found:
+                raise HTTPException(status_code=404, detail=f"{kind} {id} not found")
+            owner = found[0]
+            images = _gallery_images(cursor, table, f"{key} = %s", (owner["ID"],), image_type, lang)
+        name = (owner.get("NAME_FR") if ui_language == "fr" else None) or owner.get("NAME")
+        return _gallery_response("images", {"kind": kind, "id": id, "NAME": name, "image_type": image_type, "lang": lang}, images)
+    finally:
+        conn.close()
+
+
+# Video galleries: kind -> (video table, key column, SELECT of the owner). Only YouTube
+# videos are listed, the player of a web front being the YouTube embed.
+_VIDEO_OWNERS = {
+    "movie": ("T_WC_T2S_MOVIE_VIDEO", "ID_MOVIE", _IMAGE_OWNERS["movie"][2]),
+    "serie": ("T_WC_T2S_SERIE_VIDEO", "ID_SERIE", _IMAGE_OWNERS["serie"][2]),
+}
+
+
+@app.get("/videos/youtube/{video_key}", summary="The read-model work a YouTube video belongs to", response_class=RoundedJSONResponse)
+async def get_youtube_video(video_key: str, api_key: str = Depends(get_api_key)):
+    """Return the movie or series a YouTube video key belongs to, for the player page of a
+    web front (VIDEO_KEY, VIDEO_NAME, VIDEO_TYPE, CONTENT_TYPE movie or serie, ID, NAME). A key
+    that is not 11 YouTube characters answers 400, a key no read-model work has 404."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_key or ""):
+        raise HTTPException(status_code=400, detail="video_key must be an 11-character YouTube key")
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            for kind, (table, key, owner_sql) in _VIDEO_OWNERS.items():
+                found = _page_rows(cursor, f"SELECT {key} AS ID, VIDEO_NAME, VIDEO_TYPE FROM {table} WHERE VIDEO_KEY = %s AND COALESCE(DELETED, 0) = 0 LIMIT 1", (video_key,))
+                if found:
+                    owner = _page_rows(cursor, owner_sql, (found[0]["ID"],))
+                    result = {"VIDEO_KEY": video_key, "VIDEO_NAME": found[0]["VIDEO_NAME"], "VIDEO_TYPE": found[0]["VIDEO_TYPE"],
+                              "CONTENT_TYPE": kind, "ID": found[0]["ID"], "NAME": owner[0]["NAME"] if owner else None}
+                    logs.log_usage("videos_youtube", result, strapiversion)
+                    return result
+        raise HTTPException(status_code=404, detail=f"Video {video_key} not found")
+    finally:
+        conn.close()
+
+
+@app.get("/videos/{kind}/{id}", summary="Video gallery of a movie or series", response_class=RoundedJSONResponse)
+async def get_videos(kind: str, id: int, lang: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return what the video gallery of a web front shows: the YouTube videos of one
+    read-model movie or series (VIDEO_KEY, VIDEO_NAME, VIDEO_TYPE, OFFICIAL), official ones
+    first, then in TMDb order; lang keeps the videos in that language and those without one.
+    An unknown kind answers 400, a work outside the read-model 404."""
+    if kind not in _VIDEO_OWNERS:
+        raise HTTPException(status_code=400, detail=f"kind must be one of {', '.join(_VIDEO_OWNERS)}")
+    _, lang = _gallery_filters("all", lang)
+    table, key, owner_sql = _VIDEO_OWNERS[kind]
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            found = _page_rows(cursor, owner_sql, (id,))
+            if not found:
+                raise HTTPException(status_code=404, detail=f"{kind} {id} not found")
+            sql = (f"SELECT VIDEO_KEY, VIDEO_NAME, VIDEO_TYPE, OFFICIAL FROM {table} WHERE {key} = %s"
+                   " AND COALESCE(DELETED, 0) = 0 AND VIDEO_SITE = 'YouTube' AND VIDEO_KEY IS NOT NULL AND VIDEO_KEY <> ''")
+            params = (id,)
+            if lang:
+                sql += " AND (LANG = %s OR LANG IS NULL OR LANG = '')"
+                params += (lang,)
+            videos = _page_rows(cursor, sql + " ORDER BY OFFICIAL DESC, DISPLAY_ORDER, ID_ROW", params)
+        result = {"kind": kind, "id": id, "NAME": found[0]["NAME"], "lang": lang, "total": len(videos)}
+        logs.log_usage("videos", result, strapiversion)
+        return {**result, "videos": videos}
+    finally:
+        conn.close()
+
+
 # Index pages of a web front: kind -> (FROM clause, columns, searched columns, order, order
 # of a French page when the names are sorted, None when the order is not by name).
 # NAME is the name in the page language when a French twin exists (localize_row); the

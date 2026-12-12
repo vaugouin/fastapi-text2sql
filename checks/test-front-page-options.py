@@ -286,4 +286,31 @@ for call, label in ((lambda: page_ns["get_language"]("english", api_key=None), "
     except LookupHTTPException as exc:
         ok(exc.status_code == (400 if "400" in label else 404), label)
 
+# --- /images/..., /videos/...: the image and video galleries ------------------------------------
+import re as _re
+media_cur = FakeCursor([
+    ("FROM T_WC_T2S_COLLECTION WHERE", [{"ID": 2344, "NAME": "The Matrix Collection", "NAME_FR": "Matrix - La Collection"}]),
+    ("FROM T_WC_T2S_COLLECTION_IMAGE", [{"TYPE_IMAGE": "poster", "IMAGE_PATH": "/a.jpg", "WIDTH": 1000, "HEIGHT": 1500}]),
+    ("FROM T_WC_T2S_MOVIE_VIDEO WHERE VIDEO_KEY", []),
+    ("FROM T_WC_T2S_SERIE_VIDEO WHERE VIDEO_KEY", [{"ID": 1399, "VIDEO_NAME": "Trailer", "VIDEO_TYPE": "Trailer"}]),
+    ("FROM T_WC_T2S_SERIE WHERE", [{"ID": 1399, "NAME": "Game of Thrones"}]),
+    ("FROM T_WC_T2S_SEASON WHERE", []),
+])
+page_ns.update(re=_re, logs=type("L", (), {"log_usage": staticmethod(lambda *a: None)}), strapiversion="test",
+               normalize_ui_language=lambda l: l if l in ("en", "fr") else "en", get_db_connection=lambda: LookupConn(media_cur))
+answer = asyncio.run(page_ns["get_images"]("collection", 17, ui_language="fr", image_type="poster", lang="FR", api_key=None))
+ok(answer["NAME"] == "Matrix - La Collection" and answer["total"] == 1 and answer["lang"] == "fr", "collection gallery: French name, one poster")
+ok("ID_COLLECTION = %s" in media_cur.asked[-1] and "TYPE_IMAGE = %s" in media_cur.asked[-1] and "LANG = %s OR LANG IS NULL" in media_cur.asked[-1], "collection images read by the TMDb id, type and language filtered")
+answer = asyncio.run(page_ns["get_youtube_video"]("abcdefghijk", api_key=None))
+ok(answer["CONTENT_TYPE"] == "serie" and answer["ID"] == 1399 and answer["NAME"] == "Game of Thrones", "a YouTube key found on a series after the movies")
+for call, label in ((lambda: page_ns["get_images"]("planet", 1, api_key=None), "an unknown image kind answers 400"),
+                    (lambda: page_ns["get_images"]("movie", 1, image_type="huge", api_key=None), "an unknown image type answers 400"),
+                    (lambda: page_ns["get_youtube_video"]("short", api_key=None), "a malformed YouTube key answers 400"),
+                    (lambda: page_ns["get_season_images"](1399, 99, api_key=None), "an unknown season answers 404")):
+    try:
+        asyncio.run(call())
+        ok(False, label)
+    except LookupHTTPException as exc:
+        ok(exc.status_code == (400 if "400" in label else 404), label)
+
 print(f"OK: {checks} checks")
