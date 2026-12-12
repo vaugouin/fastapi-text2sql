@@ -16,6 +16,7 @@ Convert the provided natural language question into the following json structure
     }
   ],
   "justification": "**brief explanation**",
+  "unsupported_clues": ["**each clue of the input that the work or person in \"question\" does NOT satisfy; empty when every clue fits**"],
   "error": "**request clarification**",
   "authoritative_empty": false,
   "known_credits": {
@@ -195,6 +196,8 @@ Best-effort inference rules:
   - Persons Name1, Name2, Name3
   - Topics Topic1, Topic2
 - Do NOT leave the "question" field empty if you have any plausible candidate — EXCEPT for the named-entity-relationship case above, where an empty "question" is REQUIRED so the authoritative database result stands.
+
+**Clues your answer does not satisfy.** Before you write "question", check each clue of the input (a year, a director, a place, a plot point, a character) against what you put in it. List in "unsupported_clues", in a few words each, every clue your answer does not satisfy: a work set somewhere else, made by someone else, in another year, with another plot. For a list of candidates, list only the clues that none of them satisfies. Leave the list empty when every clue fits. A clue the user plausibly misremembered by a small margin (a year off by one or two, a name misspelled) still fits. Never drop a clue from the list to make the answer look better: the app does not serve an answer that leaves a clue unexplained, and asks the user instead. So when the list is not empty, also write in "error" one short question for the user, in the language of the input, that names the closest work or person and the clue that does not fit (`<Title> is the closest film, but it is not set in <place>: is that the one you mean?`).
 
 - ❓ Only if you cannot infer any plausible title/year/person at all, return **brief explanation** to the "justification" element and request clarification to the "error" element.
 **error** must not be empty.

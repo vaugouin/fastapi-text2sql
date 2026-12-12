@@ -5224,6 +5224,23 @@ async def search_text2sql(
         ))
         position_counter += 1
 
+        # FASTAPI-TEXT2SQL-442: the model named a work or person and, in the same answer, the
+        # clues it does not satisfy; text2sql withheld the guess. Said here, with the guess, so
+        # the log shows what was not served and why.
+        if retry_payload.get("unsupported_clues"):
+            _guessed = ""
+            if isinstance(resolved_complex, dict):
+                _guessed = str(resolved_complex.get("guessed_question") or "")
+            messages.append(TextMessage(
+                position=position_counter,
+                text=(
+                    f"Entity identification guessed '{_guessed}' but listed clues it does not "
+                    f"satisfy ({'; '.join(retry_payload['unsupported_clues'])}); the guess is not "
+                    "served and the user is asked to clarify."
+                )
+            ))
+            position_counter += 1
+
         # FASTAPI-TEXT2SQL-221: dire le vide plutot que de le taire. Sans cette ligne le
         # cas se lisait comme une erreur de garde-fou, et rien ne distinguait un modele
         # qui confirme delibererement le resultat vide d'un modele qui a echoue.

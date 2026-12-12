@@ -1909,11 +1909,65 @@ COMPLEX_NO_QUERY_RAN_NOTE = (
 )
 
 
+def _normalize_unsupported_clues(raw) -> list:
+    """Clean the ``unsupported_clues`` of an entity identification answer into a list of texts.
+
+    The field is not typed in json_guardrails on purpose, like ``known_credits``: a malformed
+    value must not cost the whole answer. A lone string counts as one clue; anything else that
+    is not a list of non-empty texts counts as no clue, which leaves the answer as it was before
+    the field existed."""
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+    return [re.sub(r"\s+", " ", c).strip() for c in raw if isinstance(c, str) and c.strip()]
+
+
+def f_apply_unsupported_clues_guard(resolved):
+    """Turn a guess the model itself says does not fit into a question back to the user.
+
+    FASTAPI-TEXT2SQL-442. "The 1973 mafia film by Martin Scorsese set in Naples, about a Russian
+    hitman" describes a film that was never made (an internet meme). The stronger model answered
+    `Movie Mean Streets (1973)` with the justification "it is not set in Naples and is not about
+    a Russian hitman", and the pipeline, which reads the question line only, served the card.
+    Measured on gpt-6.2-sol, the model in service, on 2026-12-12: the French wording failed this
+    way twice out of two, the English one declined twice. A wording rule in the prompt depends on
+    the model; this field does not: the model lists the clues its answer leaves unexplained, and
+    a non-empty list means the answer is not served, whatever the question line says.
+
+    Returns ``(resolved, clues)``. With no clue, or no question to withhold (an error, an
+    authoritative empty), ``resolved`` is returned unchanged. Otherwise a copy where the question
+    and the items are emptied, the guessed question is kept in ``guessed_question`` for the log,
+    and ``error`` holds the model's own question back, or its justification when it wrote none,
+    so question_decline reads it as a clarification.
+    """
+    if not isinstance(resolved, dict):
+        return resolved, []
+    clues = _normalize_unsupported_clues(resolved.get("unsupported_clues"))
+    guessed = str(resolved.get("question") or "").strip()
+    if not clues or not guessed or resolved.get("authoritative_empty"):
+        return resolved, []
+    guarded = dict(resolved)
+    guarded["guessed_question"] = guessed
+    guarded["question"] = ""
+    guarded["items"] = []
+    guarded["unsupported_clues"] = clues
+    back = re.sub(r"\s+", " ", str(resolved.get("error") or "")).strip()
+    if not back:
+        back = re.sub(r"\s+", " ", str(resolved.get("justification") or "")).strip()
+    if not back:
+        back = "The closest match does not fit: " + "; ".join(clues) + "."
+    guarded["error"] = back
+    return guarded, clues
+
+
 def f_resolve_complex_question_retry_payload(user_question: str, strcomplexquestionmodel: str = "default",
                                              context_note: str = ""):
     """Run entity identification and package the retry payload used by the API flow."""
     resolved_complex = f_resolve_complex_question(user_question, strcomplexquestionmodel,
                                                   context_note=context_note)
+    # FASTAPI-TEXT2SQL-442: a guess with clues it does not satisfy is never retried.
+    resolved_complex, unsupported_clues = f_apply_unsupported_clues_guard(resolved_complex)
     retry_question = f_build_retry_question_from_reasoning(resolved_complex)
     try:
         reasoning_justification = str(resolved_complex.get("justification") or "").strip()
@@ -1935,6 +1989,9 @@ def f_resolve_complex_question_retry_payload(user_question: str, strcomplexquest
         # for, and what an empty "question" alone could never express.
         "authoritative_empty": bool(
             isinstance(resolved_complex, dict) and resolved_complex.get("authoritative_empty")),
+        # FASTAPI-TEXT2SQL-442: non-empty only when the guard withheld a guess (main.py logs it).
+        "unsupported_clues": unsupported_clues if isinstance(resolved_complex, dict)
+        and resolved_complex.get("guessed_question") else [],
     }
 
 
