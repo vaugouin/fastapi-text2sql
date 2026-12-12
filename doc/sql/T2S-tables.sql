@@ -1047,6 +1047,41 @@ CREATE TABLE `T_WC_T2S_ITEM` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_JOB` (
+  `CREW_JOB` varchar(200) NOT NULL,
+  `CREW_DEPARTMENT` varchar(200) DEFAULT NULL,
+  `MOVIE_COUNT` int(11) NOT NULL DEFAULT 0,
+  `SERIE_COUNT` int(11) NOT NULL DEFAULT 0,
+  `PERSON_COUNT` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`CREW_JOB`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_JOB_PERSON` (
+  `CREW_JOB` varchar(200) NOT NULL,
+  `ID_PERSON` int(11) NOT NULL,
+  `CREW_DEPARTMENT` varchar(200) DEFAULT NULL,
+  `PERSON_NAME` varchar(200) DEFAULT NULL,
+  `PROFILE_PATH` varchar(200) DEFAULT NULL,
+  `CREDITS` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`CREW_JOB`,`ID_PERSON`),
+  KEY `PAGE_ORDER` (`CREW_JOB`,`CREDITS`,`ID_PERSON`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_JOB_WORK` (
+  `CREW_JOB` varchar(200) NOT NULL,
+  `CONTENT_TYPE` varchar(10) NOT NULL,
+  `ID_WORK` int(11) NOT NULL,
+  `POPULARITY` double NOT NULL DEFAULT 0,
+  PRIMARY KEY (`CREW_JOB`,`CONTENT_TYPE`,`ID_WORK`),
+  KEY `PAGE_ORDER` (`CREW_JOB`,`CONTENT_TYPE`,`POPULARITY`,`ID_WORK`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_KEYWORD` (
   `ID_KEYWORD` int(11) NOT NULL,
   `KEYWORD_NAME` varchar(250) DEFAULT NULL,
@@ -1360,7 +1395,8 @@ CREATE TABLE `T_WC_T2S_MOVIE` (
   KEY `IMDB_VOTES` (`IMDB_VOTES`),
   KEY `COLOR_SOURCE` (`COLOR_SOURCE`),
   KEY `RT_SCORE` (`RT_SCORE`),
-  KEY `METACRITIC_SCORE` (`METACRITIC_SCORE`)
+  KEY `METACRITIC_SCORE` (`METACRITIC_SCORE`),
+  KEY `LANGUAGE_PAGE` (`ORIGINAL_LANGUAGE`,`POPULARITY`,`ID_MOVIE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3126,7 +3162,8 @@ CREATE TABLE `T_WC_T2S_SERIE` (
   KEY `IMDB_RATING_WEIGHTED` (`IMDB_RATING_WEIGHTED`),
   KEY `IMDB_VOTES` (`IMDB_VOTES`),
   KEY `ID_CRITERION` (`ID_CRITERION`),
-  KEY `ID_CRITERION_SPINE` (`ID_CRITERION_SPINE`)
+  KEY `ID_CRITERION_SPINE` (`ID_CRITERION_SPINE`),
+  KEY `LANGUAGE_PAGE` (`ORIGINAL_LANGUAGE`,`POPULARITY`,`ID_SERIE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
