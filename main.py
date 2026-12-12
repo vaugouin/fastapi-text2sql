@@ -5052,7 +5052,10 @@ async def search_text2sql(
             if sql_query and not error_text2sql and _guard_entity in _RESULT_ENTITY_SOURCES:
                 _expected_id, _entity_table = _RESULT_ENTITY_SOURCES[_guard_entity]
                 _select_clause = re.split(r"\bfrom\b", sql_query, maxsplit=1, flags=re.IGNORECASE)[0].upper()
-                _is_union = bool(re.search(r"\bunion\b", sql_query, re.IGNORECASE)) or ("CONTENT_TYPE" in sql_query)
+                # A UNION at the top level only: the roles of a character are a derived table
+                # that holds one (entity links UNION cast credits), and reading it as a
+                # movie-and-series query switched this guard off for every character question.
+                _is_union = bool(re.search(r"\bunion\b", _mask_nested(sql_query), re.IGNORECASE)) or ("CONTENT_TYPE" in sql_query)
                 # FASTAPI-TEXT2SQL-300: on an identity retry the id token is not enough, since
                 # the series' images also project ID_SERIE; the result entity itself must match.
                 _identity_mismatch = bool(dctidentityseed) and result_entity != _guard_entity

@@ -771,6 +771,7 @@ def fetch_candidates(
     bktree: Optional[BKTreeIndex] = None,
     popularity_join: Optional[Dict[str, str]] = None,
     extra_columns: Optional[List[str]] = None,
+    bktree_fetch_by_norm: bool = False,
 ) -> List[Tuple[int, str, str]]:
     """Fetch candidate rows that may match the query.
 
@@ -817,7 +818,27 @@ def fetch_candidates(
         t_bk0 = time.perf_counter() if timings is not None else 0.0
         k = choose_bktree_k(q_norm)
         bk_matches = bktree.query(q_norm, k)
-        if bk_matches:
+        if bk_matches and bktree_fetch_by_norm:
+            # The tree gives names, and the rows are read by name. For a table that a nightly
+            # job rebuilds with new ids (the character aliases), the ids kept in a tree built
+            # earlier point at other rows; the names are still right.
+            bk_matches.sort(key=lambda m: m[2])
+            norms_to_fetch: List[str] = []
+            for _mid, mnm, _md in bk_matches:
+                if mnm not in norms_to_fetch:
+                    norms_to_fetch.append(mnm)
+                if len(norms_to_fetch) >= BKTREE_FETCH_CAP:
+                    break
+            placeholders = ",".join(["%s"] * len(norms_to_fetch))
+            cur.execute(
+                select_prefix + f"WHERE `t`.`{strcolumndescnorm}` IN ({placeholders})",
+                norms_to_fetch,
+            )
+            seen_ids = {r[strcolumnid] for r in rows}
+            bk_rows = [r for r in (cur.fetchall() or []) if r[strcolumnid] not in seen_ids]
+            rows.extend(bk_rows)
+            bk_added = len(bk_rows)
+        elif bk_matches:
             bk_matches.sort(key=lambda m: m[2])
             seen_ids = {r[strcolumnid] for r in rows}
             ids_to_fetch: List[Any] = []
@@ -1019,6 +1040,7 @@ def search_first_match(
     max_extra_tokens: int = DEFAULT_MAX_EXTRA_TOKENS,
     popularity_join: Optional[Dict[str, str]] = None,
     extra_columns: Optional[List[str]] = None,
+    bktree_fetch_by_norm: bool = False,
 ) -> Dict[str, Any]:
     """Search for a person name and return the best match.
 
@@ -1132,6 +1154,7 @@ def search_first_match(
         bktree=bktree,
         popularity_join=popularity_join,
         extra_columns=extra_columns,
+        bktree_fetch_by_norm=bktree_fetch_by_norm,
     )
     t_fetch1 = time.perf_counter() if timings_enabled else 0.0
 

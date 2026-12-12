@@ -130,7 +130,69 @@ def get_or_build_bktree(cache_key, build_fn):
         if idx is None:
             idx = build_fn()
             _BKTREE_CACHE[cache_key] = idx
+            _BKTREE_BUILT_AT[cache_key] = time.time()
         return idx
+
+
+# When each cached BK-tree was built, and the trees being rebuilt right now.
+_BKTREE_BUILT_AT: dict[tuple[str, str, str], float] = {}
+_BKTREE_REFRESHING: set = set()
+# An empty tree is rebuilt sooner: it was built before the table was first filled.
+_BKTREE_EMPTY_RETRY_SECONDS = 600
+
+
+def refresh_bktree_in_background(cache_key, max_age_seconds: float):
+    """Rebuild a cached BK-tree in a thread once it is older than `max_age_seconds`.
+
+    A tree is otherwise built once and kept for the life of the process, which suits a table
+    that only grows (the persons). The character alias table is rewritten whole by a nightly
+    job: a tree built at startup would miss every name added since, and a tree built while
+    the table was still empty would stay empty until the next restart. A strategy that
+    declares `bktree_refresh_hours` gets its tree rebuilt here. The request that notices the
+    age keeps the tree it has; the new one replaces it when ready. The rebuild opens its own
+    connection (LEXICON_CONNECTION_FACTORY, set by main.py); without one, nothing is done.
+
+    Returns the thread started, or None.
+    """
+    built_at = _BKTREE_BUILT_AT.get(cache_key)
+    current = _BKTREE_CACHE.get(cache_key)
+    if built_at is None or current is None or LEXICON_CONNECTION_FACTORY is None:
+        return None
+    if current.size == 0:
+        max_age_seconds = min(max_age_seconds, _BKTREE_EMPTY_RETRY_SECONDS)
+    if time.time() - built_at < max_age_seconds:
+        return None
+    with _BKTREE_LOCKS_META:
+        if cache_key in _BKTREE_REFRESHING:
+            return None
+        _BKTREE_REFRESHING.add(cache_key)
+
+    def _rebuild():
+        strtablename, strtableid, strcolumndescnorm = cache_key
+        try:
+            connection = LEXICON_CONNECTION_FACTORY()
+            try:
+                cursor = connection.cursor()
+                try:
+                    idx = rapidfuzz_query.build_bktree_for_config(
+                        cursor, {"table": strtablename, "id": strtableid, "norm": strcolumndescnorm})
+                finally:
+                    cursor.close()
+            finally:
+                connection.close()
+            _BKTREE_CACHE[cache_key] = idx
+            print(f"[entity] BK-tree rebuilt for {strtablename}.{strcolumndescnorm}: {idx.size} entries")
+        except Exception as exc:
+            print(f"[entity] BK-tree rebuild failed for {strtablename}.{strcolumndescnorm}: {exc}; the previous tree stays")
+        finally:
+            # Stamped on failure too, so a table that cannot be read is not retried on every request.
+            _BKTREE_BUILT_AT[cache_key] = time.time()
+            with _BKTREE_LOCKS_META:
+                _BKTREE_REFRESHING.discard(cache_key)
+
+    thread = threading.Thread(target=_rebuild, name=f"bktree-refresh-{cache_key[0]}", daemon=True)
+    thread.start()
+    return thread
 
 
 def _estimate_table_rows(cursor, strtablename: str) -> int:
@@ -265,9 +327,9 @@ def _validate_entity_resolution_config(config: Any) -> list[dict]:
             sources = (search_cfg or {}).get("no_fuzzy_when_value_in")
             if sources is not None:
                 if not isinstance(sources, list):
-                    raise ValueError("no_fuzzy_when_value_in must be a list of {table, key_column, equals}.")
+                    raise ValueError("no_fuzzy_when_value_in must be a list of {table, column, equals}.")
                 for source in sources:
-                    names_used = [source.get("table"), source.get("key_column")] if isinstance(source, dict) else [None]
+                    names_used = [source.get("table"), source.get("column")] if isinstance(source, dict) else [None]
                     if isinstance(source, dict) and isinstance(source.get("equals"), dict):
                         names_used += list(source["equals"].keys())
                     if not all(isinstance(n, str) and _SQL_IDENTIFIER_RE.match(n) for n in names_used):
@@ -885,22 +947,27 @@ def _known_spelling_table(cursor, sources: list, raw_value: str):
     """The first table of `no_fuzzy_when_value_in` that holds `raw_value` as it is spelled.
 
     A strategy declares the tables where a value typed by the user may already exist, each as
-    `{"table", "key_column", "equals": {column: value}}`; `key_column` holds the name lowercased
-    with everything but letters and digits removed (`rapidfuzz_query.to_key`). Returns the table
-    name, or None when no table holds the value.
+    `{"table", "column", "equals": {column: value}}`. The value is compared to `column` as the
+    generated SQL compares it (`column = 'value'`, under the collation of the column), so the
+    test answers one question: would the words as typed match a row? Returns the table name,
+    or None when no table holds the value.
 
     Why. A fuzzy match corrects a misspelling. A value that already matches rows as typed is
     not a misspelling: "Anna" is the credited name of thousands of roles, and correcting it to
     the character "Hanna" (ratio 88.9) would answer another question. With this test a
     correction is only ever made where the literal words match nothing, so it cannot take
     rows away from an answer that had some.
+
+    The column compared is the name itself, not a key stripped of spaces and punctuation: on
+    such a key "Spiderman" is found in every credit of "Spider-Man" and would be declared a
+    name that exists, while the SQL, which compares the literal, finds only stray credits.
     """
-    key = rapidfuzz_query.to_key(raw_value or "")
+    key = (raw_value or "").strip()
     if not key:
         return None
     for source in sources or []:
         table = source.get("table")
-        column = source.get("key_column")
+        column = source.get("column")
         conditions = [f"`{column}` = %s"]
         params = [key]
         for name, value in (source.get("equals") or {}).items():
@@ -1313,6 +1380,10 @@ def plan_entity_resolutions(
                                     )
                                     if not was_cached and bktree_idx is not None:
                                         print(f"[entity] BK-tree loaded on-demand for RapidFuzz search on {strtablename}.{strcolumndescnorm}: {bktree_idx.size} entries")
+                                    # A table rewritten by a nightly job declares how long its
+                                    # tree may be kept; this request goes on with the one it has.
+                                    if search_cfg.get("bktree_refresh_hours"):
+                                        refresh_bktree_in_background(cache_key, float(search_cfg["bktree_refresh_hours"]) * 3600)
                                 except Exception as _exc:
                                     planned.note(f"Entity resolution: {placeholder} BK-tree unavailable for {strtablename}.{strcolumndescnorm} ({type(_exc).__name__}: {_exc}); the lexical search runs without it")
                                     bktree_idx = None
@@ -1351,6 +1422,9 @@ def plan_entity_resolutions(
                                 # TMDb id, which ranked the most recently added first.
                                 popularity_join=search_cfg.get("popularity_join"),
                                 extra_columns=_rf_extra_columns,
+                                # With a tree that is refreshed, the rows are read by name:
+                                # the ids of a rebuilt table are not those the tree holds.
+                                bktree_fetch_by_norm=bool(search_cfg.get("bktree_refresh_hours")),
                                 # Neutralize generic franchise words (collections): "Star Wars
                                 # universe" ~ "Star Wars Collection". Applied to the query and,
                                 # in-memory, to each candidate NORM, so no stored-column backfill
@@ -1381,6 +1455,25 @@ def plan_entity_resolutions(
                         if not isinstance(best, dict):
                             planned.note(f"Entity resolution: {placeholder} -> no RapidFuzz candidate at all in {strtablename} for '{raw_value}'; falling through to the next strategy")
                             continue
+
+                        # `compact_key_is_exact` (declared by the character names): a candidate
+                        # that differs from the value only by spaces and punctuation is the
+                        # same name, not a near miss. "Ant Man" is "Ant-Man", "C3PO" is "C-3PO",
+                        # "Spiderman" is "Spider-Man". Such a candidate is taken wherever it
+                        # sits in the shortlist, passes the gate whatever its ratio (85.7 for
+                        # "Ant Man", under any sensible threshold) and is not a correction.
+                        _sought_compact = ""
+                        if search_cfg.get("compact_key_is_exact") and strcolumndesc:
+                            _sought_compact = rapidfuzz_query.to_key(raw_value)
+                            if _sought_compact and rapidfuzz_query.to_key(str(best.get(strcolumndesc) or "")) != _sought_compact:
+                                for _cand in (rapidfuzz_result or {}).get("ranked") or []:
+                                    if isinstance(_cand, dict) and rapidfuzz_query.to_key(str(_cand.get(strcolumndesc) or "")) == _sought_compact:
+                                        planned.note(
+                                            f"Entity resolution: {placeholder} -> '{_cand.get(strcolumndesc)}' is '{raw_value}' "
+                                            f"spaces and punctuation apart; taken ahead of the top candidate '{best.get(strcolumndesc)}'"
+                                        )
+                                        best = _cand
+                                        break
 
                         # Same measurement as the embeddings path (FASTAPI-TEXT2SQL-206), and
                         # deliberately the same metric: fuzz.ratio between the sought value and
@@ -1506,11 +1599,18 @@ def plan_entity_resolutions(
                                 f"typography are neutralised ('{raw_value}' = '{_matched_text}'), "
                                 f"confidence gate skipped"
                             )
+                        _same_compact = bool(_sought_compact) and _sought_compact == rapidfuzz_query.to_key(_matched_text)
+                        if _same_compact and _sought_norm != _matched_norm:
+                            planned.note(
+                                f"Entity resolution: {placeholder} -> same name, spaces and punctuation apart "
+                                f"('{raw_value}' = '{_matched_text}'), confidence gate skipped"
+                            )
                         _rf_min = search_cfg.get("min_fuzz_ratio")
                         _rf_rejected = (
                             _rf_min is not None
                             and _rf_ratio is not None
                             and _sought_key != _matched_key
+                            and not _same_compact
                             and _rf_ratio < _rf_min
                         )
                         # FASTAPI-TEXT2SQL-224. The gate read `ranked[0]` and gave up, while
@@ -1587,16 +1687,23 @@ def plan_entity_resolutions(
                             continue
 
                         # A strategy may refuse to CORRECT a value the base already holds as
-                        # typed (`no_fuzzy_when_value_in`, declared by the character names): an
-                        # exact hit, or one equal once articles and typography are neutralised,
-                        # is not a correction and passes. If the test cannot run, the correction
-                        # is refused too: the raw value is what the question said.
+                        # typed (`no_fuzzy_when_value_in`, declared by the character names).
+                        # Only the same name passes untested: an exact hit, or one that differs
+                        # by spaces and punctuation. A hit that is equal once the article is
+                        # dropped is tested like a misspelling, because the article can be the
+                        # whole difference between two characters: "The Thing" is not resolvable
+                        # and "Thing", of another family, is. If the test cannot run, the
+                        # correction is refused too: the raw value is what the question said.
                         _known_sources = search_cfg.get("no_fuzzy_when_value_in")
+                        _same_compact = bool(_sought_compact) and _sought_compact == rapidfuzz_query.to_key(_matched_text)
                         if (
                             _known_sources
-                            and (rapidfuzz_result or {}).get("reason") != "exact"
+                            and not _same_compact
                             and _sought_norm != _matched_norm
-                            and _sought_key != _matched_key
+                            and not (
+                                (rapidfuzz_result or {}).get("reason") == "exact"
+                                and best is (rapidfuzz_result or {}).get("best")
+                            )
                         ):
                             try:
                                 _known_table = _known_spelling_table(cursor, _known_sources, raw_value)
