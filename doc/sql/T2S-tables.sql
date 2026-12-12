@@ -836,6 +836,8 @@ CREATE TABLE `T_WC_T2S_EVALUATION_EXECUTION` (
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_FEEDBACK` (
   `ID_FEEDBACK` int(11) NOT NULL AUTO_INCREMENT,
+  `FEEDBACK_UID` char(32) DEFAULT replace(uuid(),'-','') COMMENT 'Identity of the rating across servers: column default for new rows, MD5(origin:id) for rows older than this column',
+  `SOURCE_INSTANCE` varchar(30) DEFAULT NULL COMMENT 'NULL: written by this server. Otherwise the server that wrote this row, held here as a copy',
   `REQUEST_ID` varchar(64) DEFAULT NULL,
   `QUESTION` mediumtext DEFAULT NULL,
   `QUESTION_HASHED` varchar(64) DEFAULT NULL,
@@ -861,12 +863,60 @@ CREATE TABLE `T_WC_T2S_FEEDBACK` (
   `QUESTION_HTML` varchar(2000) GENERATED ALWAYS AS (replace(replace(replace(replace(replace(replace(left(`QUESTION`,300),'&','&amp;'),'#','&#035;'),'{','&#123;'),'<','&lt;'),'>','&gt;'),'"','&quot;')) VIRTUAL COMMENT 'Escaped start of QUESTION for the back-office list',
   `COMMENT_HTML` varchar(2000) GENERATED ALWAYS AS (replace(replace(replace(replace(replace(replace(left(`COMMENT`,300),'&','&amp;'),'#','&#035;'),'{','&#123;'),'<','&lt;'),'>','&gt;'),'"','&quot;')) VIRTUAL COMMENT 'Escaped start of COMMENT for the back-office list',
   PRIMARY KEY (`ID_FEEDBACK`),
+  UNIQUE KEY `FEEDBACK_UID` (`FEEDBACK_UID`),
   KEY `QUESTION_HASHED` (`QUESTION_HASHED`),
   KEY `REQUEST_ID` (`REQUEST_ID`),
   KEY `ANALYSIS_STATUS` (`ANALYSIS_STATUS`),
   KEY `RATING` (`RATING`),
   KEY `TIM_CREATED` (`TIM_CREATED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_FEEDBACK_HUB` (
+  `FEEDBACK_UID` char(32) NOT NULL,
+  `SOURCE_INSTANCE` varchar(30) NOT NULL COMMENT 'Server whose API stored the rating',
+  `SOURCE_ID` int(11) NOT NULL COMMENT 'ID_FEEDBACK on that server',
+  `REQUEST_ID` varchar(64) DEFAULT NULL COMMENT 'Search request id; its journal is in the logs of SOURCE_INSTANCE',
+  `QUESTION` mediumtext DEFAULT NULL,
+  `QUESTION_HASHED` varchar(64) DEFAULT NULL,
+  `UI_LANGUAGE` varchar(5) DEFAULT NULL,
+  `API_VERSION` varchar(20) DEFAULT NULL,
+  `CLIENT` varchar(30) DEFAULT NULL,
+  `RATING` tinyint(4) DEFAULT NULL,
+  `COMMENT` text DEFAULT NULL,
+  `SQL_QUERY` mediumtext DEFAULT NULL,
+  `RESULT_ENTITY` varchar(50) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT 0,
+  `DAT_CREAT` date DEFAULT NULL,
+  `TIM_CREATED` datetime DEFAULT NULL COMMENT 'When the server stored the rating',
+  `TIM_SOURCE_UPDATED` datetime DEFAULT NULL COMMENT 'TIM_UPDATED on the source server at the last pull',
+  `ANALYSIS_STATUS` varchar(20) NOT NULL DEFAULT 'new',
+  `ANALYSIS_NOTE` mediumtext DEFAULT NULL,
+  `TICKET_ID` varchar(50) DEFAULT NULL,
+  `EVALUATION_IDS` varchar(500) DEFAULT NULL,
+  `TIM_ANALYSED` datetime DEFAULT NULL,
+  `TIM_PULLED` datetime DEFAULT NULL COMMENT 'Last time the collector copied this rating here',
+  PRIMARY KEY (`FEEDBACK_UID`),
+  KEY `SOURCE` (`SOURCE_INSTANCE`,`SOURCE_ID`),
+  KEY `REQUEST_ID` (`REQUEST_ID`),
+  KEY `QUESTION_HASHED` (`QUESTION_HASHED`),
+  KEY `ANALYSIS_STATUS` (`ANALYSIS_STATUS`),
+  KEY `RATING` (`RATING`),
+  KEY `TIM_CREATED` (`TIM_CREATED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='User feedback of every API server, for one analysis; verdicts are sent back to each server';
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_FEEDBACK_HUB_COPY` (
+  `FEEDBACK_UID` char(32) NOT NULL,
+  `INSTANCE` varchar(30) NOT NULL COMMENT 'Server that holds this rating, as its own or as a copy',
+  `ID_FEEDBACK` int(11) NOT NULL COMMENT 'ID_FEEDBACK on that server',
+  `TIM_PULLED` datetime DEFAULT NULL,
+  `TIM_VERDICT_PUSHED` datetime DEFAULT NULL COMMENT 'Last verdict written back to that server; pushed again when TIM_ANALYSED is later',
+  PRIMARY KEY (`FEEDBACK_UID`,`INSTANCE`),
+  KEY `INSTANCE` (`INSTANCE`,`ID_FEEDBACK`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Where each rating of T_WC_T2S_FEEDBACK_HUB exists, so its verdict reaches every copy';
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -1683,6 +1733,7 @@ CREATE TABLE `T_WC_T2S_MOVIE_LOCATION` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'wikidata' COMMENT 'wikidata: P840 or P915 of the movie. screenplay: main setting read by Claude in the IMSDb screenplay (T_WC_IMSDB_SCRIPT_PLACE)',
   PRIMARY KEY (`ID_ROW`),
   UNIQUE KEY `UK_T2S_MOVIE_LOCATION` (`ID_MOVIE`,`ID_LOCATION`,`LOCATION_ROLE`),
   KEY `IDX_LOCATION_ROLE` (`ID_LOCATION`,`LOCATION_ROLE`),
@@ -1691,7 +1742,8 @@ CREATE TABLE `T_WC_T2S_MOVIE_LOCATION` (
   KEY `DELETED` (`DELETED`),
   KEY `DISPLAY_ORDER` (`DISPLAY_ORDER`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
-  KEY `DAT_CREAT` (`DAT_CREAT`)
+  KEY `DAT_CREAT` (`DAT_CREAT`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -2031,6 +2083,8 @@ CREATE TABLE `T_WC_T2S_MOVIE_SONG` (
   `SONG_ID_WIKIDATA` varchar(20) NOT NULL,
   `SOURCE` varchar(20) NOT NULL COMMENT 'wikipedia_link, wikidata or llm',
   `LANG` varchar(2) DEFAULT NULL COMMENT 'language of the Wikipedia page for wikipedia_link and llm',
+  `USAGE_CODE` varchar(30) DEFAULT NULL COMMENT 'theme, original, end_credits, performed_on_screen, featured, soundtrack_album (source llm)',
+  `PAGE_PERFORMER` varchar(300) DEFAULT NULL COMMENT 'who performs it in the work, as the Wikipedia page writes it',
   `EVIDENCE` text DEFAULT NULL COMMENT 'clause of the page, for llm',
   `DELETED` int(5) DEFAULT NULL,
   `ID_CREATOR` int(5) DEFAULT NULL,
@@ -2155,6 +2209,7 @@ CREATE TABLE `T_WC_T2S_MOVIE_TOPIC` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'tmdb' COMMENT 'tmdb: keyword of the movie on TMDb. screenplay: theme read by Claude in the IMSDb screenplay, confidence high (T_WC_IMSDB_SCRIPT_TOPIC)',
   PRIMARY KEY (`ID_ROW`),
   KEY `ID_MOVIE` (`ID_MOVIE`),
   KEY `ID_TOPIC` (`ID_TOPIC`),
@@ -2164,7 +2219,8 @@ CREATE TABLE `T_WC_T2S_MOVIE_TOPIC` (
   KEY `ID_CREATOR` (`ID_CREATOR`),
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
-  KEY `DAT_CREAT` (`DAT_CREAT`)
+  KEY `DAT_CREAT` (`DAT_CREAT`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3580,6 +3636,8 @@ CREATE TABLE `T_WC_T2S_SERIE_SONG` (
   `SONG_ID_WIKIDATA` varchar(20) NOT NULL,
   `SOURCE` varchar(20) NOT NULL,
   `LANG` varchar(2) DEFAULT NULL,
+  `USAGE_CODE` varchar(30) DEFAULT NULL COMMENT 'theme, original, end_credits, performed_on_screen, featured, soundtrack_album (source llm)',
+  `PAGE_PERFORMER` varchar(300) DEFAULT NULL COMMENT 'who performs it in the work, as the Wikipedia page writes it',
   `EVIDENCE` text DEFAULT NULL,
   `DELETED` int(5) DEFAULT NULL,
   `ID_CREATOR` int(5) DEFAULT NULL,
@@ -3762,8 +3820,9 @@ CREATE TABLE `T_WC_T2S_SONG` (
   `ID_WIKIDATA` varchar(20) NOT NULL,
   `TITLE` varchar(500) DEFAULT NULL COMMENT 'English label of the Wikidata item',
   `TITLE_FR` varchar(500) DEFAULT NULL COMMENT 'French label, NULL when Wikidata has none',
-  `SONG_KIND` varchar(10) DEFAULT NULL COMMENT 'song or single (single wins when both)',
+  `SONG_KIND` varchar(10) DEFAULT NULL COMMENT 'song, single or work (musical work or composition); single wins, then song',
   `RELEASE_YEAR` smallint(6) DEFAULT NULL COMMENT 'year of P577 publication date',
+  `PERFORMER_NAME` varchar(500) DEFAULT NULL COMMENT 'P175 performers, English labels joined with '' & ''',
   `MOVIE_COUNT` int(11) DEFAULT NULL,
   `SERIE_COUNT` int(11) DEFAULT NULL,
   `DELETED` int(5) DEFAULT NULL,
@@ -3780,6 +3839,31 @@ CREATE TABLE `T_WC_T2S_SONG` (
   KEY `RELEASE_YEAR` (`RELEASE_YEAR`),
   KEY `MOVIE_COUNT` (`MOVIE_COUNT`),
   KEY `DELETED` (`DELETED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_SONG_PERFORMER` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_SONG` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_SONG.ID_SONG',
+  `SONG_ID_WIKIDATA` varchar(20) NOT NULL,
+  `PERFORMER_ID_WIKIDATA` varchar(20) NOT NULL COMMENT 'target of the P175 statement',
+  `PERFORMER_NAME` varchar(500) DEFAULT NULL COMMENT 'English label, else the French one',
+  `PERFORMER_NAME_FR` varchar(500) DEFAULT NULL,
+  `ID_PERSON` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_PERSON.ID_PERSON when the performer is a person we hold',
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_SONG_PERFORMER` (`SONG_ID_WIKIDATA`,`PERFORMER_ID_WIKIDATA`),
+  KEY `ID_SONG` (`ID_SONG`),
+  KEY `PERFORMER_ID_WIKIDATA` (`PERFORMER_ID_WIKIDATA`),
+  KEY `ID_PERSON` (`ID_PERSON`),
+  KEY `PERFORMER_NAME` (`PERFORMER_NAME`(191))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
