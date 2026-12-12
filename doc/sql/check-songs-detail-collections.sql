@@ -1,29 +1,63 @@
 -- Song lists of the detail records (/movies, /series, /persons, /groups), checked before
--- deployment: Wayne's World (8872), Queen (group 308, Q15862), David Bowie (person 7487).
--- The API adds LIMIT 50 OFFSET 0; the same limit here.
+-- deployment: Wayne's World (8872), Shaun of the Dead (747), Queen (group 308, Q15862),
+-- David Bowie (person 7487, Q5383), Game of Thrones (series 1399).
 
+-- movie 8872 songs
 SELECT x.ID_SONG, x.SONG_ID_WIKIDATA, x.SONG_TITLE, x.SONG_TITLE_FR, x.SONG_KIND, x.SONG_YEAR,
-               x.PERFORMER, SUBSTRING(x.USAGE_KEY, 2) AS USAGE_CODE, COUNT(*) OVER() AS _TOTAL_COUNT
+               x.PERFORMER, NULLIF(SUBSTRING(x.USAGE_KEY, 2), '') AS USAGE_CODE, COUNT(*) OVER() AS _TOTAL_COUNT
         FROM (
             SELECT s.ID_SONG, s.ID_WIKIDATA AS SONG_ID_WIKIDATA, s.TITLE AS SONG_TITLE, s.TITLE_FR AS SONG_TITLE_FR,
                    s.SONG_KIND, s.RELEASE_YEAR AS SONG_YEAR,
-                   COALESCE(MAX(l.PAGE_PERFORMER), s.PERFORMER_NAME) AS PERFORMER,
-                   MIN(CONCAT(CASE l.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, l.USAGE_CODE)) AS USAGE_KEY
+                   COALESCE(MAX(l.PAGE_PERFORMER), MAX(wp.PERFORMER), s.PERFORMER_NAME) AS PERFORMER,
+                   LEAST(COALESCE(MIN(CONCAT(CASE l.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, l.USAGE_CODE)), '9'),
+                         COALESCE(MIN(CONCAT(CASE wp.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, wp.USAGE_CODE)), '9')) AS USAGE_KEY
             FROM T_WC_T2S_MOVIE_SONG l
             JOIN T_WC_T2S_SONG s ON s.ID_SONG = l.ID_SONG AND COALESCE(s.DELETED, 0) = 0
+            LEFT JOIN T_WC_T2S_WIKIPEDIA_SONG wp ON wp.ID_MOVIE = l.ID_MOVIE AND COALESCE(wp.DELETED, 0) = 0
+                 AND (wp.SONG_ID_WIKIDATA = s.ID_WIKIDATA OR wp.SONG_TITLE IN (s.TITLE, s.TITLE_FR))
             WHERE l.ID_MOVIE = 8872 AND COALESCE(l.DELETED, 0) = 0
             GROUP BY s.ID_SONG, s.ID_WIKIDATA, s.TITLE, s.TITLE_FR, s.SONG_KIND, s.RELEASE_YEAR, s.PERFORMER_NAME
             UNION ALL
             SELECT NULL, NULL, ws.SONG_TITLE, NULL, NULL, MAX(ws.SONG_YEAR), MAX(ws.PERFORMER),
-                   MIN(CONCAT(CASE ws.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, ws.USAGE_CODE))
+                   COALESCE(MIN(CONCAT(CASE ws.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, ws.USAGE_CODE)), '9')
             FROM T_WC_T2S_WIKIPEDIA_SONG ws
             WHERE ws.ID_MOVIE = 8872 AND COALESCE(ws.DELETED, 0) = 0
               AND NOT EXISTS (SELECT 1 FROM T_WC_T2S_MOVIE_SONG l2
-                              WHERE l2.ID_MOVIE = ws.ID_MOVIE AND l2.SONG_ID_WIKIDATA = ws.SONG_ID_WIKIDATA
-                                AND COALESCE(l2.DELETED, 0) = 0)
+                              JOIN T_WC_T2S_SONG s2 ON s2.ID_SONG = l2.ID_SONG AND COALESCE(s2.DELETED, 0) = 0
+                              WHERE l2.ID_MOVIE = ws.ID_MOVIE AND COALESCE(l2.DELETED, 0) = 0
+                                AND (s2.ID_WIKIDATA = ws.SONG_ID_WIKIDATA OR ws.SONG_TITLE IN (s2.TITLE, s2.TITLE_FR)))
             GROUP BY ws.SONG_TITLE
         ) x
-        ORDER BY x.USAGE_KEY IS NULL, x.USAGE_KEY ASC, x.SONG_TITLE ASC, x.ID_SONG ASC
+        ORDER BY x.USAGE_KEY ASC, x.SONG_TITLE ASC, x.ID_SONG ASC
+LIMIT 50;
+
+-- movie 747 songs
+SELECT x.ID_SONG, x.SONG_ID_WIKIDATA, x.SONG_TITLE, x.SONG_TITLE_FR, x.SONG_KIND, x.SONG_YEAR,
+               x.PERFORMER, NULLIF(SUBSTRING(x.USAGE_KEY, 2), '') AS USAGE_CODE, COUNT(*) OVER() AS _TOTAL_COUNT
+        FROM (
+            SELECT s.ID_SONG, s.ID_WIKIDATA AS SONG_ID_WIKIDATA, s.TITLE AS SONG_TITLE, s.TITLE_FR AS SONG_TITLE_FR,
+                   s.SONG_KIND, s.RELEASE_YEAR AS SONG_YEAR,
+                   COALESCE(MAX(l.PAGE_PERFORMER), MAX(wp.PERFORMER), s.PERFORMER_NAME) AS PERFORMER,
+                   LEAST(COALESCE(MIN(CONCAT(CASE l.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, l.USAGE_CODE)), '9'),
+                         COALESCE(MIN(CONCAT(CASE wp.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, wp.USAGE_CODE)), '9')) AS USAGE_KEY
+            FROM T_WC_T2S_MOVIE_SONG l
+            JOIN T_WC_T2S_SONG s ON s.ID_SONG = l.ID_SONG AND COALESCE(s.DELETED, 0) = 0
+            LEFT JOIN T_WC_T2S_WIKIPEDIA_SONG wp ON wp.ID_MOVIE = l.ID_MOVIE AND COALESCE(wp.DELETED, 0) = 0
+                 AND (wp.SONG_ID_WIKIDATA = s.ID_WIKIDATA OR wp.SONG_TITLE IN (s.TITLE, s.TITLE_FR))
+            WHERE l.ID_MOVIE = 747 AND COALESCE(l.DELETED, 0) = 0
+            GROUP BY s.ID_SONG, s.ID_WIKIDATA, s.TITLE, s.TITLE_FR, s.SONG_KIND, s.RELEASE_YEAR, s.PERFORMER_NAME
+            UNION ALL
+            SELECT NULL, NULL, ws.SONG_TITLE, NULL, NULL, MAX(ws.SONG_YEAR), MAX(ws.PERFORMER),
+                   COALESCE(MIN(CONCAT(CASE ws.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, ws.USAGE_CODE)), '9')
+            FROM T_WC_T2S_WIKIPEDIA_SONG ws
+            WHERE ws.ID_MOVIE = 747 AND COALESCE(ws.DELETED, 0) = 0
+              AND NOT EXISTS (SELECT 1 FROM T_WC_T2S_MOVIE_SONG l2
+                              JOIN T_WC_T2S_SONG s2 ON s2.ID_SONG = l2.ID_SONG AND COALESCE(s2.DELETED, 0) = 0
+                              WHERE l2.ID_MOVIE = ws.ID_MOVIE AND COALESCE(l2.DELETED, 0) = 0
+                                AND (s2.ID_WIKIDATA = ws.SONG_ID_WIKIDATA OR ws.SONG_TITLE IN (s2.TITLE, s2.TITLE_FR)))
+            GROUP BY ws.SONG_TITLE
+        ) x
+        ORDER BY x.USAGE_KEY ASC, x.SONG_TITLE ASC, x.ID_SONG ASC
 LIMIT 50;
 
 -- Queen songs
@@ -106,27 +140,31 @@ SELECT t.ID_SERIE, t.SERIE_TITLE, t.SERIE_TITLE_FR, t.DAT_FIRST_AIR, t.DAT_LAST_
             ORDER BY t.IMDB_RATING_WEIGHTED IS NULL, t.IMDB_RATING_WEIGHTED DESC, t.ID_SERIE ASC
 LIMIT 15;
 
--- a series (1399)
+-- series 1399 songs
 SELECT x.ID_SONG, x.SONG_ID_WIKIDATA, x.SONG_TITLE, x.SONG_TITLE_FR, x.SONG_KIND, x.SONG_YEAR,
-               x.PERFORMER, SUBSTRING(x.USAGE_KEY, 2) AS USAGE_CODE, COUNT(*) OVER() AS _TOTAL_COUNT
+               x.PERFORMER, NULLIF(SUBSTRING(x.USAGE_KEY, 2), '') AS USAGE_CODE, COUNT(*) OVER() AS _TOTAL_COUNT
         FROM (
             SELECT s.ID_SONG, s.ID_WIKIDATA AS SONG_ID_WIKIDATA, s.TITLE AS SONG_TITLE, s.TITLE_FR AS SONG_TITLE_FR,
                    s.SONG_KIND, s.RELEASE_YEAR AS SONG_YEAR,
-                   COALESCE(MAX(l.PAGE_PERFORMER), s.PERFORMER_NAME) AS PERFORMER,
-                   MIN(CONCAT(CASE l.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, l.USAGE_CODE)) AS USAGE_KEY
+                   COALESCE(MAX(l.PAGE_PERFORMER), MAX(wp.PERFORMER), s.PERFORMER_NAME) AS PERFORMER,
+                   LEAST(COALESCE(MIN(CONCAT(CASE l.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, l.USAGE_CODE)), '9'),
+                         COALESCE(MIN(CONCAT(CASE wp.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, wp.USAGE_CODE)), '9')) AS USAGE_KEY
             FROM T_WC_T2S_SERIE_SONG l
             JOIN T_WC_T2S_SONG s ON s.ID_SONG = l.ID_SONG AND COALESCE(s.DELETED, 0) = 0
+            LEFT JOIN T_WC_T2S_WIKIPEDIA_SONG wp ON wp.ID_SERIE = l.ID_SERIE AND COALESCE(wp.DELETED, 0) = 0
+                 AND (wp.SONG_ID_WIKIDATA = s.ID_WIKIDATA OR wp.SONG_TITLE IN (s.TITLE, s.TITLE_FR))
             WHERE l.ID_SERIE = 1399 AND COALESCE(l.DELETED, 0) = 0
             GROUP BY s.ID_SONG, s.ID_WIKIDATA, s.TITLE, s.TITLE_FR, s.SONG_KIND, s.RELEASE_YEAR, s.PERFORMER_NAME
             UNION ALL
             SELECT NULL, NULL, ws.SONG_TITLE, NULL, NULL, MAX(ws.SONG_YEAR), MAX(ws.PERFORMER),
-                   MIN(CONCAT(CASE ws.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, ws.USAGE_CODE))
+                   COALESCE(MIN(CONCAT(CASE ws.USAGE_CODE WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END, ws.USAGE_CODE)), '9')
             FROM T_WC_T2S_WIKIPEDIA_SONG ws
             WHERE ws.ID_SERIE = 1399 AND COALESCE(ws.DELETED, 0) = 0
               AND NOT EXISTS (SELECT 1 FROM T_WC_T2S_SERIE_SONG l2
-                              WHERE l2.ID_SERIE = ws.ID_SERIE AND l2.SONG_ID_WIKIDATA = ws.SONG_ID_WIKIDATA
-                                AND COALESCE(l2.DELETED, 0) = 0)
+                              JOIN T_WC_T2S_SONG s2 ON s2.ID_SONG = l2.ID_SONG AND COALESCE(s2.DELETED, 0) = 0
+                              WHERE l2.ID_SERIE = ws.ID_SERIE AND COALESCE(l2.DELETED, 0) = 0
+                                AND (s2.ID_WIKIDATA = ws.SONG_ID_WIKIDATA OR ws.SONG_TITLE IN (s2.TITLE, s2.TITLE_FR)))
             GROUP BY ws.SONG_TITLE
         ) x
-        ORDER BY x.USAGE_KEY IS NULL, x.USAGE_KEY ASC, x.SONG_TITLE ASC, x.ID_SONG ASC
+        ORDER BY x.USAGE_KEY ASC, x.SONG_TITLE ASC, x.ID_SONG ASC
 LIMIT 20;
