@@ -48,7 +48,9 @@ sys.path.insert(0, RACINE)
 
 import text2sql  # noqa: E402  la fonction de production, importee telle quelle
 
-MARQUE = "Complex question resolution output:"
+# Prefixe ecrit par l'API ; avant le 2026-12-12 (renommage de la tache en identification des
+# entites), "Complex question resolution output:", que les journaux archives gardent.
+MARQUES = ("Entity identification output:", "Complex question resolution output:")
 # Les prefixes que la branche a un seul element sait produire : leur presence en tete de
 # `question` signale une reponse typee, par opposition a une phrase libre.
 PREFIXES_REPONSE = ("movie ", "person ", "serie ", "topic ")
@@ -91,9 +93,10 @@ def extrait_sortie(document):
     """Retrouve et decode la sortie JSON du modele fort dans la trace."""
     for message in ((document.get("response") or {}).get("messages") or []):
         texte = (message or {}).get("text") or ""
-        if MARQUE not in texte:
+        marque = next((m for m in MARQUES if m in texte), None)
+        if marque is None:
             continue
-        brut = texte.split(MARQUE, 1)[1].strip()
+        brut = texte.split(marque, 1)[1].strip()
         # L'ordre compte, et la version precedente n'avait jamais essaye le deuxieme
         # seul. Les journaux echappent les guillemets une fois : `\\"` -> `"` suffit et
         # rend un JSON valide. Y enchainer `\\n` -> saut de ligne reel **recasse** ce

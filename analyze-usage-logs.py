@@ -73,7 +73,9 @@ GUARD_FIXED = "Answer-entity guard: regenerated query now returns"
 GUARD_KEPT = "Answer-entity guard: regeneration still did not"
 GUARD_SKIP = ("Answer-entity guard: single total", "Answer-entity guard: statistics table")
 ASV_MARK = "SQL query returned a single-cell result with value 0"
-COMPLEX_OUTPUT = "Complex question resolution output: "
+# The API wrote "Complex question resolution output: " until the task was renamed entity
+# identification on 2026-12-12; archived logs and evaluation exports keep the old prefix.
+COMPLEX_OUTPUT_PREFIXES = ("Entity identification output: ", "Complex question resolution output: ")
 VISION_FAILED = "Vision: identification failed"
 
 # A bare single-entity template: what most anonymized-cache hits are (-004a).
@@ -608,8 +610,9 @@ def retry_policy_logs(T):
 def complex_output(o):
     res = None
     for t in _messages(o):
-        if t.startswith(COMPLEX_OUTPUT):
-            raw = t[len(COMPLEX_OUTPUT):].replace('\\"', '"')
+        prefix = next((p for p in COMPLEX_OUTPUT_PREFIXES if t.startswith(p)), None)
+        if prefix:
+            raw = t[len(prefix):].replace('\\"', '"')
             try:
                 res = json.loads(raw)
             except Exception:
@@ -683,7 +686,7 @@ def eval_blocks(runs, version, guard_prod, guard_prod_ver, pol_logs):
                        med([(r.get("timings") or {}).get("total_processing_time") or r["api_output"].get("total_processing_time") for r in rr])))
     blocks.append(block("What escalation produces", "HARNESS-BRICKS-009, Test 1",
                         "<p>Every escalated row, sorted by what the stronger model returned (read from the "
-                        "<em>Complex question resolution output</em> message). Escalation never writes the answer itself: it returns a "
+                        "<em>Entity identification output</em> message, <em>Complex question resolution output</em> before 2026-12-12). Escalation never writes the answer itself: it returns a "
                         "rewritten question, a list of items recalled from memory, an authoritative empty, or an error.</p>"
                         + table(["run", "rows", "escalated", "outputs"], rows, numeric=(1, 2))
                         + "<p>Pooled over the full runs.</p>"

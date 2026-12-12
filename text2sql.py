@@ -1518,7 +1518,7 @@ def f_resolve_complex_question(user_question: str, strcomplexquestionmodel: str 
     cache boundary, so the provider prompt cache keeps the whole instruction prefix. It tells
     the model a fact about this request that the prompt cannot know, today only that no
     database query has run yet."""
-    print("Complex question resolution")
+    print("Entity identification")
     print("User question:", user_question)
 
     model_to_use = _normalize_llm_model(strcomplexquestionmodel, strcomplexquestionmodeldefault)

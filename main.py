@@ -1625,13 +1625,13 @@ def _complex_person_identity_check(connection, target):
             winner, decision["scores"].get(winner["id"]))
         matches = ", ".join(decision["scores"][winner["id"]]["matches"])
         trace["message"] = (
-            f"Complex retry identity check: {len(candidates)} row(s) match {label}; kept "
+            f"Entity identification retry identity check: {len(candidates)} row(s) match {label}; kept "
             f"{winner['id_imdb']} on {matches}; the retry queries that IMDb id.")
     else:
         if winner:
             trace["decision"] = "picked_without_imdb"
         trace["message"] = (
-            f"Complex retry identity check: {len(candidates)} rows match {label} and what the "
+            f"Entity identification retry identity check: {len(candidates)} rows match {label} and what the "
             f"model knows does not single one out ({trace['decision']}); the retry runs as "
             f"written, most popular first, and name_ambiguity asks which one is meant.")
     return trace
@@ -1686,14 +1686,14 @@ def _complex_identity_check(connection, target):
         trace["winner_credit"] = vision_identity.discriminator_phrase(winner, disc, target["type"])
         matches = ", ".join(decision["scores"][winner["id"]]["matches"])
         trace["message"] = (
-            f"Complex retry identity check: {len(candidates)} rows share {label}; kept "
+            f"Entity identification retry identity check: {len(candidates)} rows share {label}; kept "
             f"{winner['id_imdb']} on {matches}; the retry queries that IMDb id.")
     else:
         if winner:
             # Picked, but no IMDb id to query by: the retry keeps the title, every namesake stays.
             trace["decision"] = "picked_without_imdb"
         trace["message"] = (
-            f"Complex retry identity check: {len(candidates)} rows share {label} and the known "
+            f"Entity identification retry identity check: {len(candidates)} rows share {label} and the known "
             f"credits do not single one out ({trace['decision']}); all of them are returned, "
             f"most voted first, and name_ambiguity asks which one is meant.")
     return trace
@@ -4330,7 +4330,7 @@ async def search_text2sql(
     if intretrievefromcache and dctidentityseed:
         messages.append(TextMessage(
             position=position_counter,
-            text=f"Identity retry seeded by the complex step ('{dctidentityseed['result_entity']}'); SQL caches skipped (FASTAPI-TEXT2SQL-300)."
+            text=f"Identity retry seeded by the entity identification step ('{dctidentityseed['result_entity']}'); SQL caches skipped (FASTAPI-TEXT2SQL-300)."
         ))
         position_counter += 1
     elif intretrievefromcache:
@@ -4524,7 +4524,7 @@ async def search_text2sql(
         messages.append(TextMessage(
             position=position_counter,
             text=(
-                "Entity extraction seeded from the complex step's typed item; no LLM extraction (FASTAPI-TEXT2SQL-300)."
+                "Entity extraction seeded from the entity identification step's typed item; no LLM extraction (FASTAPI-TEXT2SQL-300)."
                 if dctidentityseed else
                 f"Processed question with entity extraction and anonymization using LLM model '{strentityextractionmodel}'."
             )
@@ -4567,7 +4567,7 @@ async def search_text2sql(
                 complex_resolution_reason = "entity extraction classified the question as descriptive_identification"
                 messages.append(TextMessage(
                     position=position_counter,
-                    text="Entity extraction classified the request as descriptive identification; routing it to complex resolution before Text2SQL."
+                    text="Entity extraction classified the request as descriptive identification; routing it to entity identification before Text2SQL."
                 ))
                 position_counter += 1
         cache_result_anonymized = None
@@ -4834,7 +4834,7 @@ async def search_text2sql(
                     )
                     messages.append(TextMessage(
                         position=position_counter,
-                        text="Text2SQL requested complex resolution after the stronger model already ran (or with complex processing off); asking it once for a best-effort filter (FASTAPI-TEXT2SQL-345)."
+                        text="Text2SQL requested entity identification after the stronger model already ran (or with entity identification off); asking it once for a best-effort filter (FASTAPI-TEXT2SQL-345)."
                     ))
                     position_counter += 1
                     _bef_json = await asyncio.to_thread(
@@ -4891,7 +4891,7 @@ async def search_text2sql(
                 error_text2sql = ""
                 messages.append(TextMessage(
                     position=position_counter,
-                    text="Text2SQL declined entity identification and requested complex resolution."
+                    text="Text2SQL could not identify the entity itself and requested entity identification."
                 ))
                 position_counter += 1
             elif 'sql_query' not in json_content:
@@ -4988,7 +4988,7 @@ async def search_text2sql(
                 if expected_result_entity != result_entity:
                     messages.append(TextMessage(
                         position=position_counter,
-                        text=f"Answer-entity expectation from the complex step's typed item: '{expected_result_entity}' (LLM proposed '{result_entity or 'none'}')."
+                        text=f"Answer-entity expectation from the entity identification step's typed item: '{expected_result_entity}' (LLM proposed '{result_entity or 'none'}')."
                     ))
                     position_counter += 1
             elif sql_query and not error_text2sql:
@@ -5194,7 +5194,7 @@ async def search_text2sql(
             messages.append(TextMessage(
                 position=position_counter,
                 text=(
-                    "Complex question resolution claimed an authoritative empty result, but no "
+                    "Entity identification claimed an authoritative empty result, but no "
                     "SQL query has run for this question; asking the stronger model once more."
                 )
             ))
@@ -5210,7 +5210,7 @@ async def search_text2sql(
             else:
                 messages.append(TextMessage(
                     position=position_counter,
-                    text="Complex question resolution, second call failed; keeping the first answer."
+                    text="Entity identification, second call failed; keeping the first answer."
                 ))
                 position_counter += 1
         resolved_complex = retry_payload.get("resolved")
@@ -5220,7 +5220,7 @@ async def search_text2sql(
             resolved_complex_json = str(resolved_complex)
         messages.append(TextMessage(
             position=position_counter,
-            text=f"Complex question resolution output: {resolved_complex_json.replace('"', '\\"')}"
+            text=f"Entity identification output: {resolved_complex_json.replace('"', '\\"')}"
         ))
         position_counter += 1
 
@@ -5232,7 +5232,7 @@ async def search_text2sql(
             messages.append(TextMessage(
                 position=position_counter,
                 text=(
-                    "Complex question resolution confirms the empty result is authoritative; "
+                    "Entity identification confirms the empty result is authoritative; "
                     "no retry is attempted. "
                     + (_why if _why else "The model gave no justification.")
                 )
@@ -5323,7 +5323,7 @@ async def search_text2sql(
                 except Exception as _fp_exc:
                     messages.append(TextMessage(
                         position=position_counter,
-                        text=f"Complex retry: could not attach the first-pass record ({type(_fp_exc).__name__}: {_fp_exc}); it survives only in these messages."
+                        text=f"Entity identification retry: could not attach the first-pass record ({type(_fp_exc).__name__}: {_fp_exc}); it survives only in these messages."
                     ))
                     position_counter += 1
 
@@ -5334,7 +5334,7 @@ async def search_text2sql(
                     except Exception as _just_exc:
                         messages.append(TextMessage(
                             position=position_counter,
-                            text=f"Complex retry: could not attach the reasoning justification ({type(_just_exc).__name__}: {_just_exc}); the answer keeps the first-pass justification."
+                            text=f"Entity identification retry: could not attach the reasoning justification ({type(_just_exc).__name__}: {_just_exc}); the answer keeps the first-pass justification."
                         ))
                         position_counter += 1
 
@@ -5375,7 +5375,7 @@ async def search_text2sql(
                     print(f"Failed to consolidate entity identification retry timings: {str(consolidation_error)}")
                     messages.append(TextMessage(
                         position=position_counter,
-                        text=f"Complex retry: timing consolidation failed ({type(consolidation_error).__name__}: {consolidation_error}); the reported times cover the first pass only."
+                        text=f"Entity identification retry: timing consolidation failed ({type(consolidation_error).__name__}: {consolidation_error}); the reported times cover the first pass only."
                     ))
                     position_counter += 1
 
@@ -5509,7 +5509,7 @@ async def search_text2sql(
                         )
                         messages.append(TextMessage(
                             position=position_counter,
-                            text="Stored original complex question and final SQL query to cache after stronger-model retry."
+                            text="Stored the original question and final SQL query to cache after stronger-model retry."
                         ))
                         position_counter += 1
                         retry_connection.close()
@@ -5520,7 +5520,7 @@ async def search_text2sql(
                             pass
                         messages.append(TextMessage(
                             position=position_counter,
-                            text=f"Failed to store original complex question to cache after stronger-model retry: {str(cache_retry_error)}"
+                            text=f"Failed to store the original question to cache after stronger-model retry: {str(cache_retry_error)}"
                         ))
                         position_counter += 1
 
@@ -5647,7 +5647,7 @@ async def search_text2sql(
             can_retry_complex_resolution = False
             messages.append(TextMessage(
                 position=position_counter,
-                text=f"Complex-resolution routing guard failed ({type(_guard_exc).__name__}: {_guard_exc})."
+                text=f"Entity identification routing guard failed ({type(_guard_exc).__name__}: {_guard_exc})."
             ))
             position_counter += 1
 
@@ -5662,19 +5662,19 @@ async def search_text2sql(
             )
             retry_response = await _retry_with_resolved_complex_question(
                 start_message=f"Routing the original question to the stronger model '{strcomplexquestionmodel}' for entity identification.",
-                success_message=f"Complex entity identification completed; retrying the pipeline with model '{strcomplexquestionmodel}'.",
-                empty_question_message="Complex entity identification did not return a queryable question; skipping retry.",
-                error_message="Complex entity identification returned an error; skipping retry.",
+                success_message=f"Entity identification of the routed question completed; retrying the pipeline with model '{strcomplexquestionmodel}'.",
+                empty_question_message="Entity identification of the routed question did not return a queryable question; skipping retry.",
+                error_message="Entity identification of the routed question returned an error; skipping retry.",
                 first_pass_sql=sql_query or "",
                 first_pass_failure_code=_failure_code,
-                first_pass_failure_reason=complex_resolution_reason or "complex entity identification required",
+                first_pass_failure_reason=complex_resolution_reason or "entity identification required",
             )
             if retry_response is not None:
                 return retry_response
         else:
             messages.append(TextMessage(
                 position=position_counter,
-                text="Complex entity resolution is required but its retry conditions are not met."
+                text="Entity identification is required but its retry conditions are not met."
             ))
             position_counter += 1
 
@@ -5729,8 +5729,8 @@ async def search_text2sql(
             retry_response = await _retry_with_resolved_complex_question(
                 start_message=f"Attempting to simplify the original question using the stronger model '{strcomplexquestionmodel}' (one-time retry).",
                 success_message=f"Text2SQL error detected; attempting one-time retry with simplified question from stronger model '{strcomplexquestionmodel}'.",
-                empty_question_message="Complex question resolution did not return a simplified question; skipping retry.",
-                error_message="Complex question resolution returned an error; skipping retry.",
+                empty_question_message="Entity identification did not return a simplified question; skipping retry.",
+                error_message="Entity identification returned an error; skipping retry.",
                 first_pass_sql=sql_query or "",
                 first_pass_failure_code="text2sql_error",
                 first_pass_failure_reason=f"SQL generation returned an error: {error_text2sql}",
@@ -5740,7 +5740,7 @@ async def search_text2sql(
         elif not retryable_quota_error_text2sql:
             messages.append(TextMessage(
                 position=position_counter,
-                text="Complex question retry conditions not met (already resolved, missing original question, or no question provided); skipping retry."
+                text="Entity identification retry conditions not met (already resolved, missing original question, or no question provided); skipping retry."
             ))
             position_counter += 1
 
@@ -6520,8 +6520,8 @@ async def search_text2sql(
             retry_response = await _retry_with_resolved_complex_question(
                 start_message=f"SQL query execution failed; attempting to simplify the original question using the stronger model '{strcomplexquestionmodel}' (one-time retry).",
                 success_message=f"SQL execution error detected; attempting one-time retry with simplified question from stronger model '{strcomplexquestionmodel}'.",
-                empty_question_message="Complex question resolution did not return a simplified question; skipping SQL-execution-error retry.",
-                error_message="Complex question resolution returned an error; skipping SQL-execution-error retry.",
+                empty_question_message="Entity identification did not return a simplified question; skipping SQL-execution-error retry.",
+                error_message="Entity identification returned an error; skipping SQL-execution-error retry.",
                 first_pass_sql=sql_query or "",
                 first_pass_failure_code=sql_execution_failure_code or "sql_execution_error",
                 first_pass_failure_reason=sql_execution_failure_reason or "execution failed (reason not recorded)",
@@ -6666,8 +6666,8 @@ async def search_text2sql(
         retry_response = await _retry_with_resolved_complex_question(
             start_message=f"SQL query returned 0 rows; attempting to simplify the original question using the stronger model '{strcomplexquestionmodel}' (one-time retry).",
             success_message=f"No-results detected; attempting one-time retry with simplified question from stronger model '{strcomplexquestionmodel}'.",
-            empty_question_message="Complex question resolution did not return a simplified question; skipping no-results retry.",
-            error_message="Complex question resolution returned an error; skipping no-results retry.",
+            empty_question_message="Entity identification did not return a simplified question; skipping no-results retry.",
+            error_message="Entity identification returned an error; skipping no-results retry.",
             first_pass_sql=sql_query or "",
             first_pass_failure_code="no_results:" + ("+".join(_no_results_codes) if _no_results_codes else "unknown"),
             first_pass_failure_reason="0 rows on page 1; " + ("; ".join(_no_results_reasons) if _no_results_reasons else "no guard signal recorded"),
@@ -6692,7 +6692,7 @@ async def search_text2sql(
         # raw fallback could have silently substituted the user's words instead.
         messages.append(TextMessage(
             position=position_counter,
-            text="0 rows but all entity placeholders resolved; treating the empty result as authoritative (no complex-question retry)."
+            text="0 rows but all entity placeholders resolved; treating the empty result as authoritative (no entity identification retry)."
         ))
         position_counter += 1
 
