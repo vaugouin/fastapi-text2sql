@@ -8133,6 +8133,161 @@ def _collection_context(cursor, entity_type, entity_id, ui_language="en"):
     )
 
 
+# Songs on the detail records. The song tables are built by tmdb-movie-preprocess process 77,
+# and T_WC_T2S_SONG_PERFORMER, with the USAGE_CODE / PAGE_PERFORMER columns of the link
+# tables, only exists once its migration has run. An instance whose database lacks it (the
+# demo server before its next refresh) serves empty song lists instead of a 500; the probe is
+# repeated on each request until the table appears, then remembered.
+_SONG_TABLES_STATE = {"present": False, "absence_logged": False}
+
+# How a page uses a song, most telling first: a theme or an original song says more about the
+# work than a track of its soundtrack album.
+_SONG_USAGE_RANK = ("CASE {col} WHEN 'theme' THEN '0' WHEN 'original' THEN '1' WHEN 'end_credits' THEN '2' "
+                    "WHEN 'performed_on_screen' THEN '3' WHEN 'featured' THEN '4' WHEN 'soundtrack_album' THEN '5' ELSE '6' END")
+
+_EMPTY_SONG_SQL = "SELECT NULL AS ID_SONG, 0 AS _TOTAL_COUNT FROM DUAL WHERE %s IS NULL AND %s IS NULL AND 1 = 0"
+
+
+def _song_tables_available(cursor) -> bool:
+    """True when the song tables of process 77 and its performer migration can be read.
+
+    Only a missing table (MariaDB error 1146) degrades to False; any other error is raised,
+    so a privilege or syntax failure never passes for a work with no songs.
+    """
+    if _SONG_TABLES_STATE["present"]:
+        return True
+    try:
+        cursor.execute("SELECT 1 FROM T_WC_T2S_SONG_PERFORMER LIMIT 0")
+        cursor.fetchall()
+    except Exception as exc:
+        if not vision_cache._is_missing_table_error(exc):
+            raise
+        if not _SONG_TABLES_STATE["absence_logged"]:
+            _SONG_TABLES_STATE["absence_logged"] = True
+            print(f"songs: T_WC_T2S_SONG_PERFORMER is missing, song lists are served empty until migration-077-song-performer has run ({exc})")
+        return False
+    _SONG_TABLES_STATE["present"] = True
+    return True
+
+
+def _work_songs_collection(cursor, item_type: str, id_work: int) -> tuple:
+    """The ``songs`` registry entry of /movies/{id} (item_type 'movie') or /series/{id} ('serie').
+
+    One row per song the work uses, from two sources. The song items linked by
+    T_WC_T2S_MOVIE_SONG / T_WC_T2S_SERIE_SONG (a link of the page's music sections, Wikidata,
+    or a song the page names, matched to its item): ID_SONG and SONG_ID_WIKIDATA set. And the
+    songs the Wikipedia page names that no item matches yet (T_WC_T2S_WIKIPEDIA_SONG): ID_SONG
+    and SONG_ID_WIKIDATA NULL, the title as the page writes it. Most named songs are of the
+    second kind (about 11,000 of 195,000 matched on 2026-12-12), so leaving them out would
+    empty most soundtracks.
+
+    Each row: ID_SONG, SONG_ID_WIKIDATA, SONG_TITLE (SONG_TITLE_FR collapsed by ui_language),
+    SONG_KIND ('song', 'single', 'work', NULL for a page row), SONG_YEAR, PERFORMER (who
+    performs it in this work as the page writes it, else the song item's performers: a cover
+    differs from the original) and USAGE_CODE (theme, original, end_credits,
+    performed_on_screen, featured, soundtrack_album, NULL when no source says). Ordered by
+    usage (theme first), then title. A page row whose title is the title of a linked item is
+    not listed twice: its performer and usage complete the item's row.
+    """
+    if not _song_tables_available(cursor):
+        return (_EMPTY_SONG_SQL, (id_work, id_work), None)
+    link_table, id_col = ("T_WC_T2S_MOVIE_SONG", "ID_MOVIE") if item_type == "movie" else ("T_WC_T2S_SERIE_SONG", "ID_SERIE")
+    link_rank = _SONG_USAGE_RANK.format(col="l.USAGE_CODE")
+    page_rank = _SONG_USAGE_RANK.format(col="ws.USAGE_CODE")
+    page_rank_wp = _SONG_USAGE_RANK.format(col="wp.USAGE_CODE")
+    sql = f"""
+        SELECT x.ID_SONG, x.SONG_ID_WIKIDATA, x.SONG_TITLE, x.SONG_TITLE_FR, x.SONG_KIND, x.SONG_YEAR,
+               x.PERFORMER, NULLIF(SUBSTRING(x.USAGE_KEY, 2), '') AS USAGE_CODE, COUNT(*) OVER() AS _TOTAL_COUNT
+        FROM (
+            SELECT s.ID_SONG, s.ID_WIKIDATA AS SONG_ID_WIKIDATA, s.TITLE AS SONG_TITLE, s.TITLE_FR AS SONG_TITLE_FR,
+                   s.SONG_KIND, s.RELEASE_YEAR AS SONG_YEAR,
+                   COALESCE(MAX(l.PAGE_PERFORMER), MAX(wp.PERFORMER), s.PERFORMER_NAME) AS PERFORMER,
+                   LEAST(COALESCE(MIN(CONCAT({link_rank}, l.USAGE_CODE)), '9'),
+                         COALESCE(MIN(CONCAT({page_rank_wp}, wp.USAGE_CODE)), '9')) AS USAGE_KEY
+            FROM {link_table} l
+            JOIN T_WC_T2S_SONG s ON s.ID_SONG = l.ID_SONG AND COALESCE(s.DELETED, 0) = 0
+            LEFT JOIN T_WC_T2S_WIKIPEDIA_SONG wp ON wp.{id_col} = l.{id_col} AND COALESCE(wp.DELETED, 0) = 0
+                 AND (wp.SONG_ID_WIKIDATA = s.ID_WIKIDATA OR wp.SONG_TITLE IN (s.TITLE, s.TITLE_FR))
+            WHERE l.{id_col} = %s AND COALESCE(l.DELETED, 0) = 0
+            GROUP BY s.ID_SONG, s.ID_WIKIDATA, s.TITLE, s.TITLE_FR, s.SONG_KIND, s.RELEASE_YEAR, s.PERFORMER_NAME
+            UNION ALL
+            SELECT NULL, NULL, ws.SONG_TITLE, NULL, NULL, MAX(ws.SONG_YEAR), MAX(ws.PERFORMER),
+                   COALESCE(MIN(CONCAT({page_rank}, ws.USAGE_CODE)), '9')
+            FROM T_WC_T2S_WIKIPEDIA_SONG ws
+            WHERE ws.{id_col} = %s AND COALESCE(ws.DELETED, 0) = 0
+              AND NOT EXISTS (SELECT 1 FROM {link_table} l2
+                              JOIN T_WC_T2S_SONG s2 ON s2.ID_SONG = l2.ID_SONG AND COALESCE(s2.DELETED, 0) = 0
+                              WHERE l2.{id_col} = ws.{id_col} AND COALESCE(l2.DELETED, 0) = 0
+                                AND (s2.ID_WIKIDATA = ws.SONG_ID_WIKIDATA OR ws.SONG_TITLE IN (s2.TITLE, s2.TITLE_FR)))
+            GROUP BY ws.SONG_TITLE
+        ) x
+        ORDER BY x.USAGE_KEY ASC, x.SONG_TITLE ASC, x.ID_SONG ASC
+    """
+    return (sql, (id_work, id_work), None)
+
+
+def _performer_song_collections(cursor, id_person, id_wikidata) -> dict:
+    """The ``songs``, ``song_movies`` and ``song_series`` entries of /persons/{id} and /groups/{id}.
+
+    A performer is matched by id on T_WC_T2S_SONG_PERFORMER: ID_PERSON for a person we hold,
+    PERFORMER_ID_WIKIDATA (the target of the song's P175 statement) for a person or a band.
+    Pass None for the id that does not apply. Only songs used by at least one work are listed.
+
+    songs: ID_SONG, SONG_ID_WIKIDATA, SONG_TITLE (SONG_TITLE_FR), SONG_KIND, SONG_YEAR,
+    MOVIE_COUNT, SERIE_COUNT, most used first. song_movies / song_series: the usual movie /
+    series cards of the works that use one of these songs, plus SONG_TITLES (comma-separated),
+    best rated first. The song item's performer is the original one: a film that uses a cover
+    by another singer is listed under the song's performer too.
+    """
+    if not _song_tables_available(cursor):
+        return {
+            "songs": (_EMPTY_SONG_SQL, (id_person, id_wikidata), None),
+            "song_movies": (_EMPTY_SONG_SQL, (id_person, id_wikidata), "movie"),
+            "song_series": (_EMPTY_SONG_SQL, (id_person, id_wikidata), "serie"),
+        }
+    performer = "(SELECT sp.ID_SONG FROM T_WC_T2S_SONG_PERFORMER sp WHERE sp.ID_PERSON = %s OR sp.PERFORMER_ID_WIKIDATA = %s)"
+    params = (id_person, id_wikidata)
+    return {
+        "songs": (f"""
+            SELECT y.*, COUNT(*) OVER() AS _TOTAL_COUNT
+            FROM (
+                SELECT s.ID_SONG, s.ID_WIKIDATA AS SONG_ID_WIKIDATA, s.TITLE AS SONG_TITLE, s.TITLE_FR AS SONG_TITLE_FR,
+                       s.SONG_KIND, s.RELEASE_YEAR AS SONG_YEAR,
+                       (SELECT COUNT(DISTINCT ms.ID_MOVIE) FROM T_WC_T2S_MOVIE_SONG ms
+                         WHERE ms.ID_SONG = s.ID_SONG AND ms.ID_MOVIE IS NOT NULL AND COALESCE(ms.DELETED, 0) = 0) AS MOVIE_COUNT,
+                       (SELECT COUNT(DISTINCT ss.ID_SERIE) FROM T_WC_T2S_SERIE_SONG ss
+                         WHERE ss.ID_SONG = s.ID_SONG AND ss.ID_SERIE IS NOT NULL AND COALESCE(ss.DELETED, 0) = 0) AS SERIE_COUNT
+                FROM T_WC_T2S_SONG s
+                WHERE COALESCE(s.DELETED, 0) = 0 AND s.ID_SONG IN {performer}
+            ) y
+            WHERE y.MOVIE_COUNT + y.SERIE_COUNT > 0
+            ORDER BY y.MOVIE_COUNT + y.SERIE_COUNT DESC, y.SONG_TITLE ASC, y.ID_SONG ASC
+        """, params, None),
+        "song_movies": (f"""
+            SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
+                   m.POSTER_PATH, GROUP_CONCAT(DISTINCT s.TITLE ORDER BY s.TITLE SEPARATOR ', ') AS SONG_TITLES,
+                   COUNT(*) OVER() AS _TOTAL_COUNT
+            FROM T_WC_T2S_SONG s
+            JOIN T_WC_T2S_MOVIE_SONG ms ON ms.ID_SONG = s.ID_SONG AND COALESCE(ms.DELETED, 0) = 0
+            JOIN T_WC_T2S_MOVIE m ON m.ID_MOVIE = ms.ID_MOVIE AND COALESCE(m.DELETED, 0) = 0
+            WHERE COALESCE(s.DELETED, 0) = 0 AND s.ID_SONG IN {performer}
+            GROUP BY m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH
+            ORDER BY m.IMDB_RATING_WEIGHTED IS NULL, m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC
+        """, params, "movie"),
+        "song_series": (f"""
+            SELECT t.ID_SERIE, t.SERIE_TITLE, t.SERIE_TITLE_FR, t.DAT_FIRST_AIR, t.DAT_LAST_AIR, t.ID_IMDB, t.IMDB_RATING, t.IMDB_VOTES, t.IMDB_RATING_WEIGHTED,
+                   t.POSTER_PATH, GROUP_CONCAT(DISTINCT s.TITLE ORDER BY s.TITLE SEPARATOR ', ') AS SONG_TITLES,
+                   COUNT(*) OVER() AS _TOTAL_COUNT
+            FROM T_WC_T2S_SONG s
+            JOIN T_WC_T2S_SERIE_SONG ss ON ss.ID_SONG = s.ID_SONG AND COALESCE(ss.DELETED, 0) = 0
+            JOIN T_WC_T2S_SERIE t ON t.ID_SERIE = ss.ID_SERIE AND COALESCE(t.DELETED, 0) = 0
+            WHERE COALESCE(s.DELETED, 0) = 0 AND s.ID_SONG IN {performer}
+            GROUP BY t.ID_SERIE, t.SERIE_TITLE, t.SERIE_TITLE_FR, t.DAT_FIRST_AIR, t.DAT_LAST_AIR, t.ID_IMDB, t.IMDB_RATING, t.IMDB_VOTES, t.IMDB_RATING_WEIGHTED, t.POSTER_PATH
+            ORDER BY t.IMDB_RATING_WEIGHTED IS NULL, t.IMDB_RATING_WEIGHTED DESC, t.ID_SERIE ASC
+        """, params, "serie"),
+    }
+
+
 @app.get("/movies/{id}", summary="Movie full detail", response_class=RoundedJSONResponse)
 async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", page_details: int = 0, watch_country: Optional[str] = None, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return all fields for a movie plus embedded relations: genres, production
@@ -8147,6 +8302,11 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
     the movie excluded from its own list. Same card fields and pagination (collection =
     'adapted_movies' | 'adapted_series') as the movies / series of /sourceworks/{id}.
     Empty for an ordinary movie that is no one's source.
+
+    songs lists the songs the movie uses (song items linked by Wikipedia, Wikidata or a matched
+    page mention, then the songs its page names that no item matches yet): SONG_TITLE,
+    SONG_ID_WIKIDATA (NULL for an unmatched page song), SONG_KIND, SONG_YEAR, PERFORMER and
+    USAGE_CODE, theme first. See _work_songs_collection. Paginated (?collection=songs).
 
     similar and recommendations are the grounded TMDb neighbour movies (from
     T_WC_T2S_MOVIE_SIMILAR / T_WC_T2S_MOVIE_RECOMMENDATION): each element carries
@@ -8434,6 +8594,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
             """, (id,), "movie"),
         }
         with conn.cursor() as cursor:
+            pcollections["songs"] = _work_songs_collection(cursor, "movie", id)
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(movie.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
             _attach_award_wins(cursor, data.get("awards"), "ID_MOVIE", entity_id=id)
             _attach_card_fields(cursor, data, kinds, row_detail)
@@ -8501,6 +8662,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
             "crew": data["crew"],
             "similar": data["similar"],
             "recommendations": data["recommendations"],
+            "songs": data["songs"],
             "collection_name": collection_name,
             "collection_movies": collection_movies,
             "collection_previous": collection_previous,
@@ -8667,7 +8829,13 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
     watch_country and watch_providers (the providers of the two-letter country given in
     watch_country, none without one). Names follow ui_language, the English one where no
     translation exists. The seasons carry their translated SEASON_TITLE and OVERVIEW when the
-    page is in another language and a translation exists. See _page_details."""
+    page is in another language and a translation exists. See _page_details.
+
+    songs lists the songs the series uses (song items linked by Wikipedia, Wikidata or a matched
+    page mention, then the songs its page names that no item matches yet): SONG_TITLE,
+    SONG_ID_WIKIDATA (NULL for an unmatched page song), SONG_KIND, SONG_YEAR, PERFORMER and
+    USAGE_CODE, theme first. See _work_songs_collection. Paginated (?collection=songs).
+    """
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
@@ -8843,6 +9011,7 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
             """, (id,), "serie"),
         }
         with conn.cursor() as cursor:
+            pcollections["songs"] = _work_songs_collection(cursor, "serie", id)
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(serie.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
             _attach_card_fields(cursor, data, kinds, row_detail)
             _attach_award_wins(cursor, data.get("awards"), "ID_SERIE", entity_id=id)
@@ -8910,6 +9079,7 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
             "crew": data["crew"],
             "similar": data["similar"],
             "recommendations": data["recommendations"],
+            "songs": data["songs"],
             "collection_name": collection_name,
             "collection_movies": collection_movies,
             "collection_previous": collection_previous,
@@ -9624,7 +9794,13 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
     the last crawl attempt (later than wikipedia_updated_at means recent attempts failed),
     and the language those two arrays were actually served in. The wikipedia_* fields are
     null when the entity has no ID_WIKIDATA. Returned on the full response only, not on a
-    ?collection= targeted page."""
+    ?collection= targeted page.
+
+    songs lists the songs this person performs according to Wikidata (P175, matched by
+    ID_PERSON or ID_WIKIDATA) that at least one work uses, most used first, with MOVIE_COUNT and SERIE_COUNT;
+    song_movies and song_series are the cards of those works, best rated first, each with
+    SONG_TITLES. See _performer_song_collections. Paginated (?collection=songs, ...).
+    """
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
@@ -9703,6 +9879,7 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
             """, (id,), None),
         }
         with conn.cursor() as cursor:
+            pcollections.update(_performer_song_collections(cursor, id, person.get("ID_WIKIDATA")))
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(person.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
             _attach_award_wins(cursor, data.get("awards"), "ID_PERSON", entity_id=id)
             if collection is None:
@@ -9731,6 +9908,9 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
             "deaths": data["deaths"],
             "awards": data["awards"],
             "nominations": data["nominations"],
+            "songs": data["songs"],
+            "song_movies": data["song_movies"],
+            "song_series": data["song_series"],
             "portraits": list(portraits),
             "wikipedia_images": wikipedia_images,
             "wikipedia_content": wikipedia_content,
@@ -10684,7 +10864,13 @@ async def get_group(id: int, ui_language: Optional[str] = "en", collection: Opti
     the last crawl attempt (later than wikipedia_updated_at means recent attempts failed),
     and the language those two arrays were actually served in. The wikipedia_* fields are
     null when the entity has no ID_WIKIDATA. Returned on the full response only, not on a
-    ?collection= targeted page."""
+    ?collection= targeted page.
+
+    songs lists the songs this group performs according to Wikidata (P175, matched by
+    ID_WIKIDATA) that at least one work uses, most used first, with MOVIE_COUNT and SERIE_COUNT;
+    song_movies and song_series are the cards of those works, best rated first, each with
+    SONG_TITLES. See _performer_song_collections. Paginated (?collection=songs, ...).
+    """
     ui_language = normalize_ui_language(ui_language)
     conn = get_db_connection()
     try:
@@ -10705,6 +10891,7 @@ async def get_group(id: int, ui_language: Optional[str] = "en", collection: Opti
         }
         with conn.cursor() as cursor:
             pcollections.update(_group_work_collections(cursor, id))
+            pcollections.update(_performer_song_collections(cursor, None, group.get("ID_WIKIDATA")))
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(group.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
             _attach_group_work_members(cursor, data.get("movies"), id, "ID_MOVIE")
             _attach_group_work_members(cursor, data.get("series"), id, "ID_SERIE")
@@ -10721,7 +10908,7 @@ async def get_group(id: int, ui_language: Optional[str] = "en", collection: Opti
         # attachment rule the preprocess applied, and stay 0 while the tables are absent.
         group["MOVIE_WORK_COUNT"] = pagination["movies"]["total"]
         group["SERIE_WORK_COUNT"] = pagination["series"]["total"]
-        result = {**group, "persons": data["persons"], "movies": data["movies"], "series": data["series"], "wikipedia_images": wikipedia_images, "wikipedia_content": wikipedia_content, "pagination": pagination, "data_freshness": data_freshness}
+        result = {**group, "persons": data["persons"], "movies": data["movies"], "series": data["series"], "songs": data["songs"], "song_movies": data["song_movies"], "song_series": data["song_series"], "wikipedia_images": wikipedia_images, "wikipedia_content": wikipedia_content, "pagination": pagination, "data_freshness": data_freshness}
         _attach_wikipedia_page(result, wikipedia_page)
         _attach_wikipedia_mentions(result, data)
         logs.log_usage("groups", {"id": id, "response": result}, strapiversion)
