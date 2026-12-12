@@ -12745,7 +12745,8 @@ def _fetch_sample_images(cursor, image_source, ids):
 
 
 @app.get("/samples", summary="Suggested sample questions")
-async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "sample", api_key: str = Depends(get_api_key)):
+async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "sample", passing: bool = False,
+                      prune: bool = True, simulate: bool = True, api_key: str = Depends(get_api_key)):
     """Return the curated tree of suggested sample questions, each with a simulated result.
 
     Mirrors the front-end samples panel (lib/text2sql-samples.inc.php): a hierarchy of
@@ -12786,6 +12787,15 @@ async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "s
     ``set`` selects which curated set to return: "sample" (default — IS_SAMPLE = 1, the
     existing behavior) or "showcase" (IS_SHOWCASE = 1 — the advisor home-screen picks).
     Each sample node also carries ``IS_SHOWCASE`` so a client can filter client-side.
+
+    For a web front that lists the samples as links (its home page): ``passing=true`` keeps
+    only the samples this API version answers, a text sample with a passing run on this
+    version and the default entity extraction and text-to-SQL models, an image sample with a
+    run on this version that identified the picture (ASSERTIONS_VISION_IDENTIFICATION_SCORE,
+    scored apart from the total, whatever the vision model: the bench runs several on the
+    same pictures); ``prune=false`` keeps the categories without a sample (a private view
+    that shows the whole tree); ``simulate=false`` skips the simulated results. Each sample
+    carries INPUT_KIND and INPUT_IMAGE_PATH (the picture of an image sample).
     """
     ui_language = normalize_ui_language(ui_language)
     # Which curated set to return. Whitelisted -> the resolved column name is safe to
@@ -12798,12 +12808,21 @@ async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "s
         with conn.cursor() as cursor:
             def fetch_samples(category_id):
                 image_source = SAMPLE_IMAGE_CATEGORIES.get(category_id)
+                passing_sql, passing_params = "", ()
+                if passing:
+                    passing_sql = """ AND EXISTS (SELECT 1 FROM T_WC_T2S_EVALUATION_EXECUTION x
+                        WHERE x.ID_T2S_EVALUATION = e.ID_T2S_EVALUATION AND x.DELETED = 0 AND x.API_VERSION = %s
+                        AND ((IFNULL(e.INPUT_KIND, '') <> 'image' AND x.ENTITY_EXTRACTION_MODEL = %s AND x.TEXT2SQL_MODEL = %s
+                              AND x.ASSERTIONS_TOTAL_SCORE IS NOT NULL AND x.ASSERTIONS_TOTAL_SCORE <> 0)
+                          OR (e.INPUT_KIND = 'image' AND x.ASSERTIONS_VISION_IDENTIFICATION_SCORE > 0)))"""
+                    passing_params = (strapiversionformatted, entity.strentityextractionmodeldefault, t2s.strtext2sqlmodeldefault)
                 cursor.execute(
-                    f"""SELECT ID_T2S_EVALUATION, QUESTION, QUESTION_FR, IS_SHOWCASE, ASSERTIONS_QUERY_RESULT
-                       FROM T_WC_T2S_EVALUATION
-                       WHERE ID_T2S_EVALUATION_CATEGORY = %s AND {sample_filter_col} = 1 AND DELETED = 0
-                       ORDER BY DISPLAY_ORDER ASC""",
-                    (category_id,),
+                    f"""SELECT e.ID_T2S_EVALUATION, e.QUESTION, e.QUESTION_FR, e.IS_SHOWCASE, e.ASSERTIONS_QUERY_RESULT,
+                              e.INPUT_KIND, e.INPUT_IMAGE_PATH
+                       FROM T_WC_T2S_EVALUATION e
+                       WHERE e.ID_T2S_EVALUATION_CATEGORY = %s AND e.{sample_filter_col} = 1 AND e.DELETED = 0{passing_sql}
+                       ORDER BY e.DISPLAY_ORDER ASC""",
+                    (category_id, *passing_params),
                 )
                 rows = cursor.fetchall()  # materialize before reusing the cursor
                 nodes = []
@@ -12825,7 +12844,8 @@ async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "s
                                 f"| raw={str(raw_assertion).strip()!r}",
                                 flush=True,
                             )
-                    _attach_sample_simulation(node, parsed, node["assertion"], pending, image_source)
+                    if simulate:
+                        _attach_sample_simulation(node, parsed, node["assertion"], pending, image_source)
                     nodes.append(node)
                 return nodes
 
@@ -12845,7 +12865,7 @@ async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "s
                     samples = fetch_samples(cat_id)
                     # Prune empty branches: keep a category only if it (or a descendant)
                     # carries at least one sample, the non-private front-end behavior.
-                    if not children and not samples:
+                    if prune and not children and not samples:
                         continue
                     cat["categories"] = children
                     cat["samples"] = samples

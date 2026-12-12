@@ -339,4 +339,36 @@ for query, label in ((FakeQuery(planet="1"), "an unknown kind answers 400"), (Fa
     except LookupHTTPException as exc:
         ok(exc.status_code == 400, label)
 
+# --- /samples for a web front: passing runs only, empty categories kept on demand --------------
+class SamplesCursor(FakeCursor):
+    """Category 1 has child 5 (no sample) and child 6 (one sample); deeper levels are empty."""
+    def execute(self, sql, params=()):
+        self.asked.append(" ".join(sql.split()))
+        q = self.asked[-1]
+        if "FROM T_WC_T2S_EVALUATION_CATEGORY" in q:
+            self.rows = [{"ID_T2S_EVALUATION_CATEGORY": 5, "DESCRIPTION": "Empty", "DESCRIPTION_FR": None},
+                         {"ID_T2S_EVALUATION_CATEGORY": 6, "DESCRIPTION": "Movies", "DESCRIPTION_FR": "Films"}] if params == (1,) else []
+        else:
+            self.rows = [{"ID_T2S_EVALUATION": 9, "QUESTION": "Q &amp; A", "QUESTION_FR": None, "IS_SHOWCASE": 0,
+                          "ASSERTIONS_QUERY_RESULT": None, "INPUT_KIND": None, "INPUT_IMAGE_PATH": None}] if params[0] == 6 else []
+        self.params = params
+samples_ns = {"app": LookupApp(), "Optional": Optional, "Depends": lambda f: None, "get_api_key": None, "html": __import__("html"),
+              "normalize_ui_language": lambda v: v if v in ("en", "fr") else "en", "SAMPLES_ROOT_PARENT_ID": 1, "SAMPLE_IMAGE_CATEGORIES": {},
+              "sa": type("SA", (), {"parse_assertion": staticmethod(lambda raw: None), "summarize": staticmethod(lambda p, r: None)}),
+              "_attach_sample_simulation": lambda *a: simulated.append(a), "_hydrate_sample_rows": lambda *a: None,
+              "logs": type("L", (), {"log_usage": staticmethod(lambda *a: None)}), "strapiversion": "1.1.21", "strapiversionformatted": "001.001.021",
+              "localize_response": lambda r, l: None, "entity": type("E", (), {"strentityextractionmodeldefault": "ee-model"}),
+              "t2s": type("T", (), {"strtext2sqlmodeldefault": "t2s-model"})}
+exec(block('@app.get("/samples"', "\n# -----"), samples_ns)
+simulated = []
+samples_cur = SamplesCursor([])
+samples_ns["get_db_connection"] = lambda: LookupConn(samples_cur)
+answer = asyncio.run(samples_ns["get_samples"](ui_language="fr", passing=True, simulate=False, api_key=None))
+ok([c["ID_T2S_EVALUATION_CATEGORY"] for c in answer["categories"]] == [6] and answer["categories"][0]["samples"][0]["QUESTION"] == "Q & A" and not simulated, "samples: empty category pruned, entities decoded, no simulation asked")
+asked = [q for q in samples_cur.asked if "FROM T_WC_T2S_EVALUATION e" in q]
+ok(all("x.API_VERSION = %s" in q and "INPUT_IMAGE_PATH" in q for q in asked) and samples_cur.params[1:] == ("001.001.021", "ee-model", "t2s-model"), "samples: passing runs of this version and the default models")
+samples_cur.asked.clear()
+answer = asyncio.run(samples_ns["get_samples"](prune=False, api_key=None))
+ok([c["ID_T2S_EVALUATION_CATEGORY"] for c in answer["categories"]] == [5, 6] and not any("API_VERSION" in q for q in samples_cur.asked) and len(simulated) == 1, "samples: whole tree kept on demand, no run filter by default, simulation by default")
+
 print(f"OK: {checks} checks")
