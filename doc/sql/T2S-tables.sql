@@ -2010,6 +2010,8 @@ CREATE TABLE `T_WC_T2S_MOVIE_SCRIPT` (
   `EXT_SCENE_COUNT` int(5) DEFAULT NULL,
   `DAY_SCENE_COUNT` int(5) DEFAULT NULL,
   `NIGHT_SCENE_COUNT` int(5) DEFAULT NULL,
+  `LOCATION_COUNT` int(5) DEFAULT NULL COMMENT 'distinct locations of the scene headings, as written (two rooms of a house are two); NULL when the headings could not be read',
+  `NIGHT_SCENE_SHARE` double DEFAULT NULL COMMENT 'night scenes over the scenes that say day or night, 0 to 1; NULL when fewer than 20 scenes, or than a fifth of the script, say one or the other',
   `SPEAKING_CHARACTER_COUNT` int(5) DEFAULT NULL COMMENT 'NULL when the dialogue could not be read',
   `DIALOGUE_SHARE` double DEFAULT NULL COMMENT 'share of the words that are dialogue, 0 to 1; NULL as above',
   `SCRIPT_URL` varchar(500) DEFAULT NULL,
@@ -2024,7 +2026,9 @@ CREATE TABLE `T_WC_T2S_MOVIE_SCRIPT` (
   KEY `SPEAKING_CHARACTER_COUNT` (`SPEAKING_CHARACTER_COUNT`),
   KEY `DIALOGUE_SHARE` (`DIALOGUE_SHARE`),
   KEY `DELETED` (`DELETED`),
-  KEY `DISPLAY_ORDER` (`DISPLAY_ORDER`)
+  KEY `DISPLAY_ORDER` (`DISPLAY_ORDER`),
+  KEY `LOCATION_COUNT` (`LOCATION_COUNT`),
+  KEY `NIGHT_SCENE_SHARE` (`NIGHT_SCENE_SHARE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
