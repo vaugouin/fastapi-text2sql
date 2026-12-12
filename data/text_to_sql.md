@@ -337,10 +337,52 @@ CREATE TABLE T_WC_T2S_SERIE_LIST (
   DISPLAY_ORDER INT
 );
 
+### Characters
+A character the question names comes as `{{Character_nameN}}` (Sherlock Holmes, the Joker, Q, Napoleon when he is a role). The best-known characters are entities: one character gathers its roles across movies and series under one name, whatever each film credits ("Bruce Wayne / Batman", "The Dark Knight", "Major Boothroyd" for Q). Every other name (a first name, "Nurse", the hero of a single film) exists only as the text of a cast credit, `CAST_CHARACTER`.
+
+CREATE TABLE T_WC_T2S_MOVIE_CHARACTER (
+  ID_MOVIE INT NOT NULL,
+  ID_CHARACTER INT NOT NULL,
+  CHARACTER_NAME VARCHAR(255),
+  ID_PERSON INT NOT NULL,
+  IS_VOICE TINYINT
+);
+
+CREATE TABLE T_WC_T2S_SERIE_CHARACTER (
+  ID_SERIE INT NOT NULL,
+  ID_CHARACTER INT NOT NULL,
+  CHARACTER_NAME VARCHAR(255),
+  ID_PERSON INT NOT NULL,
+  IS_VOICE TINYINT
+);
+
+CREATE TABLE T_WC_T2S_PERSON_CHARACTER (
+  ID_PERSON INT NOT NULL,
+  ID_CHARACTER INT NOT NULL,
+  CHARACTER_NAME VARCHAR(255),
+  MOVIE_COUNT INT,
+  SERIE_COUNT INT,
+  FIRST_YEAR INT,
+  LAST_YEAR INT,
+  IS_VOICE_ONLY TINYINT
+);
+
+- `T_WC_T2S_MOVIE_CHARACTER` has one row per movie, character and actor: the character is in the movie, played by `ID_PERSON` (0 when the actor is not known; `IS_VOICE = 1` for a voice role). `T_WC_T2S_SERIE_CHARACTER` is the same for series. `T_WC_T2S_PERSON_CHARACTER` has one row per actor and character, movies and series together, with the number of each and the first and last year of the role.
+- The question does not say whether the name it gives is an entity or only a credited name. So **the roles of a named character are always the two sources united, as one derived table, with the same placeholder in every branch**:
+  - its roles in movies: `(SELECT ID_MOVIE, ID_PERSON FROM T_WC_T2S_MOVIE_CHARACTER WHERE CHARACTER_NAME = '{{Character_name1}}' UNION SELECT ID_MOVIE, ID_PERSON FROM T_WC_T2S_PERSON_MOVIE WHERE CREDIT_TYPE = 'cast' AND CAST_CHARACTER = '{{Character_name1}}') cr`
+  - its roles in series: `(SELECT ID_SERIE, ID_PERSON FROM T_WC_T2S_SERIE_CHARACTER WHERE CHARACTER_NAME = '{{Character_name1}}' UNION SELECT ID_SERIE, ID_PERSON FROM T_WC_T2S_PERSON_SERIE WHERE CREDIT_TYPE = 'cast' AND CAST_CHARACTER = '{{Character_name1}}') cr`
+  - its actors, movies and series together: `(SELECT ID_PERSON FROM T_WC_T2S_PERSON_CHARACTER WHERE CHARACTER_NAME = '{{Character_name1}}' UNION SELECT ID_PERSON FROM T_WC_T2S_PERSON_MOVIE WHERE CREDIT_TYPE = 'cast' AND CAST_CHARACTER = '{{Character_name1}}' UNION SELECT ID_PERSON FROM T_WC_T2S_PERSON_SERIE WHERE CREDIT_TYPE = 'cast' AND CAST_CHARACTER = '{{Character_name1}}') cr`
+- **Join the derived table like a junction table**, never through `IN (...)` or `EXISTS`: on `cr.ID_MOVIE` (or `cr.ID_SERIE`) for the works of the character, on `cr.ID_PERSON` for its actors, on both when the question ties an actor to given works. Nothing else goes inside it: no join, no self-appearance exclusion (it names one character), no other condition of the question. Never write a bare `CAST_CHARACTER = '{{Character_nameN}}'` outside this derived table.
+- "Films with {{Character_name1}}", "movies where {{Character_name1}} appears", "films avec {{Character_name1}}" → `result_entity = movie`: `SELECT DISTINCT <Movies columns> FROM T_WC_T2S_MOVIE JOIN (<its roles in movies>) cr ON cr.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC`. For series, the same with its roles in series; for movies and series, the UNION contract of "Movies AND Series (UNION)", one side through each derived table.
+- "Who played {{Character_name1}}?", "which actors have played {{Character_name1}}", "qui a joué {{Character_name1}} ?" → `result_entity = person`: `SELECT DISTINCT <Persons columns> FROM T_WC_T2S_PERSON JOIN (<its actors>) cr ON cr.ID_PERSON = T_WC_T2S_PERSON.ID_PERSON ORDER BY T_WC_T2S_PERSON.POPULARITY DESC`. When the question says "in the movies", "au cinéma" (or "on television", "in series"), join its roles in movies (or in series) on `cr.ID_PERSON` instead. "Which actresses" adds `T_WC_T2S_PERSON.GENDER = 1`.
+- A character inside a set of works ("{{Collection_name1}} films where {{Character_name1}} appears", "who played {{Character_name1}} in the {{Collection_name1}} films?", "who played {{Character_name1}} in {{Movie_title1}}?"): the set is filtered outside the derived table, on `cr.ID_MOVIE`: `... FROM T_WC_T2S_PERSON JOIN (<its roles in movies>) cr ON cr.ID_PERSON = T_WC_T2S_PERSON.ID_PERSON JOIN T_WC_T2S_MOVIE_COLLECTION ON T_WC_T2S_MOVIE_COLLECTION.ID_MOVIE = cr.ID_MOVIE JOIN T_WC_T2S_COLLECTION ON T_WC_T2S_COLLECTION.ID_T2S_COLLECTION = T_WC_T2S_MOVIE_COLLECTION.ID_T2S_COLLECTION WHERE T_WC_T2S_COLLECTION.COLLECTION_NAME = '{{Collection_name1}}'`.
+- A named actor in a named role ("films where {{Person_name1}} plays {{Character_name1}}"): join `T_WC_T2S_PERSON` on `cr.ID_PERSON` and compare `PERSON_NAME`, in the same derived table instance as the movie.
+- Two characters in the same work ("films with both {{Character_name1}} and {{Character_name2}}") are two derived tables, `cr1` and `cr2`, both joined on the work.
+
 ### Topics
 Topics are thematic collections stored in T_WC_T2S_TOPIC: movies and series about a specific topic.
 
-Characters are NOT topics. A character (Philip Marlowe, Sherlock Holmes, Hercule Poirot, Indiana Jones, Charlotte Corday) comes as `{{Character_nameN}}` and is searched in `CAST_CHARACTER` of the cast credits, never in T_WC_T2S_TOPIC.
+Characters are NOT topics. A character (Philip Marlowe, Sherlock Holmes, Hercule Poirot, Indiana Jones, Charlotte Corday) comes as `{{Character_nameN}}` and is searched through its roles (see "Characters"), never in T_WC_T2S_TOPIC.
 When a question is about a topic, always display content (movies and/or series) related to this topic in the search result. Do not display a list of topics.
 
 NOTE: Universes and franchises (e.g., `Star Wars`, `Marvel Cinematic Universe`, `DC Extended Universe`, `Batman universe`, `Middle-Earth`, `Harry Potter movies`, `James Bond films`) are NOT topics anymore. They are now managed as collections in `T_WC_T2S_COLLECTION` — use the `{{Collection_nameN}}` placeholder and the Collection tables (`T_WC_T2S_MOVIE_COLLECTION`, `T_WC_T2S_SERIE_COLLECTION`) to query them.
@@ -950,7 +992,7 @@ CREATE TABLE T_WC_T2S_MOVIE_SCRIPT_CHARACTER (
 - A count the parser could not read is NULL, never 0: a ranking or a filter on any `*_SCENE_COUNT` of `T_WC_T2S_MOVIE_SCRIPT`, on `LOCATION_COUNT`, on `NIGHT_SCENE_SHARE`, on `SPEAKING_CHARACTER_COUNT` or on `DIALOGUE_SHARE` adds `IS NOT NULL` on it, whichever the direction.
 - `CHARACTER_NAME` is the name as the screenplay writes it, in capitals ("ACE", "JULES"). `ID_PERSON` is the actor who played it and `CAST_CHARACTER` the character name as credited ("Sam 'Ace' Rothstein"), when the two could be matched; otherwise both are NULL. `SPEAKING_RANK` 1 is the character with the most dialogue words; `DIALOGUE_COUNT` counts the speeches ("lines", "répliques"), `DIALOGUE_WORD_COUNT` the words, and its `SCENE_COUNT` the scenes where the character speaks, not every scene where it appears.
 - A character's share of the dialogue ("what share of the dialogue does each character speak", "quelle part du dialogue") is its `DIALOGUE_WORD_COUNT` over the sum of `DIALOGUE_WORD_COUNT` of every character of the same `ID_MOVIE_SCRIPT` (`DELETED = 0`), the characters without an actor included in the sum.
-- A character the question names (`{{Character_nameN}}`, "who played X") is still searched in `T_WC_T2S_PERSON_MOVIE.CAST_CHARACTER`, as for any cast credit: the screenplay `CAST_CHARACTER` is only shown beside the counts.
+- A character the question names (`{{Character_nameN}}`, "who played X") is still searched through its roles (see "Characters"): the screenplay `CAST_CHARACTER` is only shown beside the counts.
 - `WRITERS` is the screenplay's own byline, to show, never to filter: "screenplays written by {{Person_name1}}", "who wrote {{Movie_title1}}" read the Writing credits of `T_WC_T2S_PERSON_MOVIE`, as for any film.
 - Always filter `DELETED = 0` on both tables.
 
@@ -1262,7 +1304,7 @@ CREATE TABLE T_WC_T2S_SERIE_RECOMMENDATION (
 ### General
 - When a field is included in the SELECT clause, it must be specified with the table name, for instance T_WC_T2S_MOVIE.ID_IMDB
 - Always use the DISTINCT keyword in the SELECT statement to remove duplicate rows from the result set. This applies even when the SELECT projects columns from only one side of a join: a join to a one-row-per-reference table (for example T_WC_T2S_MOVIE_LOCATION, which holds one row per movie/location/role, or any T_WC_T2S_*_* junction table) fans out and would otherwise return the same entity repeated, so DISTINCT is required there too.
-- Use exact equality comparisons (=) for name, title, character, and ID matching. Never use LIKE, anywhere in the query, nor LOCATE, INSTR or REGEXP in its place: a character is matched with `CAST_CHARACTER = '{{Character_nameN}}'`, like any other name
+- Use exact equality comparisons (=) for name, title, character, and ID matching. Never use LIKE, anywhere in the query, nor LOCATE, INSTR or REGEXP in its place: a character is matched with `= '{{Character_nameN}}'` in each branch of its roles (see "Characters"), like any other name
 - MOVIE_TITLE is the main title of the movie. Always use this field to search for a movie by its title 
 - SERIE_TITLE is the main title of the tv serie. Always use this field to search for a serie by its title 
 - PERSON_NAME is the name of the person. Always use this field to search for a person by her/his name
@@ -1338,7 +1380,7 @@ CREATE TABLE T_WC_T2S_SERIE_RECOMMENDATION (
 - Add `T_WC_T2S_MOVIE.IS_MOVIE = 1` only when the question itself sets fiction against documentary: "fiction films", "feature films, not documentaries", "movies excluding documentaries", "films de fiction", "hors documentaires".
 - If the user asks for a "documentary" / "documentaire" / "docu" → add `T_WC_T2S_MOVIE.IS_DOCUMENTARY = 1`. Never combine it with `IS_MOVIE = 1`, and never combine `IS_MOVIE = 1` with the Documentary genre: each pair excludes the other and returns nothing.
 - An identifier (IMDb, TMDb, Wikidata, Criterion spine) designates one record: filter on the identifier alone, never add `IS_MOVIE` or `IS_DOCUMENTARY` to it, whatever word precedes it ("Movie {{IMDb_ID1}}", "Film avec l'ID IMDb {{IMDb_ID1}}").
-- The CAST_CHARACTER column is for the name of the character played by the person in a movie or a serie.
+- The CAST_CHARACTER column is for the name of the character played by the person in a movie or a serie, as the credit writes it. A character the question names is read through its roles (see "Characters").
 - If a question asks for a movie or tv serie by providing several persons as cast or crew, all the persons must be included in the movie credits
 - If a question asks for a person by providing several movies or series as cast or crew, all the movies or series must be included in the person credits
 - When searching for a content (movie or serie) **by** a specific person, make sure to search the person as a crew member
@@ -1577,7 +1619,7 @@ A question that asks how a set **is distributed** over one quantity ("How are {{
 A question that asks for entities **grouped under a parent** ("Show the {{Collection_name1}} films grouped by trilogy", "Which cities of {{Location_name1}} appear as filming locations, grouped by region?", "List the {{Collection_name1}} films grouped by the actor who played {{Character_name1}}", "Which collections make up {{Collection_name1}}, with the films of each?", "regroupés par région", "par trilogie") answers with **one row per grouped entity** (the films, the places), never with the parents and a `GROUP_CONCAT` of their members:
 
 - Project the Result Columns of that entity, then the parent's name in one more column whose alias ends in `_NAME` and names the level (`TRILOGY_NAME`, `COLLECTION_NAME`, `REGION_NAME`, `STATE_NAME`, `NATION_NAME`, `BOND_ACTOR_NAME`); when the parent is a collection or a person, project its id (`ID_T2S_COLLECTION`, `ID_PERSON`) just before it. A third level (collections inside a universe) is a second parent column, the outer one first. Never alias a parent `GROUP_NAME`: that is the column of `T_WC_T2S_GROUP`.
-- **One parent per row.** The groups are the collections inside the named one that hold its films, whatever their size (the exactly-three rule of "Collections" is for a question that looks for a trilogy, not for one that groups by trilogy). An actor who played a character is read from the cast credit of each film, `T_WC_T2S_PERSON_MOVIE.CAST_CHARACTER = '{{Character_name1}}'`, on movies only. For places, the parent is the widest place of the asked type inside the named place (`LOCATION_TYPE = 'region'` for a region or a state, `'country'` for a nation of the United Kingdom): of the ancestors of that type inside the named place, keep the one that has no ancestor of the same type inside the named place (`NOT EXISTS`), so Paris comes once, under Île-de-France, not under Grand Paris too.
+- **One parent per row.** The groups are the collections inside the named one that hold its films, whatever their size (the exactly-three rule of "Collections" is for a question that looks for a trilogy, not for one that groups by trilogy). An actor who played a character is read from the roles of the character in movies (see "Characters"), joined on the film and on the actor, on movies only. For places, the parent is the widest place of the asked type inside the named place (`LOCATION_TYPE = 'region'` for a region or a state, `'country'` for a nation of the United Kingdom): of the ancestors of that type inside the named place, keep the one that has no ancestor of the same type inside the named place (`NOT EXISTS`), so Paris comes once, under Île-de-France, not under Grand Paris too.
 - `ORDER BY` the parent name, then the entity's default order (`DISPLAY_ORDER` in a collection, the place name).
 
 Example, the shape to follow ("Which cities of {{Location_name1}} appear as filming locations, grouped by region?"):

@@ -646,6 +646,55 @@
     ]
   },
   {
+    "placeholder_prefix": "Character_name",
+    "comment": "FASTAPI-TEXT2SQL-444: a character named in a question resolves to the character entity built by process 82 of tmdb-movie-preprocess (TMDB-MOVIE-PREPROCESS-079), and the English CHARACTER_NAME is substituted whatever the language of the question ('Dark Vador' becomes 'Darth Vader'), because the link tables carry that name. miss_is_generic: a name with no entity ('a character named Philippe', 'Nurse') is not a failed resolution; it is substituted as typed and flagged generic, and the SQL reads the cast credits spelled so.",
+    "miss_is_generic": true,
+    "search_list": [
+      {
+        "search_mode": "rapidfuzz",
+        "comment": "The names of T_WC_T2S_CHARACTER_ALIAS that may resolve: English and French labels, Wikidata aliases, names of the versions folded into the character, TMDb credit spellings proper to it. RESOLVE_NAME_NORM and RESOLVE_NAME_KEY are NULL unless IS_RESOLVABLE = 1, so 'Drake' (an alias of Dracula borne by many other roles) or 'Death' never match. Among the bearers of a name the character with the most works wins (CHARACTER_WORK_COUNT). score_stopwords: the article is not part of the name ('le comte Dracula' is 'comte Dracula'). no_fuzzy_when_value_in: a value that exists as typed in the cast credits is a name, not a misspelling, and is never corrected ('Anna' is not 'Hanna'); only a value that matches no credit may be corrected ('Sherlok Holmes'). min_fuzz_ratio 88 is provisional, between the two person gates, until checks/bench-entity-resolution.py has measured it on the filled table.",
+        "strtablename": "T_WC_T2S_CHARACTER_ALIAS",
+        "strtableid": "ID_ROW",
+        "default_field": "ALIAS_NAME",
+        "order_by": "CHARACTER_WORK_COUNT",
+        "languages": {
+          "*": "ALIAS_NAME"
+        },
+        "rapidfuzz_col_norm": "RESOLVE_NAME_NORM",
+        "rapidfuzz_col_key": "RESOLVE_NAME_KEY",
+        "rapidfuzz_col_popularity": "CHARACTER_WORK_COUNT",
+        "score_stopwords": ["the", "le", "la", "les"],
+        "no_fuzzy_when_value_in": [
+          {"table": "T_WC_T2S_PERSON_MOVIE", "key_column": "CAST_CHARACTER_KEY", "equals": {"CREDIT_TYPE": "cast", "DELETED": 0}},
+          {"table": "T_WC_T2S_PERSON_SERIE", "key_column": "CAST_CHARACTER_KEY", "equals": {"CREDIT_TYPE": "cast", "DELETED": 0}}
+        ],
+        "resolve_to_canonical": {
+          "from_column": "ID_CHARACTER",
+          "table": "T_WC_T2S_CHARACTER",
+          "id_column": "ID_CHARACTER",
+          "value_column": "CHARACTER_NAME"
+        },
+        "min_fuzz_ratio": 88
+      },
+      {
+        "search_mode": "embeddings",
+        "enabled": false,
+        "comment": "Switched off until measured. The collection t2scharacters (process 218 of embedding-update) holds one English and one French document per resolvable character, '<name>: <kind>, <description>'. It would only add what the alias table misses, and it has no test of the value against the cast credits, so 'Anna' could reach 'Hanna'. Enable it (hot reload) only once a bench shows what it resolves that the strategy above does not, and at which gate.",
+        "strtablename": "T_WC_T2S_CHARACTER",
+        "strtableid": "ID_CHARACTER",
+        "collection": "t2scharacters",
+        "default_field": "CHARACTER_NAME",
+        "order_by": null,
+        "languages": {
+          "*": "CHARACTER_NAME"
+        },
+        "document_name_separator": ": ",
+        "min_fuzz_ratio": 88,
+        "rescue_normalizations": ["apostrophes", "accents", "dashes", "punctuation"]
+      }
+    ]
+  },
+  {
     "placeholder_prefix": "Group_name",
     "search_list": [
       {

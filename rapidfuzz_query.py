@@ -666,6 +666,7 @@ def build_select_prefix(
     strcolumndescnorm: str,
     strcolumnpopularity: str,
     popularity_join: Optional[Dict[str, str]] = None,
+    extra_columns: Optional[List[str]] = None,
 ) -> str:
     """Build the shared `SELECT ... FROM ...` head, with an optional tie-break join.
 
@@ -686,6 +687,13 @@ def build_select_prefix(
     cols = (
         f"`t`.`{strcolumnid}`, `t`.`{strcolumndesc}`, `t`.`{strcolumndescnorm}`"
     )
+    # Columns a caller needs on the matched row beside the four above. The character alias
+    # table is the case: its popularity (CHARACTER_WORK_COUNT) is a column of its own, so no
+    # join brings the key of the character along, and `resolve_to_canonical` would find
+    # nothing to look the canonical name up with. Absent, the query is unchanged.
+    for extra in extra_columns or []:
+        if extra and extra not in {strcolumnid, strcolumndesc, strcolumndescnorm, strcolumnpopularity}:
+            cols += f", `t`.`{extra}`"
     if popularity_join:
         jt = popularity_join["table"]
         jid = popularity_join["id_column"]
@@ -695,7 +703,7 @@ def build_select_prefix(
         # row to reach the canonical name, and it used to arrive only because it doubled as the
         # popularity column. Losing it here would silently degrade every alias hit to the AKA
         # spelling instead of the credited one.
-        if jfrom not in {strcolumnid, strcolumndesc, strcolumndescnorm}:
+        if jfrom not in {strcolumnid, strcolumndesc, strcolumndescnorm} and jfrom not in (extra_columns or []):
             cols += f", `t`.`{jfrom}`"
         return (
             f"SELECT {cols}, COALESCE(`j`.`{jval}`, 0) AS `{strcolumnpopularity}` "
@@ -717,6 +725,7 @@ def exact_match(
     strcolumnpopularity: str,
     q_norm: str,
     popularity_join: Optional[Dict[str, str]] = None,
+    extra_columns: Optional[List[str]] = None,
 ) -> Optional[Dict[str, Any]]:
     """Find an exact normalized match in the database.
 
@@ -736,7 +745,7 @@ def exact_match(
     cur.execute(
         build_select_prefix(
             strtablename, strcolumnid, strcolumndesc, strcolumndescnorm,
-            strcolumnpopularity, popularity_join,
+            strcolumnpopularity, popularity_join, extra_columns,
         )
         + f"WHERE `t`.`{strcolumndescnorm}` = %s "
         + f"ORDER BY `{strcolumnpopularity}` DESC, `t`.`{strcolumnid}` ASC LIMIT 1",
@@ -761,6 +770,7 @@ def fetch_candidates(
     timings: Optional[Dict[str, Any]] = None,
     bktree: Optional[BKTreeIndex] = None,
     popularity_join: Optional[Dict[str, str]] = None,
+    extra_columns: Optional[List[str]] = None,
 ) -> List[Tuple[int, str, str]]:
     """Fetch candidate rows that may match the query.
 
@@ -790,7 +800,7 @@ def fetch_candidates(
     t0 = time.perf_counter() if timings is not None else 0.0
     select_prefix = build_select_prefix(
         strtablename, strcolumnid, strcolumndesc, strcolumndescnorm,
-        strcolumnpopularity, popularity_join,
+        strcolumnpopularity, popularity_join, extra_columns,
     )
     cur.execute(
         select_prefix + f"WHERE `t`.`{strcolumndesckey}` LIKE CONCAT(%s, '%%') LIMIT %s",
@@ -1008,6 +1018,7 @@ def search_first_match(
     score_metric: Optional[str] = None,
     max_extra_tokens: int = DEFAULT_MAX_EXTRA_TOKENS,
     popularity_join: Optional[Dict[str, str]] = None,
+    extra_columns: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Search for a person name and return the best match.
 
@@ -1090,6 +1101,7 @@ def search_first_match(
         strcolumnpopularity,
         q_norm_full,
         popularity_join=popularity_join,
+        extra_columns=extra_columns,
     )
     t_exact1 = time.perf_counter() if timings_enabled else 0.0
     if hit:
@@ -1119,6 +1131,7 @@ def search_first_match(
         timings=fetch_t,
         bktree=bktree,
         popularity_join=popularity_join,
+        extra_columns=extra_columns,
     )
     t_fetch1 = time.perf_counter() if timings_enabled else 0.0
 

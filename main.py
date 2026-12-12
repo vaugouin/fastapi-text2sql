@@ -413,6 +413,16 @@ try:
 except Exception as _exc:
     print(f"[startup] ChromaDB collection 't2ssourceworks' unavailable ({_exc}); "
           "source work entity resolution will be skipped until process 217 of embedding-update has built it.", flush=True)
+# t2scharacters (the characters of movies and series that a question may name, process 218 of
+# embedding-update): same rule as t2slocations, get_collection only. While it is missing, the
+# embeddings strategy of {{Character_nameN}} is skipped and the alias table alone resolves.
+try:
+    CHROMADB_COLLECTIONS_BY_NAME["t2scharacters"] = chroma_client.get_collection(
+        name="t2scharacters", embedding_function=embedding_function
+    )
+except Exception as _exc:
+    print(f"[startup] ChromaDB collection 't2scharacters' unavailable ({_exc}); "
+          "the embeddings strategy of character names will be skipped until process 218 of embedding-update has built it.", flush=True)
 print(f"[startup] ChromaDB entity collections ready ({len(CHROMADB_COLLECTIONS_BY_NAME)}) in {time.perf_counter() - _t0:.2f}s.", flush=True)
 
 strentitycollection = "anonymizedqueries"
@@ -3600,7 +3610,8 @@ async def search_text2sql(
     total_processing_time = 0.0
     sql_execution_failed = False
     entity_unmatchable_raw_fallback_count = 0
-    # FASTAPI-TEXT2SQL-371 step 4: entities with no resolver at all, substituted raw.
+    # FASTAPI-TEXT2SQL-371 step 4: entities substituted raw without a failed resolution (a type
+    # with no resolver, or a character name that matched no character entity).
     entity_generic_count = 0
     ambiguous_question_for_text2sql = 0
     complex_model_used = False
@@ -6618,14 +6629,15 @@ async def search_text2sql(
                 # 2 of the 6 empties currently classified AUTHORITATIVE. Rerun the count on
                 # the VPS corpus with analyze-complex-retry-logs.py before widening it.
                 or person_role_collapse
-                # (e) an entity with no resolver at all (today only Character_name) was
-                # substituted raw (FASTAPI-TEXT2SQL-371 step 4). Nothing checked the value
+                # (e) an entity was substituted raw without a failed resolution: a type with
+                # no resolver, or a character name that matched no character entity
+                # (FASTAPI-TEXT2SQL-371 step 4). Nothing checked the value
                 # against the base, so an empty result says the words are not literal, not
                 # that the data has no answer: "the Six Million Dollar Man" is a nickname, the
-                # credit reads "Steve Austin". On the 7,136 logs of 1.1.20, 82 carry such a
-                # substitution: 77 return rows on the first pass (untouched, this signal only
-                # reads empties) and the 5 others were authoritative empties, all wrong
-                # (evaluations 2220 and 2666).
+                # credit reads "Steve Austin". On the 7,136 logs of 1.1.20, when no character
+                # name had a resolver, 82 carry such a substitution: 77 return rows on the
+                # first pass (untouched, this signal only reads empties) and the 5 others were
+                # authoritative empties, all wrong (evaluations 2220 and 2666).
                 or entity_generic_count > 0
             )
         )
@@ -6662,7 +6674,7 @@ async def search_text2sql(
             _no_results_reasons.append("the SQL pins the person listed to the person named, a shape that can only return that one person")
         if entity_generic_count > 0:
             _no_results_codes.append("generic_substitution")
-            _no_results_reasons.append(f"{entity_generic_count} entity value(s) with no resolver (e.g. a character name) were substituted verbatim and never checked against the base")
+            _no_results_reasons.append(f"{entity_generic_count} entity value(s) matched no entity (e.g. a character name known only as a credited spelling) and were substituted verbatim, never checked against the base")
         retry_response = await _retry_with_resolved_complex_question(
             start_message=f"SQL query returned 0 rows; attempting to simplify the original question using the stronger model '{strcomplexquestionmodel}' (one-time retry).",
             success_message=f"No-results detected; attempting one-time retry with simplified question from stronger model '{strcomplexquestionmodel}'.",
