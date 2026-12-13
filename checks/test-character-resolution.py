@@ -11,8 +11,8 @@ strategy declared in data/entity_resolution.json:
 - a name of the alias table resolves to the ENGLISH name of its character, whatever the
   language of the alias ("Dark Vador" becomes 'Darth Vader'), in every branch of the SQL;
 - an alias that is not resolvable is not in the lexicon at all (RESOLVE_NAME_NORM is NULL);
-- a name that differs only by spaces and punctuation is the same name ("Ant Man", "C3PO",
-  "Spiderman"), whatever its ratio and whatever the credits hold;
+- a name that differs only by spaces, punctuation and accents is the same name ("Ant Man",
+  "C3PO", "Spiderman", "Cleopatre"), whatever its ratio and whatever the credits hold;
 - every other match is a correction, made only when the value matches no cast credit as
   typed: "Sherlok Holmes" becomes 'Sherlock Holmes', "le comte Dracula" becomes 'Dracula',
   "Anna" is never turned into "Hanna" and "The Thing" never into "Thing";
@@ -35,6 +35,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 
 import sqlglot
 
@@ -70,11 +71,15 @@ ALIAS_ROWS = [
     (16, "Thing", 100, 8, 1),          # Thing, of the Addams family
     (17, "The Thing", 101, 20, 0),     # another character, whose name is not resolvable
     (18, '"Dirty" Harry', 110, 5, 1),  # its normalized form starts with a space
+    (19, "Cleopatra", 120, 73, 1),
+    (20, "Cléopâtre", 120, 73, 1),     # the French label: two accents, ratio 77.8 against "Cleopatre"
+    (21, "Napoleon", 130, 60, 1),      # ratio 87.5 against "Napoléon", under the gate of 88
 ]
 CHARACTERS = {10: "Darth Vader", 20: "Sherlock Holmes", 30: "Dracula", 40: "The Joker", 50: "Hanna", 60: "Q", 61: "Q",
-              70: "Ant-Man", 80: "Spider-Man", 90: "C-3PO", 100: "Thing", 101: "The Thing", 110: "Dirty Harry"}
+              70: "Ant-Man", 80: "Spider-Man", 90: "C-3PO", 100: "Thing", 101: "The Thing", 110: "Dirty Harry",
+              120: "Cleopatra", 130: "Napoleon"}
 # Cast credits as they are written: what `CAST_CHARACTER = '<value>'` matches today.
-CREDITS = {"Anna", "Drake", "Joker", "Philippe", "Sherlock Holmes", "The Thing", "Spiderman"}
+CREDITS = {"Anna", "Drake", "Joker", "Philippe", "Sherlock Holmes", "The Thing", "Spiderman", "Cléopâtre", "Napoléon"}
 
 
 def generated_norm(name):
@@ -82,9 +87,14 @@ def generated_norm(name):
     return re.sub(" +", " ", "".join(ch if (ch.isalnum() or ch == " ") else " " for ch in name)).lower()
 
 
+def _unaccent(s):
+    return "".join(c for c in unicodedata.normalize("NFD", s) if not unicodedata.combining(c))
+
+
 def same(stored, value):
-    """Equality as the column compares: case apart, trailing spaces ignored, leading ones kept."""
-    return stored.lower().rstrip(" ") == str(value).lower().rstrip(" ")
+    """Equality as the column compares: case and accents apart (the collation of the base),
+    trailing spaces ignored, leading ones kept. So "Cleopatre" exists as typed in the credits."""
+    return _unaccent(stored.lower().rstrip(" ")) == _unaccent(str(value).lower().rstrip(" "))
 
 
 def _row(r):
@@ -239,6 +249,16 @@ for value, name in (("Ant Man", "Ant-Man"), ("C3PO", "C-3PO"), ("Spiderman", "Sp
     planned, out, log = resolve(value)
     check(f"'{value}' is the same name as '{name}'", both_branches(out, name), True)
     check(f"'{value}' is not treated as a correction", probes(log), 0)
+
+# 4b. Accents apart, it is the same name too (FASTAPI-TEXT2SQL-447): "Cleopatre" scored 77.8
+# against "Cléopâtre" and fell to the generic substitution, 11 films of 73 on 2026-12-13.
+for value, name in (("Cleopatre", "Cleopatra"), ("CLEOPATRE", "Cleopatra"), ("Napoléon", "Napoleon")):
+    planned, out, log = resolve(value)
+    check(f"'{value}' is the same name as '{name}'", both_branches(out, name), True)
+    check(f"'{value}' is neither generic nor a raw fallback", (planned.is_generic, planned.is_raw_fallback), (False, False))
+    check(f"'{value}' is not treated as a correction", probes(log), 0)
+check("the fold keeps the marks of other scripts", rapidfuzz_query.to_key_unaccented("अमिताभ") == rapidfuzz_query.to_key_unaccented("अमताभ"), False)
+check("the fold spells out the ligatures", rapidfuzz_query.to_key_unaccented("Cœur de Lion"), "coeurdelion")
 
 # 5. A misspelling that matches no credit is corrected, after the credits were probed.
 planned, out, log = resolve("Sherlok Holmes")
