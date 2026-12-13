@@ -5219,7 +5219,9 @@ async def search_text2sql(
                 strcomplexquestionmodel, t2s.COMPLEX_NO_QUERY_RAN_NOTE
             )
             complex_question_processing_time += time.time() - _complex_call_start
-            if isinstance(_second_payload, dict) and not _second_payload.get("has_error"):
+            # A plain failure keeps the first answer; a guess withheld by the -442 guard does not
+            # (its error is the model's question back to the user, see the helper).
+            if t2s.f_second_complex_payload_wins(_second_payload):
                 retry_payload = _second_payload
             else:
                 messages.append(TextMessage(
@@ -5237,6 +5239,23 @@ async def search_text2sql(
             text=f"Entity identification output: {resolved_complex_json.replace('"', '\\"')}"
         ))
         position_counter += 1
+
+        # FASTAPI-TEXT2SQL-442: the model named a work or person and, in the same answer, the
+        # clues it does not satisfy; text2sql withheld the guess. Said here, with the guess, so
+        # the log shows what was not served and why.
+        if retry_payload.get("unsupported_clues"):
+            _guessed = ""
+            if isinstance(resolved_complex, dict):
+                _guessed = str(resolved_complex.get("guessed_question") or "")
+            messages.append(TextMessage(
+                position=position_counter,
+                text=(
+                    f"Entity identification guessed '{_guessed}' but listed clues it does not "
+                    f"satisfy ({'; '.join(retry_payload['unsupported_clues'])}); the guess is not "
+                    "served and the user is asked to clarify."
+                )
+            ))
+            position_counter += 1
 
         # FASTAPI-TEXT2SQL-221: dire le vide plutot que de le taire. Sans cette ligne le
         # cas se lisait comme une erreur de garde-fou, et rien ne distinguait un modele
