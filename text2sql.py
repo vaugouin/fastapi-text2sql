@@ -1944,7 +1944,10 @@ def f_apply_unsupported_clues_guard(resolved):
     if not isinstance(resolved, dict):
         return resolved, []
     clues = _normalize_unsupported_clues(resolved.get("unsupported_clues"))
-    guessed = str(resolved.get("question") or "").strip()
+    # The retry question the pipeline would build, not the question line alone: with an empty
+    # question and filled items, f_build_retry_question_from_reasoning retries the items, and
+    # a guard that read the question line only would let those candidates through.
+    guessed = f_build_retry_question_from_reasoning(resolved)
     if not clues or not guessed or resolved.get("authoritative_empty"):
         return resolved, []
     guarded = dict(resolved)
@@ -1959,6 +1962,19 @@ def f_apply_unsupported_clues_guard(resolved):
         back = "The closest match does not fit: " + "; ".join(clues) + "."
     guarded["error"] = back
     return guarded, clues
+
+
+def f_second_complex_payload_wins(payload) -> bool:
+    """Whether the -367 second entity identification call replaces the first answer.
+
+    The second call runs when the first claimed an authoritative empty result although no SQL
+    had run. A plain failure (has_error from a model error or a broken answer) keeps the first
+    answer. A guess withheld by the FASTAPI-TEXT2SQL-442 guard also carries has_error, yet it is
+    not a failure: its error is the model's question back ("Mean Streets is the closest film,
+    but it is not set in Naples"), and keeping the first answer instead would replace that
+    question with the generic fallback."""
+    return isinstance(payload, dict) and (
+        not payload.get("has_error") or bool(payload.get("unsupported_clues")))
 
 
 def f_resolve_complex_question_retry_payload(user_question: str, strcomplexquestionmodel: str = "default",
@@ -1990,8 +2006,7 @@ def f_resolve_complex_question_retry_payload(user_question: str, strcomplexquest
         "authoritative_empty": bool(
             isinstance(resolved_complex, dict) and resolved_complex.get("authoritative_empty")),
         # FASTAPI-TEXT2SQL-442: non-empty only when the guard withheld a guess (main.py logs it).
-        "unsupported_clues": unsupported_clues if isinstance(resolved_complex, dict)
-        and resolved_complex.get("guessed_question") else [],
+        "unsupported_clues": unsupported_clues,
     }
 
 

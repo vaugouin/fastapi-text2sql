@@ -93,5 +93,31 @@ answers.append({"question": "Movies A (1990), B (1991)", "authoritative_empty": 
 p = t2s.f_resolve_complex_question_retry_payload(QUESTION, "default")
 check("list: withheld, items emptied", p["retry_question"] == "" and p["resolved"]["items"] == [])
 
+# 7. Items with an empty question line: the retry would be built from the items, so they are
+# withheld too. The JSON guardrail rejects this shape on the entity identification path today,
+# so the guard is called directly: it must not depend on that guardrail staying as it is.
+g, c = t2s.f_apply_unsupported_clues_guard(
+    {"question": "", "authoritative_empty": False, "error": "", "justification": "Not set in Naples.",
+     "items": [{"type": "movie", "value": "Mean Streets", "year": "1973"}], "unsupported_clues": ["set in Naples"]})
+check("items without question: withheld", c == ["set in Naples"] and g["items"] == []
+      and g["guessed_question"] == "Movie Mean Streets released in 1973"
+      and t2s.f_build_retry_question_from_reasoning(g) == "", g)
+
+# 8. The -367 second call (first answer: authoritative empty, no SQL ran). A withheld guess wins
+# over the first answer, so the user gets the model's question; a plain failure does not.
+answers.append({"question": "Movie Mean Streets (1973)", "items": [], "authoritative_empty": False,
+                "justification": "Not set in Naples.", "unsupported_clues": ["set in Naples"],
+                "error": "Mean Streets is the closest film, but it is not set in Naples: is that the one you mean?"})
+p = t2s.f_resolve_complex_question_retry_payload(QUESTION, "default", t2s.COMPLEX_NO_QUERY_RAN_NOTE)
+check("second call withheld: replaces the first answer", t2s.f_second_complex_payload_wins(p))
+check("second call withheld: read as a clarification", qd.read_decline(p)["kind"] == "clarification")
+answers.append({"question": "", "items": [], "authoritative_empty": False, "justification": "",
+                "error": "Which film do you mean?"})
+p = t2s.f_resolve_complex_question_retry_payload(QUESTION, "default", t2s.COMPLEX_NO_QUERY_RAN_NOTE)
+check("second call failed: first answer kept", not t2s.f_second_complex_payload_wins(p))
+check("second call fine: replaces the first answer", t2s.f_second_complex_payload_wins(
+    {"has_error": False, "unsupported_clues": []}))
+check("second call not a dict: first answer kept", not t2s.f_second_complex_payload_wins(None))
+
 print("OK" if failures == 0 else f"{failures} FAILURE(S)")
 sys.exit(1 if failures else 0)

@@ -5205,7 +5205,9 @@ async def search_text2sql(
                 strcomplexquestionmodel, t2s.COMPLEX_NO_QUERY_RAN_NOTE
             )
             complex_question_processing_time += time.time() - _complex_call_start
-            if isinstance(_second_payload, dict) and not _second_payload.get("has_error"):
+            # A plain failure keeps the first answer; a guess withheld by the -442 guard does not
+            # (its error is the model's question back to the user, see the helper).
+            if t2s.f_second_complex_payload_wins(_second_payload):
                 retry_payload = _second_payload
             else:
                 messages.append(TextMessage(
