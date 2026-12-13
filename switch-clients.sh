@@ -45,11 +45,10 @@ CLIENTS=(
     "damp-vaugouin-com stack .env (to unset)|$D/damp-vaugouin-com/.env|TEXT2SQL_API_BLUE_URL|"
     "voice-agent (owner)|$D/voice-agent/runtime/text2sql-url||"
     "voice-agent .env (fallback)|$D/voice-agent/.env|TEXT2SQL_BASE_URL|"
-    "voice-demo|$D/voice-agent/runtime/text2sql-url-demo||"
-    "voice-demo .env.demo (fallback)|$D/voice-agent/.env.demo|TEXT2SQL_BASE_URL|"
-    "t2s-web|$D/t2s-web/.env|T2S_BLUE_URL|"
-    "listening-companion|$D/listening-companion/.env|TEXT2SQL_BASE_URL|http://host.docker.internal:8186"
 )
+# Removed on 2026-12-13, with their containers on this server: voice-demo (the bring-your-own-key
+# voice demo runs on the demo server since 2026-12-08), t2s-web and listening-companion. Do not add
+# them back: listening-companion was restarted by every switch, which would bring it back to life.
 
 read_url() {  # read_url <file> <var> <default>
     local f=$1 v=$2 def=$3
@@ -77,7 +76,7 @@ do_check() {
     [ -n "$fpm" ] && printf '  %-38s %s\n' "php-fpm process env" "$(docker exec "$fpm" printenv TEXT2SQL_API_BLUE_URL 2>/dev/null || echo '(unset: t2s-front/.env and t2s-back/.env decide, the seamless state)')"
     printf '  %-38s %s\n' "t2s-front colour line" "$(grep -m1 '^\$strtext2sqlapicolor' "$D/t2s-front/lib/global-light.inc.php" 2>/dev/null)"
     local c
-    for c in voice-agent voice-agent-demo; do
+    for c in voice-agent; do
         docker ps --format '{{.Names}}' | grep -qx "$c" || { printf '  %-38s %s\n' "$c" "not running"; continue; }
         printf '  %-38s %s\n' "$c /tool/health" "$(docker exec "$c" python -c "import urllib.request,json;h=json.load(urllib.request.urlopen('http://127.0.0.1:3000/tool/health'));print('source', h.get('api_url_source'), 'version', h.get('api_version'), 'reachable', h.get('api_reachable'))" 2>/dev/null || echo 'health unreadable')"
     done
@@ -137,9 +136,6 @@ do_switch() {
     else
         echo "  php-fpm: no API URL in its process env; t2s-front and t2s-back reread their .env per request: no restart."
     fi
-    # t2s-web is kept stopped on purpose (owner's decision, 2026-12-11): a switch only rewrites its .env,
-    # read at its next start, and never starts or recreates the container. Do not add a restart back here.
-    [ -f "$D/listening-companion/.env" ] && (cd "$D/listening-companion" && docker compose up -d --wait --wait-timeout 120)
     if [ -f "$MCP_UPSTREAM.$STAMP" ]; then
         if bash "$D/reverseproxy/reload.sh"; then
             echo "  MCP host: NGINX reloaded, MCP now on :$to (OAuth logins survive: shared signing key and store)."
@@ -149,7 +145,7 @@ do_switch() {
             echo "        Do not restart :$from before MCP is moved (bash $D/reverseproxy/reload.sh after a fix)."
         fi
     fi
-    echo "  voice-agent and voice-demo reread their runtime file on the next call (VOICE-AGENT-280): no restart."
+    echo "  voice-agent rereads its runtime file on the next call (VOICE-AGENT-280): no restart."
     echo
     do_check
     echo
