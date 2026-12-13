@@ -439,7 +439,7 @@
       {
         "search_mode": "lexicon",
         "enabled": true,
-        "comment": "FASTAPI-TEXT2SQL-360 second wave: in-memory name lexicon (EN and FR names) after the RapidFuzz strategy and before ChromaDB (logged fallback). Franchise words stripped anywhere in names and mentions ('collection James Bond' meets 'James Bond Collection'); ranked by credits then popularity.",
+        "comment": "FASTAPI-TEXT2SQL-360 second wave: in-memory name lexicon (EN and FR names) after the RapidFuzz strategy and before ChromaDB (logged fallback). Franchise words stripped anywhere in names and mentions ('collection James Bond' meets 'James Bond Collection'); ranked by credits then popularity. FASTAPI-TEXT2SQL-446 (2026-12-13): lexicon_word_stage lets a one-word mention name the collection that holds it as one of the two words of a name ('Bond' is 'James Bond Collection', 'Potter' is 'Harry Potter Collection'), when that collection leads every other holder of the word with twice its credits; lexicon_fuzzy_min_chars 5 keeps a mention of four letters out of the fuzzy stage, where 'Bond' reached 'Boon Collection' at 75. Measured on the 5,231 collections and the 138 mentions of checks/bench-lexical-360-names.py: 9 answers change, each right or neutral ('Fast' no longer becomes 'Feast Collection').",
         "strtablename": "T_WC_T2S_COLLECTION",
         "strtableid": "ID_T2S_COLLECTION",
         "default_field": "COLLECTION_NAME",
@@ -494,6 +494,8 @@
           "cinématographique"
         ],
         "lexicon_strip_mode": "any",
+        "lexicon_word_stage": true,
+        "lexicon_fuzzy_min_chars": 5,
         "lexicon_refresh_hours": 24,
         "min_fuzz_ratio": 73.5
       },

@@ -44,11 +44,13 @@ def build(typ, rows):
     cols = list(dict.fromkeys(cfg["languages"].values()))
     data = [(r[0], None, r[1], r[2]) + tuple(r[3:]) + ("",) * (len(cols) - len(r[3:])) for r in rows]
     return tl.TitleLexicon(data, cols, strip_words=cfg.get("lexicon_strip_words"),
-                           strip_mode=cfg.get("lexicon_strip_mode") or "tail"), cfg
+                           strip_mode=cfg.get("lexicon_strip_mode") or "tail",
+                           word_stage=bool(cfg.get("lexicon_word_stage"))), cfg
 
 
 def pick(lex, cfg, mention):
-    res = lex.lookup(mention, None, float(cfg["min_fuzz_ratio"]))
+    res = lex.lookup(mention, None, float(cfg["min_fuzz_ratio"]), cfg.get("lexicon_stages"),
+                     int(cfg.get("lexicon_fuzzy_min_chars") or 0))
     return res["matches"][0][0] if res["matches"] else None
 
 
@@ -95,6 +97,28 @@ check("Batman Collection asked in full -> 646", pick(col, kcfg, "Batman Collecti
 check("collection Retour vers le futur (FR name) -> 72", pick(col, kcfg, "collection Retour vers le futur"), 72)
 res = col.lookup("collection Retour vers le futur", None, 73.5)
 check("the FR hit reports its column", res["matches"][0][1], "COLLECTION_NAME_FR")
+
+# 3b. FASTAPI-TEXT2SQL-446: a one-word mention names the collection that holds it as one of two
+# words, when it leads every other holder of the word; a four-letter mention skips the fuzzy
+# stage, where "Bond" reached "Boon Collection" at 75 (2026-12-13). Credits of the live table.
+col2, kcfg2 = build("Collection_name", [
+    (84, 27, 5.0, "James Bond Collection", "James Bond - Saga"), (3457, 2, 0.5, "Boon Collection", ""),
+    (1241, 8, 9.0, "Harry Potter Collection", "Harry Potter - Saga"),
+    (9485, 12, 6.0, "The Fast and the Furious Collection", "Fast and Furious - Saga"),
+    (55001, 2, 0.1, "Fast Getaway Collection", ""), (55002, 3, 0.1, "Feast Collection", ""),
+    (4246, 14, 2.0, "The Land Before Time Collection", ""), (55003, 2, 0.1, "Hard Time Collection", ""),
+])
+check("the collection lexicon has the word stage", kcfg2.get("lexicon_word_stage"), True)
+check("Bond -> James Bond Collection, not Boon", pick(col2, kcfg2, "Bond"), 84)
+check("Bond films -> James Bond Collection", pick(col2, kcfg2, "Bond films"), 84)
+check("films de Bond is not a single word: no word stage, and no fuzzy Boon",
+      pick(col2, kcfg2, "films de Bond") in (84, None), True)
+check("Potter -> Harry Potter Collection", pick(col2, kcfg2, "Potter"), 1241)
+check("Boon stays Boon Collection (exact)", pick(col2, kcfg2, "Boon"), 3457)
+check("Fast: the leader is a three-word name, nothing taken (no Feast)", pick(col2, kcfg2, "Fast"), None)
+check("Time: The Land Before Time leads, Hard Time is not taken", pick(col2, kcfg2, "Time"), None)
+check("Pottr: five letters, fuzzy allowed but under the floor, a miss", pick(col2, kcfg2, "Pottr"), None)
+check("Harry Poter still reaches Harry Potter by the fuzzy stage", pick(col2, kcfg2, "Harry Poter"), 1241)
 
 # 4. The build SQL of each strategy.
 class Cur:
