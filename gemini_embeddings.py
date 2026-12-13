@@ -9,9 +9,11 @@ OpenAI at 3 072 (0.985 against 0.984 on films, 0.986 against 0.983 on topics).
 
 EMBEDDING_PROVIDER in the .env chooses what entity resolution queries for those three names:
   openai         (default) the OpenAI collections, as before;
-  gemini         the Gemini copies, no OpenAI call at all;
+  gemini         the Gemini copies first, and OpenAI only when the Gemini query raises;
   openai+gemini  OpenAI first, and the Gemini copy when the OpenAI query raises (key missing,
                  quota, outage).
+After a failure of the first choice, the next queries go straight to the second one for
+FALLBACK_COOLDOWN_SECONDS, so an outage costs one slow query, not one per placeholder.
 The other collections stay on OpenAI.
 
 The copies have no embedding function in ChromaDB: they are queried with query_embeddings that
@@ -42,6 +44,7 @@ GEMINI_EMBEDDING_DIM = 768
 GEMINI_QUERY_PREFIX = "task: search result | query: "
 GEMINI_COLLECTION_SOURCES = ("movies", "series", "topics")
 EMBEDDING_PROVIDERS = ("openai", "gemini", "openai+gemini")
+FALLBACK_COOLDOWN_SECONDS = 120
 
 
 def embedding_provider() -> str:
@@ -71,11 +74,10 @@ def embed_queries(arrtexts):
         model=GEMINI_EMBEDDING_MODEL, contents=arrcontents,
         config=genai_types.EmbedContentConfig(output_dimensionality=GEMINI_EMBEDDING_DIM))
     logs.record_embedding_wait(time.perf_counter() - started)
-    try:
-        # The Gemini API reports no token count for embeddings: 0, never a guess.
-        t2s.record_embedding_usage(GEMINI_EMBEDDING_MODEL, 0)
-    except Exception as usage_error:
-        print(f"[embeddings] usage logging failed: {usage_error}")
+    # Not counted in t2s.record_embedding_usage: that accumulator holds ONE model per request,
+    # labelled by its first call, so a Gemini call there would relabel the OpenAI tokens of the
+    # other collections (and the Gemini API reports no token count anyway). A Gemini query costs
+    # about 6 tokens at $0.20 per million.
     if len(response.embeddings) != len(arrtexts):
         raise RuntimeError(f"gemini returned {len(response.embeddings)} embeddings for {len(arrtexts)} texts")
     arrvec = np.array([e.values for e in response.embeddings], dtype=np.float32)
@@ -101,19 +103,31 @@ class GeminiCollection:
 
 
 class FallbackCollection:
-    """OpenAI first; when its query raises, the same query on the Gemini copy."""
+    """The first choice; when its query raises, the same query on the second one.
 
-    def __init__(self, primary, secondary, strsource):
+    After a failure, the first choice is skipped for FALLBACK_COOLDOWN_SECONDS: a provider that
+    is down answers slowly (the OpenAI client retries, and a hung connection waits for its
+    timeout), and paying that again on every placeholder of every question would defeat the
+    fallback.
+    """
+
+    def __init__(self, primary, secondary, strsource, strprimary, strsecondary):
         self._primary = primary
         self._secondary = secondary
         self.source_name = strsource
+        self._strprimary = strprimary
+        self._strsecondary = strsecondary
+        self._dblskipuntil = 0.0
 
     def query(self, **kwargs):
+        if time.monotonic() < self._dblskipuntil:
+            return self._secondary.query(**kwargs)
         try:
             return self._primary.query(**kwargs)
         except Exception as exc:
-            print(f"[embeddings] {self.source_name}: OpenAI query failed ({type(exc).__name__}: {str(exc)[:200]}); "
-                  f"using {gemini_collection_name(self.source_name)}", flush=True)
+            self._dblskipuntil = time.monotonic() + FALLBACK_COOLDOWN_SECONDS
+            print(f"[embeddings] {self.source_name}: {self._strprimary} query failed ({type(exc).__name__}: {str(exc)[:200]}); "
+                  f"{self._strsecondary} for the next {FALLBACK_COOLDOWN_SECONDS} s", flush=True)
             return self._secondary.query(**kwargs)
 
     def __getattr__(self, strname):
@@ -139,7 +153,11 @@ def open_gemini_collection(chroma_client, strsource):
     if dictmeta.get("embedding_model") != GEMINI_EMBEDDING_MODEL or int(dictmeta.get("embedding_dim") or 0) != GEMINI_EMBEDDING_DIM:
         print(f"[startup] {strname}: metadata {dictmeta} does not name {GEMINI_EMBEDDING_MODEL}@{GEMINI_EMBEDDING_DIM}; staying on OpenAI for {strsource}.", flush=True)
         return None
-    lngcount = collection.count()
+    try:
+        lngcount = collection.count()
+    except Exception as exc:
+        print(f"[startup] {strname}: count failed ({exc}); staying on OpenAI for {strsource}.", flush=True)
+        return None
     if not lngcount:
         print(f"[startup] {strname} is empty (backfill not run yet); staying on OpenAI for {strsource}.", flush=True)
         return None
@@ -157,8 +175,11 @@ def apply_embedding_provider(chroma_client, collections_by_name: dict) -> str:
         gemini = open_gemini_collection(chroma_client, strsource)
         if gemini is None:
             continue
-        if strprovider == "gemini" or strsource not in collections_by_name:
+        openaicollection = collections_by_name.get(strsource)
+        if openaicollection is None:
             collections_by_name[strsource] = gemini
+        elif strprovider == "gemini":
+            collections_by_name[strsource] = FallbackCollection(gemini, openaicollection, strsource, "Gemini", "OpenAI")
         else:
-            collections_by_name[strsource] = FallbackCollection(collections_by_name[strsource], gemini, strsource)
+            collections_by_name[strsource] = FallbackCollection(openaicollection, gemini, strsource, "OpenAI", "Gemini")
     return strprovider

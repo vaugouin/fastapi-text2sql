@@ -307,7 +307,7 @@ class OpenAIEmbeddingFunction:
     def __call__(self, input):
         """Generate embeddings for a list of texts using OpenAI's embedding model."""
         started = time.perf_counter()
-        response = openai.OpenAI(api_key=openai_key.require()).embeddings.create(  # per-request key, never a module global
+        response = openai.OpenAI(api_key=openai_key.require(), timeout=30.0).embeddings.create(  # per-request key, never a module global
             input=input,
             model=self.model
         )
@@ -325,7 +325,7 @@ class OpenAIEmbeddingFunction:
             query_input = input
             
         started = time.perf_counter()
-        response = openai.OpenAI(api_key=openai_key.require()).embeddings.create(  # per-request key, never a module global
+        response = openai.OpenAI(api_key=openai_key.require(), timeout=30.0).embeddings.create(  # per-request key, never a module global
             input=query_input,
             model=self.model
         )
