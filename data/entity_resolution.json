@@ -646,6 +646,57 @@
     ]
   },
   {
+    "placeholder_prefix": "Character_name",
+    "comment": "FASTAPI-TEXT2SQL-444: a character named in a question resolves to the character entity built by process 82 of tmdb-movie-preprocess (TMDB-MOVIE-PREPROCESS-079), and the English CHARACTER_NAME is substituted whatever the language of the question ('Dark Vador' becomes 'Darth Vader'), because the link tables carry that name. miss_is_generic: a name with no entity ('a character named Philippe', 'Nurse') is not a failed resolution; it is substituted as typed and flagged generic, and the SQL reads the cast credits spelled so.",
+    "miss_is_generic": true,
+    "search_list": [
+      {
+        "search_mode": "rapidfuzz",
+        "comment": "The names of T_WC_T2S_CHARACTER_ALIAS that may resolve: English and French labels, Wikidata aliases, names of the versions folded into the character, TMDb credit spellings proper to it. RESOLVE_NAME_NORM and RESOLVE_NAME_KEY are NULL unless IS_RESOLVABLE = 1, so 'Drake' (an alias of Dracula borne by many other roles) or 'Death' never match. Among the bearers of a name the character with the most works wins (CHARACTER_WORK_COUNT). compact_key_is_exact: a name that differs only by spaces and punctuation is the same name and passes whatever its ratio ('Ant Man' is 'Ant-Man' at 85.7, 'C3PO' is 'C-3PO'). score_stopwords: the article does not count in the score ('le comte Dracula' against 'comte Dracula'). no_fuzzy_when_value_in: every other match is a correction, and a value that exists as typed in the cast credits is a name, never corrected ('Anna' is not 'Hanna', 'The Thing' is not 'Thing'); only a value that matches no credit may be ('Sherlok Holmes'). bktree_refresh_hours: the table is rewritten every night with new ids, so the in-memory tree is rebuilt in the background and its rows are read by name. min_fuzz_ratio 88 is provisional, between the two person gates, until checks/bench-entity-resolution.py has measured it on the filled table.",
+        "strtablename": "T_WC_T2S_CHARACTER_ALIAS",
+        "strtableid": "ID_ROW",
+        "default_field": "ALIAS_NAME",
+        "order_by": "CHARACTER_WORK_COUNT",
+        "languages": {
+          "*": "ALIAS_NAME"
+        },
+        "rapidfuzz_col_norm": "RESOLVE_NAME_NORM",
+        "rapidfuzz_col_key": "RESOLVE_NAME_KEY",
+        "rapidfuzz_col_popularity": "CHARACTER_WORK_COUNT",
+        "compact_key_is_exact": true,
+        "bktree_refresh_hours": 6,
+        "score_stopwords": ["the", "le", "la", "les"],
+        "no_fuzzy_when_value_in": [
+          {"table": "T_WC_T2S_PERSON_MOVIE", "column": "CAST_CHARACTER", "equals": {"CREDIT_TYPE": "cast"}},
+          {"table": "T_WC_T2S_PERSON_SERIE", "column": "CAST_CHARACTER", "equals": {"CREDIT_TYPE": "cast"}}
+        ],
+        "resolve_to_canonical": {
+          "from_column": "ID_CHARACTER",
+          "table": "T_WC_T2S_CHARACTER",
+          "id_column": "ID_CHARACTER",
+          "value_column": "CHARACTER_NAME"
+        },
+        "min_fuzz_ratio": 88
+      },
+      {
+        "search_mode": "embeddings",
+        "enabled": false,
+        "comment": "Switched off until measured. The collection t2scharacters (process 218 of embedding-update) holds one English and one French document per resolvable character, '<name>: <kind>, <description>'. It would only add what the alias table misses, and it has no test of the value against the cast credits, so 'Anna' could reach 'Hanna'. Enable it (hot reload) only once a bench shows what it resolves that the strategy above does not, and at which gate; an instance started before the collection existed must be restarted first, the collection being opened at startup.",
+        "strtablename": "T_WC_T2S_CHARACTER",
+        "strtableid": "ID_CHARACTER",
+        "collection": "t2scharacters",
+        "default_field": "CHARACTER_NAME",
+        "order_by": null,
+        "languages": {
+          "*": "CHARACTER_NAME"
+        },
+        "document_name_separator": ": ",
+        "min_fuzz_ratio": 88,
+        "rescue_normalizations": ["apostrophes", "accents", "dashes", "punctuation"]
+      }
+    ]
+  },
+  {
     "placeholder_prefix": "Group_name",
     "search_list": [
       {

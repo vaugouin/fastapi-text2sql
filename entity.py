@@ -130,7 +130,69 @@ def get_or_build_bktree(cache_key, build_fn):
         if idx is None:
             idx = build_fn()
             _BKTREE_CACHE[cache_key] = idx
+            _BKTREE_BUILT_AT[cache_key] = time.time()
         return idx
+
+
+# When each cached BK-tree was built, and the trees being rebuilt right now.
+_BKTREE_BUILT_AT: dict[tuple[str, str, str], float] = {}
+_BKTREE_REFRESHING: set = set()
+# An empty tree is rebuilt sooner: it was built before the table was first filled.
+_BKTREE_EMPTY_RETRY_SECONDS = 600
+
+
+def refresh_bktree_in_background(cache_key, max_age_seconds: float):
+    """Rebuild a cached BK-tree in a thread once it is older than `max_age_seconds`.
+
+    A tree is otherwise built once and kept for the life of the process, which suits a table
+    that only grows (the persons). The character alias table is rewritten whole by a nightly
+    job: a tree built at startup would miss every name added since, and a tree built while
+    the table was still empty would stay empty until the next restart. A strategy that
+    declares `bktree_refresh_hours` gets its tree rebuilt here. The request that notices the
+    age keeps the tree it has; the new one replaces it when ready. The rebuild opens its own
+    connection (LEXICON_CONNECTION_FACTORY, set by main.py); without one, nothing is done.
+
+    Returns the thread started, or None.
+    """
+    built_at = _BKTREE_BUILT_AT.get(cache_key)
+    current = _BKTREE_CACHE.get(cache_key)
+    if built_at is None or current is None or LEXICON_CONNECTION_FACTORY is None:
+        return None
+    if current.size == 0:
+        max_age_seconds = min(max_age_seconds, _BKTREE_EMPTY_RETRY_SECONDS)
+    if time.time() - built_at < max_age_seconds:
+        return None
+    with _BKTREE_LOCKS_META:
+        if cache_key in _BKTREE_REFRESHING:
+            return None
+        _BKTREE_REFRESHING.add(cache_key)
+
+    def _rebuild():
+        strtablename, strtableid, strcolumndescnorm = cache_key
+        try:
+            connection = LEXICON_CONNECTION_FACTORY()
+            try:
+                cursor = connection.cursor()
+                try:
+                    idx = rapidfuzz_query.build_bktree_for_config(
+                        cursor, {"table": strtablename, "id": strtableid, "norm": strcolumndescnorm})
+                finally:
+                    cursor.close()
+            finally:
+                connection.close()
+            _BKTREE_CACHE[cache_key] = idx
+            print(f"[entity] BK-tree rebuilt for {strtablename}.{strcolumndescnorm}: {idx.size} entries")
+        except Exception as exc:
+            print(f"[entity] BK-tree rebuild failed for {strtablename}.{strcolumndescnorm}: {exc}; the previous tree stays")
+        finally:
+            # Stamped on failure too, so a table that cannot be read is not retried on every request.
+            _BKTREE_BUILT_AT[cache_key] = time.time()
+            with _BKTREE_LOCKS_META:
+                _BKTREE_REFRESHING.discard(cache_key)
+
+    thread = threading.Thread(target=_rebuild, name=f"bktree-refresh-{cache_key[0]}", daemon=True)
+    thread.start()
+    return thread
 
 
 def _estimate_table_rows(cursor, strtablename: str) -> int:
@@ -245,6 +307,9 @@ def prebuild_bktrees(connection) -> None:
         BKTREES_READY = True
 
 
+_SQL_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_]+$")
+
+
 def _validate_entity_resolution_config(config: Any) -> list[dict]:
     if not isinstance(config, list):
         raise ValueError("ENTITY_RESOLUTION_CONFIG must be a list of objects.")
@@ -256,6 +321,19 @@ def _validate_entity_resolution_config(config: Any) -> list[dict]:
         # FASTAPI-TEXT2SQL-309. Checked here, at load, so that a misspelt normaliser keeps the
         # previous configuration with a message, instead of reaching a request.
         for search_cfg in config_item["search_list"]:
+            # Table and column names of `no_fuzzy_when_value_in` are written into a query, so
+            # they are checked here: a name that is not a plain identifier keeps the previous
+            # configuration instead of reaching a request.
+            sources = (search_cfg or {}).get("no_fuzzy_when_value_in")
+            if sources is not None:
+                if not isinstance(sources, list):
+                    raise ValueError("no_fuzzy_when_value_in must be a list of {table, column, equals}.")
+                for source in sources:
+                    names_used = [source.get("table"), source.get("column")] if isinstance(source, dict) else [None]
+                    if isinstance(source, dict) and isinstance(source.get("equals"), dict):
+                        names_used += list(source["equals"].keys())
+                    if not all(isinstance(n, str) and _SQL_IDENTIFIER_RE.match(n) for n in names_used):
+                        raise ValueError(f"no_fuzzy_when_value_in holds a table or column name that is not a plain identifier: {source}")
             names = (search_cfg or {}).get("rescue_normalizations")
             if names is None:
                 continue
@@ -623,9 +701,10 @@ class _PlannedEntity:
         # True when that raw fallback carries no Latin letter, so the equality it produces
         # against a canonical name column cannot match anything (FASTAPI-TEXT2SQL-226).
         self.is_unmatchable_raw_fallback = False
-        # True when the entity type has no resolver at all (no entry in entity_resolution.json,
-        # today only Character_name) and its raw value was substituted. Unlike a raw fallback,
-        # nothing was even tried, so an empty result proves nothing (FASTAPI-TEXT2SQL-371 step 4).
+        # True when the raw value was substituted without being a failed resolution: the
+        # entity type has no entry in entity_resolution.json, or its entry declares
+        # `miss_is_generic` (a character name with no character entity). The value was not
+        # checked against the base, so an empty result proves nothing (FASTAPI-TEXT2SQL-371 step 4).
         self.is_generic = False
 
     def note(self, text: str) -> None:
@@ -856,6 +935,50 @@ def _strategy_applies_to_language(search_cfg: dict, language_family) -> bool:
     return True
 
 
+def _canonical_key_columns(search_cfg: dict):
+    """The column `resolve_to_canonical` reads off a matched row, as a list for the SELECT."""
+    canonical = search_cfg.get("resolve_to_canonical")
+    if isinstance(canonical, dict) and canonical.get("from_column"):
+        return [canonical["from_column"]]
+    return None
+
+
+def _known_spelling_table(cursor, sources: list, raw_value: str):
+    """The first table of `no_fuzzy_when_value_in` that holds `raw_value` as it is spelled.
+
+    A strategy declares the tables where a value typed by the user may already exist, each as
+    `{"table", "column", "equals": {column: value}}`. The value is compared to `column` as the
+    generated SQL compares it (`column = 'value'`, under the collation of the column), so the
+    test answers one question: would the words as typed match a row? Returns the table name,
+    or None when no table holds the value.
+
+    Why. A fuzzy match corrects a misspelling. A value that already matches rows as typed is
+    not a misspelling: "Anna" is the credited name of thousands of roles, and correcting it to
+    the character "Hanna" (ratio 88.9) would answer another question. With this test a
+    correction is only ever made where the literal words match nothing, so it cannot take
+    rows away from an answer that had some.
+
+    The column compared is the name itself, not a key stripped of spaces and punctuation: on
+    such a key "Spiderman" is found in every credit of "Spider-Man" and would be declared a
+    name that exists, while the SQL, which compares the literal, finds only stray credits.
+    """
+    key = (raw_value or "").strip()
+    if not key:
+        return None
+    for source in sources or []:
+        table = source.get("table")
+        column = source.get("column")
+        conditions = [f"`{column}` = %s"]
+        params = [key]
+        for name, value in (source.get("equals") or {}).items():
+            conditions.append(f"`{name}` = %s")
+            params.append(value)
+        cursor.execute(f"SELECT 1 AS FOUND FROM `{table}` WHERE {' AND '.join(conditions)} LIMIT 1", params)
+        if cursor.fetchone():
+            return table
+    return None
+
+
 def _exact_match_in_later_strategy(cursor, searches: list, current_index: int, raw_value: str, language_family):
     """FASTAPI-TEXT2SQL-365: the first later strategy that declares `exact_beats_earlier_fuzzy`
     and holds `raw_value` exactly (its own exact-match channel, same normalization and same
@@ -887,6 +1010,7 @@ def _exact_match_in_later_strategy(cursor, searches: list, current_index: int, r
         row = rapidfuzz_query.exact_match(
             cursor, table, table_id, desc, desc_norm, popularity, q_norm,
             popularity_join=later_cfg.get("popularity_join"),
+            extra_columns=_canonical_key_columns(later_cfg),
         )
         if isinstance(row, dict):
             return later_cfg, row
@@ -1256,6 +1380,10 @@ def plan_entity_resolutions(
                                     )
                                     if not was_cached and bktree_idx is not None:
                                         print(f"[entity] BK-tree loaded on-demand for RapidFuzz search on {strtablename}.{strcolumndescnorm}: {bktree_idx.size} entries")
+                                    # A table rewritten by a nightly job declares how long its
+                                    # tree may be kept; this request goes on with the one it has.
+                                    if search_cfg.get("bktree_refresh_hours"):
+                                        refresh_bktree_in_background(cache_key, float(search_cfg["bktree_refresh_hours"]) * 3600)
                                 except Exception as _exc:
                                     planned.note(f"Entity resolution: {placeholder} BK-tree unavailable for {strtablename}.{strcolumndescnorm} ({type(_exc).__name__}: {_exc}); the lexical search runs without it")
                                     bktree_idx = None
@@ -1268,6 +1396,12 @@ def plan_entity_resolutions(
                                 strcolumndesckey,
                                 strcolumnpopularity,
                             )
+                            # The key `resolve_to_canonical` reads off the matched row must be
+                            # selected with it. The person alias table gets it through its
+                            # popularity join; the character alias table has its popularity in a
+                            # column of its own, so nothing else would bring ID_CHARACTER along
+                            # and every hit would keep the alias spelling.
+                            _rf_extra_columns = _canonical_key_columns(search_cfg)
                             rapidfuzz_result = rapidfuzz_query.search_first_match(
                                 *_rf_args,
                                 raw=raw_value,
@@ -1287,6 +1421,10 @@ def plan_entity_resolutions(
                                 # is broken by the person's real popularity instead of by their
                                 # TMDb id, which ranked the most recently added first.
                                 popularity_join=search_cfg.get("popularity_join"),
+                                extra_columns=_rf_extra_columns,
+                                # With a tree that is refreshed, the rows are read by name:
+                                # the ids of a rebuilt table are not those the tree holds.
+                                bktree_fetch_by_norm=bool(search_cfg.get("bktree_refresh_hours")),
                                 # Neutralize generic franchise words (collections): "Star Wars
                                 # universe" ~ "Star Wars Collection". Applied to the query and,
                                 # in-memory, to each candidate NORM, so no stored-column backfill
@@ -1317,6 +1455,25 @@ def plan_entity_resolutions(
                         if not isinstance(best, dict):
                             planned.note(f"Entity resolution: {placeholder} -> no RapidFuzz candidate at all in {strtablename} for '{raw_value}'; falling through to the next strategy")
                             continue
+
+                        # `compact_key_is_exact` (declared by the character names): a candidate
+                        # that differs from the value only by spaces and punctuation is the
+                        # same name, not a near miss. "Ant Man" is "Ant-Man", "C3PO" is "C-3PO",
+                        # "Spiderman" is "Spider-Man". Such a candidate is taken wherever it
+                        # sits in the shortlist, passes the gate whatever its ratio (85.7 for
+                        # "Ant Man", under any sensible threshold) and is not a correction.
+                        _sought_compact = ""
+                        if search_cfg.get("compact_key_is_exact") and strcolumndesc:
+                            _sought_compact = rapidfuzz_query.to_key(raw_value)
+                            if _sought_compact and rapidfuzz_query.to_key(str(best.get(strcolumndesc) or "")) != _sought_compact:
+                                for _cand in (rapidfuzz_result or {}).get("ranked") or []:
+                                    if isinstance(_cand, dict) and rapidfuzz_query.to_key(str(_cand.get(strcolumndesc) or "")) == _sought_compact:
+                                        planned.note(
+                                            f"Entity resolution: {placeholder} -> '{_cand.get(strcolumndesc)}' is '{raw_value}' "
+                                            f"spaces and punctuation apart; taken ahead of the top candidate '{best.get(strcolumndesc)}'"
+                                        )
+                                        best = _cand
+                                        break
 
                         # Same measurement as the embeddings path (FASTAPI-TEXT2SQL-206), and
                         # deliberately the same metric: fuzz.ratio between the sought value and
@@ -1442,11 +1599,18 @@ def plan_entity_resolutions(
                                 f"typography are neutralised ('{raw_value}' = '{_matched_text}'), "
                                 f"confidence gate skipped"
                             )
+                        _same_compact = bool(_sought_compact) and _sought_compact == rapidfuzz_query.to_key(_matched_text)
+                        if _same_compact and _sought_norm != _matched_norm:
+                            planned.note(
+                                f"Entity resolution: {placeholder} -> same name, spaces and punctuation apart "
+                                f"('{raw_value}' = '{_matched_text}'), confidence gate skipped"
+                            )
                         _rf_min = search_cfg.get("min_fuzz_ratio")
                         _rf_rejected = (
                             _rf_min is not None
                             and _rf_ratio is not None
                             and _sought_key != _matched_key
+                            and not _same_compact
                             and _rf_ratio < _rf_min
                         )
                         # FASTAPI-TEXT2SQL-224. The gate read `ranked[0]` and gave up, while
@@ -1521,6 +1685,41 @@ def plan_entity_resolutions(
                                 f"({(rapidfuzz_result or {}).get('reason')}); falling through to next strategy"
                             )
                             continue
+
+                        # A strategy may refuse to CORRECT a value the base already holds as
+                        # typed (`no_fuzzy_when_value_in`, declared by the character names).
+                        # Only the same name passes untested: an exact hit, or one that differs
+                        # by spaces and punctuation. A hit that is equal once the article is
+                        # dropped is tested like a misspelling, because the article can be the
+                        # whole difference between two characters: "The Thing" is not resolvable
+                        # and "Thing", of another family, is. If the test cannot run, the
+                        # correction is refused too: the raw value is what the question said.
+                        _known_sources = search_cfg.get("no_fuzzy_when_value_in")
+                        _same_compact = bool(_sought_compact) and _sought_compact == rapidfuzz_query.to_key(_matched_text)
+                        if (
+                            _known_sources
+                            and not _same_compact
+                            and _sought_norm != _matched_norm
+                            and not (
+                                (rapidfuzz_result or {}).get("reason") == "exact"
+                                and best is (rapidfuzz_result or {}).get("best")
+                            )
+                        ):
+                            try:
+                                _known_table = _known_spelling_table(cursor, _known_sources, raw_value)
+                            except Exception as _exc:
+                                planned.note(f"Entity resolution: {placeholder} could not check whether '{raw_value}' exists as typed ({type(_exc).__name__}: {_exc}); the fuzzy match '{_matched_text}' is refused")
+                                _known_table = "(check failed)"
+                            if _known_table:
+                                if match_scores and match_scores[-1].get("search_mode") == "rapidfuzz":
+                                    match_scores[-1]["rejected"] = True
+                                    match_scores[-1]["blocked_by_known_value"] = _known_table
+                                planned.note(
+                                    f"Entity resolution: {placeholder} -> fuzzy match '{_matched_text}' "
+                                    f"(fuzz_ratio={(_rf_ratio or 0):.0f}) refused: '{raw_value}' exists as typed "
+                                    f"in {_known_table}, so it is a name and not a misspelling"
+                                )
+                                continue
 
                         # FASTAPI-TEXT2SQL-365 (voie 1). The match accepted above may be fuzzy.
                         # Before it ends the search, a later strategy that declares
@@ -2163,6 +2362,22 @@ def plan_entity_resolutions(
                 if resolved:
                     continue
 
+                # An entity whose resolver is expected to miss (`miss_is_generic`, declared by
+                # the character names). A character entity exists for the characters Wikidata
+                # knows; "a character named Philippe" or "Nurse" has none, and the SQL reads
+                # the cast credits spelled as the name beside the entity. So a miss is not a
+                # failed resolution: the value is substituted and flagged generic, exactly as
+                # when the type had no resolver, and an empty result still opens the retry.
+                if cfg.get("miss_is_generic"):
+                    planned.note(f"Entity resolution: {placeholder} matched no entity; the name is read as it is spelled")
+                    planned.resolve_with(
+                        _substitute_plain(placeholder, raw_value_sql, raw_value),
+                        final_message=f"Entity resolution: {placeholder} -> {raw_value} (generic)",
+                        require_present=True,
+                        is_generic=True,
+                    )
+                    continue
+
                 # FASTAPI-TEXT2SQL-226. Only reached when a resolver WAS configured for this
                 # key and every one of its strategies failed; an unconfigured key takes the
                 # 'generic' path above and never lands here. So the target really is a
@@ -2278,10 +2493,10 @@ def apply_entity_resolutions(
         # against a canonical name column is a guaranteed empty round trip
         # (FASTAPI-TEXT2SQL-226).
         "raw_fallback_unmatchable_count": raw_fallback_unmatchable_count,
-        # How many entities had no resolver at all and were substituted raw ("generic", today
-        # only Character_name). Their value was never checked against the base, so an empty
-        # result may mean the value was not literal, not that the data has no answer
-        # (FASTAPI-TEXT2SQL-371 step 4).
+        # How many entities were substituted raw without a failed resolution ("generic": a type
+        # with no resolver, or a character name with no character entity). Their value was
+        # never checked against the base, so an empty result may mean the value was not
+        # literal, not that the data has no answer (FASTAPI-TEXT2SQL-371 step 4).
         "generic_count": generic_count,
     }
 

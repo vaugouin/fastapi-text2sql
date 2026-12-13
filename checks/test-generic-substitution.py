@@ -1,9 +1,12 @@
 """Offline check of the generic-substitution count (FASTAPI-TEXT2SQL-371 step 4).
 
-No API, no database. A Character_name has no resolver in entity_resolution.json: its raw value is
-substituted ("generic"). ``entity.plan_entity_resolutions`` must flag it ``is_generic`` and
+No API, no database. A Character_name that matches no character entity is substituted as typed
+("generic"): here the alias table cannot be read at all, the strongest form of a miss.
+``entity.plan_entity_resolutions`` must flag it ``is_generic``, never a raw fallback, and
 ``entity.apply_entity_resolutions`` must count it in ``generic_count``, the signal main.py reads
 to open the entity identification retry on an empty result instead of declaring it authoritative.
+A type with no entry at all in entity_resolution.json takes the same path. The resolved cases
+are in checks/test-character-resolution.py.
 
     uv run --no-project --with-requirements requirements.txt checks/test-generic-substitution.py
 """
@@ -25,7 +28,7 @@ class Msg:
 
 
 class NoCursor:
-    """The Character_name branch never queries; any SQL here is a failure."""
+    """No database: every query raises, so the character strategy fails and the name is a miss."""
     def __enter__(self):
         return self
 
@@ -53,8 +56,8 @@ def check(label, ok, detail=""):
 SQL = ("SELECT DISTINCT p.ID_PERSON, p.PERSON_NAME FROM T_WC_T2S_PERSON p WHERE EXISTS (SELECT 1 FROM "
        "T_WC_T2S_PERSON_MOVIE pm WHERE pm.ID_PERSON = p.ID_PERSON AND pm.CAST_CHARACTER = '{{Character_name1}}')")
 
-# 1. The generic branch of the planner flags the entity (no ChromaDB, no query: the
-#    Character_name branch never reaches a resolver).
+# 1. The planner flags the entity generic when its strategy finds nothing (no ChromaDB, and a
+#    database that answers no query).
 plan = entity.plan_entity_resolutions(
     connection=NoConnection(),
     entity_extraction={"question": "Who starred as the {{Character_name1}}?", "Character_name1": "Six Million Dollar Man"},
@@ -62,6 +65,15 @@ plan = entity.plan_entity_resolutions(
 )
 gen = [e for e in plan["entities"] if e.key == "Character_name1"]
 check("planner flags Character_name as generic", len(gen) == 1 and gen[0].is_generic and not gen[0].is_raw_fallback)
+
+# 1b. A type with no entry in entity_resolution.json is generic too, without any query.
+plan_unknown = entity.plan_entity_resolutions(
+    connection=NoConnection(),
+    entity_extraction={"question": "{{Mystery_name1}}", "Mystery_name1": "Rosebud"},
+    chromadb_collections_by_name={},
+)
+unknown = [e for e in plan_unknown["entities"] if e.key == "Mystery_name1"]
+check("a type with no resolver is generic", len(unknown) == 1 and unknown[0].is_generic and not unknown[0].is_raw_fallback)
 
 # 2. Applied: counted once, placeholder gone, not a raw fallback.
 out = entity.apply_entity_resolutions(plan=plan, sql_query=SQL, justification="", answer="",
