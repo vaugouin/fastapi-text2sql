@@ -1,0 +1,90 @@
+-- cache-retire-444-characters.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-13 12:11:39 +0100
+--
++-------------------+-----------------+----------------+
+| OLD_TEMPLATE_ROWS | QUESTION_HASHES | ROWS_TO_RETIRE |
++-------------------+-----------------+----------------+
+|                74 |              37 |             74 |
++-------------------+-----------------+----------------+
++---------------+-------------+----------------+
+| IS_ANONYMIZED | UI_LANGUAGE | ROWS_TO_RETIRE |
++---------------+-------------+----------------+
+|             0 | en          |             18 |
+|             0 | fr          |             19 |
+|             1 | en          |             18 |
+|             1 | fr          |             19 |
++---------------+-------------+----------------+
++--------+-------------+---------------+------------+-----------------------------------------------------------------------------------------+
+| ID_ROW | UI_LANGUAGE | IS_ANONYMIZED | DAT_CREAT  | QUESTION                                                                                |
++--------+-------------+---------------+------------+-----------------------------------------------------------------------------------------+
+|  36043 | en          |             0 | 2026-11-30 | List all actors that played the role of Sherlock Holmes in series                       |
+|  36044 | en          |             1 | 2026-11-30 | List all actors that played the role of {{Character_name1}} in series                   |
+|  35918 | en          |             0 | 2026-11-30 | List all movies with the R2-D2 character                                                |
+|  35919 | en          |             1 | 2026-11-30 | List all movies with the {{Character_name1}} character                                  |
+|  37125 | fr          |             0 | 2026-11-30 | Lister les films de Dracula                                                             |
+|  37126 | fr          |             1 | 2026-11-30 | Lister les films de {{Character_name1}}                                                 |
+|  38399 | fr          |             0 | 2026-11-30 | Films avec le personnage de Charlotte Corday                                            |
+|  38400 | fr          |             1 | 2026-11-30 | Films avec le personnage de {{Character_name1}}                                         |
+|  38401 | fr          |             0 | 2026-11-30 | Listez les films où il y a un personnage nommé Philippe.                                |
+|  38402 | fr          |             1 | 2026-11-30 | Listez les films où il y a un personnage nommé {{Character_name1}}.                     |
+|  34890 | en          |             0 | 2026-11-30 | List Dracula movies                                                                     |
+|  34891 | en          |             1 | 2026-11-30 | List {{Character_name1}} movies                                                         |
+|  36166 | en          |             0 | 2026-11-30 | Movies with the Charlotte Corday character                                              |
+|  36167 | en          |             1 | 2026-11-30 | Movies with the {{Character_name1}} character                                           |
+|  36553 | en          |             0 | 2026-11-30 | How many actors have played James Bond?                                                 |
+|  36554 | en          |             1 | 2026-11-30 | How many actors have played {{Character_name1}}?                                        |
+|  39011 | fr          |             0 | 2026-11-30 | Qui a joué Charlot ?                                                                    |
+|  39012 | fr          |             1 | 2026-11-30 | Qui a joué {{Character_name1}} ?                                                        |
+|  38780 | fr          |             0 | 2026-11-30 | Combien d'acteurs ont joué James Bond ?                                                 |
+|  38781 | fr          |             1 | 2026-11-30 | Combien d'acteurs ont joué {{Character_name1}} ?                                        |
+|  38278 | fr          |             0 | 2026-11-30 | Listez tous les acteurs qui ont joué le rôle de Sherlock Holmes dans des séries.        |
+|  38279 | fr          |             1 | 2026-11-30 | Listez tous les acteurs qui ont joué le rôle de {{Character_name1}} dans des séries.    |
+|  36758 | en          |             0 | 2026-11-30 | Which actors have played Peter Parker in the movies?                                    |
+|  36759 | en          |             1 | 2026-11-30 | Which actors have played {{Character_name1}} in the movies?                             |
+|  36756 | en          |             0 | 2026-11-30 | Who plays Spider-Man in the movies?                                                     |
+|  36757 | en          |             1 | 2026-11-30 | Who plays {{Character_name1}} in the movies?                                            |
+|  38466 | fr          |             0 | 2026-11-30 | Films avec le personnage de Marco Polo                                                  |
+|  38467 | fr          |             1 | 2026-11-30 | Films avec le personnage de {{Character_name1}}                                         |
+|  38545 | fr          |             0 | 2026-11-30 | Quels acteurs ont incarné le personnage de Tom Ripley dans des films ?                  |
+|  38546 | fr          |             1 | 2026-11-30 | Quels acteurs ont incarné le personnage de {{Character_name1}} dans des films ?         |
+|  36459 | en          |             0 | 2026-11-30 | List actors who played the Philip Marlowe character                                     |
+|  36460 | en          |             1 | 2026-11-30 | List actors who played the {{Character_name1}} character                                |
+|  36426 | en          |             0 | 2026-11-30 | Movies and TV series featuring Sherlock Holmes                                          |
+|  36427 | en          |             1 | 2026-11-30 | Movies and TV series featuring {{Character_name1}}                                      |
+|  38282 | fr          |             0 | 2026-11-30 | Qui a joué le rôle de Rocky Balboa ?                                                    |
+|  38283 | fr          |             1 | 2026-11-30 | Qui a joué le rôle de {{Character_name1}} ?                                             |
+|  38686 | fr          |             0 | 2026-11-30 | Liste les acteurs qui ont joué le personnage de Philip Marlowe                          |
+|  38687 | fr          |             1 | 2026-11-30 | Liste les acteurs qui ont joué le personnage de {{Character_name1}}                     |
+|  36239 | en          |             0 | 2026-11-30 | Movies with the Marco Polo character                                                    |
+|  36240 | en          |             1 | 2026-11-30 | Movies with the {{Character_name1}} character                                           |
+|  34872 | en          |             0 | 2026-11-30 | Movies having a Philip Marlowe character                                                |
+|  34873 | en          |             1 | 2026-11-30 | Movies having a {{Character_name1}} character                                           |
+|  36318 | en          |             0 | 2026-11-30 | Which actors have played the character of Tom Ripley in films?                          |
+|  36319 | en          |             1 | 2026-11-30 | Which actors have played the character of {{Character_name1}} in films?                 |
+|  36461 | en          |             0 | 2026-11-30 | List actresses who played the Charlotte Corday character                                |
+|  36462 | en          |             1 | 2026-11-30 | List actresses who played the {{Character_name1}} character                             |
+|  34998 | en          |             0 | 2026-11-30 | Films with a character named Antoine Doinel.                                            |
+|  34999 | en          |             1 | 2026-11-30 | Films with a character named {{Character_name1}}.                                       |
+|  36037 | en          |             0 | 2026-11-30 | List all actors that played the role of Sherlock Holmes in movies                       |
+|  36038 | en          |             1 | 2026-11-30 | List all actors that played the role of {{Character_name1}} in movies                   |
+|  37235 | fr          |             0 | 2026-11-30 | Des films avec un personnage nommé Antoine Doinel.                                      |
+|  37236 | fr          |             1 | 2026-11-30 | Des films avec un personnage nommé {{Character_name1}}.                                 |
+|  36168 | en          |             0 | 2026-11-30 | List movies where there is a character named Philippe                                   |
+|  36169 | en          |             1 | 2026-11-30 | List movies where there is a character named {{Character_name1}}                        |
+|  38688 | fr          |             0 | 2026-11-30 | Liste les actrices qui ont joué le personnage de Charlotte Corday                       |
+|  38689 | fr          |             1 | 2026-11-30 | Liste les actrices qui ont joué le personnage de {{Character_name1}}                    |
+|  34842 | en          |             0 | 2026-11-30 | List all movies with the private investigator Philip Marlowe                            |
+|  34843 | en          |             1 | 2026-11-30 | List all movies with the private investigator {{Character_name1}}                       |
+|  38985 | fr          |             0 | 2026-11-30 | Quels acteurs ont joué Peter Parker au cinéma ?                                         |
+|  38986 | fr          |             1 | 2026-11-30 | Quels acteurs ont joué {{Character_name1}} au cinéma ?                                  |
++--------+-------------+---------------+------------+-----------------------------------------------------------------------------------------+
++--------------+
+| ROWS_RETIRED |
++--------------+
+|           74 |
++--------------+
++--------------------------+
+| OLD_TEMPLATES_STILL_LIVE |
++--------------------------+
+|                        0 |
++--------------------------+
