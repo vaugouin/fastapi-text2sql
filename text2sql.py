@@ -1375,18 +1375,20 @@ def _result_entity_rules(allowed) -> str:
         "reception label filters).  'What was the critical reception of Inception?' / 'how was Heat "
         "received?' -> movie (one film's row, with its scores and labels; never reception).  'What is a "
         "cult film?' / 'list the reception labels' -> reception (the labels ARE the answer).\n"
-        # Screenplay figures. Measured on 2026-12-13 without this example, five calls per
-        # question: 'location' 5 times of 5 for "Combien de lieux compte le scénario du
-        # Parrain ?", 'technical' 2 of 5 for "How many scenes are in the screenplay of The
-        # Godfather?". The SQL step had read the right column on the film's row each time,
-        # and the answer-entity guard then made it regenerate a query on the locations or the
-        # technical attributes. The two other halves keep what must not move: a question
-        # about each character stays on the persons, and the real places stay the answer.
+        # Screenplay figures. Measured on 2026-12-13 with gpt-6-luna and without this
+        # example, five calls per question: 'location' 5 times of 5 for "Combien de lieux
+        # compte le scénario du Parrain ?", 'technical' 2 of 5 for "How many scenes are in the
+        # screenplay of The Godfather?". The SQL step had read the right column on the film's
+        # row each time, and the answer-entity guard then made it regenerate a query on the
+        # locations or the technical attributes. The example has three parts: the film-level
+        # figures (movie), then two counter-examples that must not move, a question about
+        # each character (person) and the real places of the story or of the shoot (location).
         "- 'How many scenes does the screenplay of Heat have?' / 'how many locations in the script "
         "of Alien?' / 'combien de lieux compte le scénario de Heat ?' / 'how long is the screenplay "
-        "of Chinatown?' -> movie (a count or a length of one film's screenplay as a whole, its "
-        "scenes, locations, sets, pages, words, night or interior share, is read on that film's row; "
-        "never location or technical).  'Who speaks the most in the screenplay of Heat?' / 'each "
+        "of Chinatown?' -> movie (a count, a length or a share of one film's screenplay as a whole, "
+        "its scenes, locations, sets, pages, words, speaking characters, share of dialogue, of night "
+        "or of interior scenes, is read on that film's row; never location or technical).  'Who "
+        "speaks the most in the screenplay of Heat?' / 'each "
         "character's share of the dialogue in Alien' -> person (one row per speaking character).  "
         "'Where is the story of Heat set?' / 'where was Alien filmed?' / 'how many filming locations "
         "does Alien have?' -> location (here the real places ARE the answer).\n"
