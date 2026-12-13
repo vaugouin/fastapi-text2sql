@@ -13,9 +13,22 @@ Search, in order, stopping at the first stage that finds something:
   prefix   the mention starts a form, the rest a subtitle left out ('noroit' -> 'noroit une
            vengeance', 'dr strangelove' -> 'doctor strangelove or how i learned...'); never for a
            single short word, and a mention that carries its article must match it;
+  word     (only for a lexicon built with ``word_stage``, the collections) a mention of one word
+           names the entity that holds it as one of the two words of a form ('bond' -> 'james
+           bond', 'potter' -> 'harry potter'). Every entity whose forms hold the word is ranked
+           like any other (credits, then popularity); the first must be such a two-word form and
+           hold at least twice the credits of the next, else the mention is ambiguous and the
+           stage finds nothing ('time': 'The Land Before Time' leads with 14 credits, three
+           words, so 'Hard Time' with 2 is not taken). It runs before the fuzzy stage because a short
+           mention one letter away from another name scores high there ('bond' against 'boon'
+           is 75.0). Measured on 2026-12-13 on the 5,231 collections: forms of three words or
+           more, or mentions of two words, admitted strangers ('cult' -> 'New Kung Fu Cult
+           Master', 'de batman' -> 'Le Fils de Batman' instead of 'Batman');
   fuzzy    RapidFuzz ``ratio`` over every distinct form, at the strategy's ``min_fuzz_ratio``; a
            form whose numbers differ from the mention's is refused ('24 heures pour tuer' is not
-           '3 heures pour tuer').
+           '3 heures pour tuer'). With ``fuzzy_min_chars``, a mention shorter than that (letters
+           and digits, spaces apart) skips the stage: on four letters one changed letter still
+           scores 75, over the collections' floor of 73.5, and reaches another word.
 Year guard (FASTAPI-TEXT2SQL-363): at the prefix and fuzzy stages, a candidate whose year is known
 and more than one year off the extracted year is dropped; if none is left the search misses, so the
 cascade falls through ('La Guerre des momies' (1973) no longer lands on 'La Guerre des mamies').
@@ -148,7 +161,8 @@ class TitleLexicon:
     ``columns[i]``, so a hit says which column matched (``column_of``)."""
 
     def __init__(self, rows: Iterable[Sequence], columns: Sequence[str],
-                 strip_words: Optional[Iterable[str]] = None, strip_mode: str = "tail"):
+                 strip_words: Optional[Iterable[str]] = None, strip_mode: str = "tail",
+                 word_stage: bool = False):
         t0 = time.time()
         # Descriptors (FASTAPI-TEXT2SQL-360, second wave): with ``strip_words``, every form is
         # also indexed with them removed (``tail``: only at the end, as legal forms of companies;
@@ -198,6 +212,15 @@ class TitleLexicon:
         art.sort()
         self.art_keys = [a for a, _ in art]
         self.art_ptr = array("q", [i for _, i in art])
+        # Word stage (FASTAPI-TEXT2SQL-446): word -> indices of the forms that hold it. Built
+        # only on request: a few thousand collection names cost nothing, 800,000 movie forms would.
+        self.word_post: Optional[dict[str, array]] = None
+        if word_stage:
+            wp: dict[str, array] = {}
+            for i, k in enumerate(self.keys):
+                for w in set(k.split()):
+                    wp.setdefault(w, array("q")).append(i)
+            self.word_post = wp
         self.built_at = time.time()
         self.build_seconds = round(self.built_at - t0, 1)
 
@@ -241,32 +264,33 @@ class TitleLexicon:
         return " ".join(toks)
 
     def lookup(self, mention: str, year: Optional[int] = None, min_ratio: float = 85.85,
-               stages: Optional[Iterable[str]] = None) -> dict:
+               stages: Optional[Iterable[str]] = None, fuzzy_min_chars: int = 0) -> dict:
         """``search`` with the descriptors handled: the stripped mention is searched against full
         and stripped forms together, ranked by votes (credits), so "paramount" is Paramount
         Pictures (2,896 credits) and not Paramount+ (3). When the mention itself carried a
         descriptor, its full form wins if stored ("Collection Batman" is "Batman Collection",
         not "Batman"). Without ``strip_words`` this is ``search``."""
         if not self.strip_words:
-            return self.search(mention, year, min_ratio, stages)
+            return self.search(mention, year, min_ratio, stages, fuzzy_min_chars)
         q = fold(mention)
         qs = self.strip(q)
-        res = self.search(qs or mention, year, min_ratio, stages)
+        res = self.search(qs or mention, year, min_ratio, stages, fuzzy_min_chars)
         if qs != q:
-            full = self.search(mention, year, min_ratio, stages)
+            full = self.search(mention, year, min_ratio, stages, fuzzy_min_chars)
             if full["stage"] in ("exact", "article"):
                 return full
         return res
 
     # -- search
     def search(self, mention: str, year: Optional[int] = None, min_ratio: float = 85.85,
-               stages: Optional[Iterable[str]] = None) -> dict:
+               stages: Optional[Iterable[str]] = None, fuzzy_min_chars: int = 0) -> dict:
         """Return {stage, score, matches: [(id, column, year, votes)], form}; stage 'miss' if none.
 
         ``stages`` (FASTAPI-TEXT2SQL-374) restricts the search: the exact stage (with its
         article-stripped twin) always runs, "prefix" and "fuzzy" only when listed. None runs
         them all. An award strategy lists ["exact"]: "Academy Award" must not complete into the
-        most rewarded "Academy Award for ..." category, and no fuzzy gate was measured there."""
+        most rewarded "Academy Award for ..." category, and no fuzzy gate was measured there.
+        The word stage runs only on a lexicon built with ``word_stage``."""
         allowed = None if stages is None else {str(s).strip().lower() for s in stages}
         q = fold(mention)
         out = {"stage": "miss", "score": 0.0, "matches": [], "form": "", "query": q}
@@ -303,7 +327,35 @@ class TitleLexicon:
             if pre:
                 return self._result(out, "prefix", 100.0, self._rank(pre, year, set()), qa)
 
+        if self.word_post is not None and (allowed is None or "word" in allowed):
+            # A mention made of a franchise word alone ("collection", kept whole by ``strip``)
+            # names no collection: every name holds it.
+            if " " not in qa and len(qa) >= 3 and qa not in self.strip_words:
+                wd: dict[int, int] = {}
+                two_word: dict[int, int] = {}   # entity index -> its two-word form holding the word
+                for ki in self.word_post.get(qa, ()):
+                    self._add(wd, self._codes_of_key(ki))
+                    if len(self.keys[ki].split()) == 2:
+                        for code in self._codes_of_key(ki):
+                            two_word.setdefault(code // 8, ki)
+                wd = self._year_guard(wd, year, "word", rejected)
+                if wd:
+                    ranked = self._rank(wd, year, set())
+                    top = ranked[0][0]
+                    nxt = next((e for e, _ in ranked if self.ids[e] != self.ids[top]), None)
+                    # Strictly positive credits: with two collections at 0, "0 >= 2 x 0" would
+                    # let popularity alone pick the winner.
+                    if top in two_word and self.votes[top] > 0 and (nxt is None or self.votes[top] >= 2 * self.votes[nxt]):
+                        form = self.keys[two_word[top]]
+                        return self._result(out, "word", float(fuzz.ratio(q, form)), ranked[:1], form)
+                    out["word_ambiguous"] = [self.ids[e] for e in (top, nxt) if e is not None]
+
         if allowed is not None and "fuzzy" not in allowed:
+            if rejected:
+                out["year_rejected"] = self._rejected_summary(rejected)
+            return out
+        if fuzzy_min_chars and len(q.replace(" ", "")) < fuzzy_min_chars:
+            out["fuzzy_skipped"] = f"mention shorter than {fuzzy_min_chars} characters"
             if rejected:
                 out["year_rejected"] = self._rejected_summary(rejected)
             return out
@@ -390,7 +442,8 @@ def lexicon_key(cfg: dict) -> tuple:
     pop = cfg["lexicon_popularity_column"] if "lexicon_popularity_column" in cfg else (cfg.get("order_by") or "POPULARITY")
     return (cfg.get("strtablename"), cfg.get("strtableid"), cols,
             cfg.get("lexicon_year_column"), tuple(votes), pop or None, al.get("table"),
-            tuple(cfg.get("lexicon_strip_words") or ()), cfg.get("lexicon_strip_mode") or "tail")
+            tuple(cfg.get("lexicon_strip_words") or ()), cfg.get("lexicon_strip_mode") or "tail",
+            bool(cfg.get("lexicon_word_stage")))
 
 
 def alias_rows(rows: Iterable[Sequence], cfg: dict):
@@ -420,7 +473,7 @@ def alias_rows(rows: Iterable[Sequence], cfg: dict):
 
 
 def build_from_db(connection, cfg: dict) -> TitleLexicon:
-    table, idcol, cols, yearcol, votescols, popcol, altable, stripw, stripm = lexicon_key(cfg)
+    table, idcol, cols, yearcol, votescols, popcol, altable, stripw, stripm, wordst = lexicon_key(cfg)
     # Votes: one column (IMDB_VOTES for titles) or a sum (MOVIE_COUNT + SERIE_COUNT for
     # companies: the credits). Popularity: absent from T_WC_T2S_NETWORK, hence optional.
     votes = " + ".join(f"COALESCE(m.`{c}`, 0)" for c in votescols) or "0"
@@ -440,7 +493,7 @@ def build_from_db(connection, cfg: dict) -> TitleLexicon:
     try:
         cur.execute(sql)
         lex = TitleLexicon(alias_rows(cur, cfg) if altable else cur, cols,
-                           strip_words=stripw, strip_mode=stripm)
+                           strip_words=stripw, strip_mode=stripm, word_stage=wordst)
     finally:
         cur.close()
     return lex

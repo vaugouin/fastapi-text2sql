@@ -121,6 +121,31 @@ def to_key(s: str) -> str:
     """
     return normalize_name(s).replace(" ", "")
 
+def _is_latin_letter(ch: str) -> bool:
+    return ch.isascii() or unicodedata.name(ch, "").startswith("LATIN")
+
+def to_key_unaccented(s: str) -> str:
+    """``to_key`` without the diacritics of Latin letters (FASTAPI-TEXT2SQL-447).
+
+    "Cleopatre" and "Cléopâtre", "Napoleon" and "Napoléon" give the same key. Only a mark that
+    follows a Latin letter is dropped: ``to_key`` keeps combining marks on purpose, because in
+    Devanagari, Thai and the other abugidas the vowels are marks and dropping them changes the
+    word (TMDB-PERSON-PREPROCESS-008). The ligatures œ, æ and ß are spelled out. Meant for an
+    exactness test only, never for a score: a tolerance in the score brings different names
+    together, while an equality of this key only says two spellings are the same name.
+    """
+    out = []
+    latin_base = False
+    for ch in unicodedata.normalize("NFD", to_key(s)):
+        if unicodedata.combining(ch):
+            if not latin_base:
+                out.append(ch)
+            continue
+        latin_base = _is_latin_letter(ch)
+        out.append(ch)
+    folded = "".join(out).replace("œ", "oe").replace("æ", "ae").replace("ß", "ss")
+    return unicodedata.normalize("NFC", folded)
+
 # ----------------------------
 # Franchise-stopword neutralization (collections only)
 # ----------------------------

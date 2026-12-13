@@ -1457,20 +1457,31 @@ def plan_entity_resolutions(
                             continue
 
                         # `compact_key_is_exact` (declared by the character names): a candidate
-                        # that differs from the value only by spaces and punctuation is the
-                        # same name, not a near miss. "Ant Man" is "Ant-Man", "C3PO" is "C-3PO",
-                        # "Spiderman" is "Spider-Man". Such a candidate is taken wherever it
-                        # sits in the shortlist, passes the gate whatever its ratio (85.7 for
-                        # "Ant Man", under any sensible threshold) and is not a correction.
+                        # that differs from the value only by spaces, punctuation and the accents
+                        # of Latin letters is the same name, not a near miss. "Ant Man" is
+                        # "Ant-Man", "C3PO" is "C-3PO", "Spiderman" is "Spider-Man", "Cleopatre"
+                        # is "Cléopâtre". Such a candidate is taken wherever it sits in the
+                        # shortlist, passes the gate whatever its ratio (85.7 for "Ant Man",
+                        # 77.8 for "Cleopatre", under the gate of 88) and is not a correction.
+                        # Accents count in the ratio, one wrong letter each, so before
+                        # FASTAPI-TEXT2SQL-447 "Cleopatre" fell to the generic substitution and
+                        # returned 11 films of 73 (2026-12-13). The fold is in this equality only,
+                        # never in the score (see to_key_unaccented).
                         _sought_compact = ""
                         if search_cfg.get("compact_key_is_exact") and strcolumndesc:
-                            _sought_compact = rapidfuzz_query.to_key(raw_value)
-                            if _sought_compact and rapidfuzz_query.to_key(str(best.get(strcolumndesc) or "")) != _sought_compact:
-                                for _cand in (rapidfuzz_result or {}).get("ranked") or []:
-                                    if isinstance(_cand, dict) and rapidfuzz_query.to_key(str(_cand.get(strcolumndesc) or "")) == _sought_compact:
+                            _sought_compact = rapidfuzz_query.to_key_unaccented(raw_value)
+                            if _sought_compact and rapidfuzz_query.to_key_unaccented(str(best.get(strcolumndesc) or "")) != _sought_compact:
+                                # Two passes: a spelling with the same accents first ("René" is not
+                                # taken as "Rene" when both are in the shortlist), then accents apart.
+                                _ranked = [c for c in (rapidfuzz_result or {}).get("ranked") or [] if isinstance(c, dict)]
+                                _with_accents = rapidfuzz_query.to_key(raw_value)
+                                _ordered = ([c for c in _ranked if rapidfuzz_query.to_key(str(c.get(strcolumndesc) or "")) == _with_accents]
+                                            + _ranked)
+                                for _cand in _ordered:
+                                    if rapidfuzz_query.to_key_unaccented(str(_cand.get(strcolumndesc) or "")) == _sought_compact:
                                         planned.note(
                                             f"Entity resolution: {placeholder} -> '{_cand.get(strcolumndesc)}' is '{raw_value}' "
-                                            f"spaces and punctuation apart; taken ahead of the top candidate '{best.get(strcolumndesc)}'"
+                                            f"spaces, punctuation and accents apart; taken ahead of the top candidate '{best.get(strcolumndesc)}'"
                                         )
                                         best = _cand
                                         break
@@ -1599,10 +1610,10 @@ def plan_entity_resolutions(
                                 f"typography are neutralised ('{raw_value}' = '{_matched_text}'), "
                                 f"confidence gate skipped"
                             )
-                        _same_compact = bool(_sought_compact) and _sought_compact == rapidfuzz_query.to_key(_matched_text)
+                        _same_compact = bool(_sought_compact) and _sought_compact == rapidfuzz_query.to_key_unaccented(_matched_text)
                         if _same_compact and _sought_norm != _matched_norm:
                             planned.note(
-                                f"Entity resolution: {placeholder} -> same name, spaces and punctuation apart "
+                                f"Entity resolution: {placeholder} -> same name, spaces, punctuation and accents apart "
                                 f"('{raw_value}' = '{_matched_text}'), confidence gate skipped"
                             )
                         _rf_min = search_cfg.get("min_fuzz_ratio")
@@ -1689,13 +1700,15 @@ def plan_entity_resolutions(
                         # A strategy may refuse to CORRECT a value the base already holds as
                         # typed (`no_fuzzy_when_value_in`, declared by the character names).
                         # Only the same name passes untested: an exact hit, or one that differs
-                        # by spaces and punctuation. A hit that is equal once the article is
+                        # by spaces, punctuation and accents (the same key as the gate above:
+                        # "Cleopatre" exists as typed in the credits, the collation ignoring
+                        # accents, and must still reach "Cléopâtre"). A hit that is equal once the article is
                         # dropped is tested like a misspelling, because the article can be the
                         # whole difference between two characters: "The Thing" is not resolvable
                         # and "Thing", of another family, is. If the test cannot run, the
                         # correction is refused too: the raw value is what the question said.
                         _known_sources = search_cfg.get("no_fuzzy_when_value_in")
-                        _same_compact = bool(_sought_compact) and _sought_compact == rapidfuzz_query.to_key(_matched_text)
+                        _same_compact = bool(_sought_compact) and _sought_compact == rapidfuzz_query.to_key_unaccented(_matched_text)
                         if (
                             _known_sources
                             and not _same_compact
@@ -1876,8 +1889,12 @@ def plan_entity_resolutions(
                         try:
                             # FASTAPI-TEXT2SQL-374: "lexicon_stages" (["exact"] for awards)
                             # restricts the search to the listed stages; absent, all of them run.
+                            # FASTAPI-TEXT2SQL-446: "lexicon_fuzzy_min_chars" keeps a short mention
+                            # out of the fuzzy stage, where one changed letter of four still scores
+                            # 75 ("Bond" became "Boon Collection" at the floor of 73.5).
                             lres = lex.lookup(raw_value, _year_ctx, float(_min) if _min is not None else 85.85,
-                                              search_cfg.get("lexicon_stages"))
+                                              search_cfg.get("lexicon_stages"),
+                                              int(search_cfg.get("lexicon_fuzzy_min_chars") or 0))
                         except Exception as _exc:
                             planned.note(f"Entity resolution: {placeholder} lexicon search raised {type(_exc).__name__}: {_exc}; falling through")
                             _lexicon_missed = True
