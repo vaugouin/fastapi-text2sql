@@ -1471,8 +1471,14 @@ def plan_entity_resolutions(
                         if search_cfg.get("compact_key_is_exact") and strcolumndesc:
                             _sought_compact = rapidfuzz_query.to_key_unaccented(raw_value)
                             if _sought_compact and rapidfuzz_query.to_key_unaccented(str(best.get(strcolumndesc) or "")) != _sought_compact:
-                                for _cand in (rapidfuzz_result or {}).get("ranked") or []:
-                                    if isinstance(_cand, dict) and rapidfuzz_query.to_key_unaccented(str(_cand.get(strcolumndesc) or "")) == _sought_compact:
+                                # Two passes: a spelling with the same accents first ("René" is not
+                                # taken as "Rene" when both are in the shortlist), then accents apart.
+                                _ranked = [c for c in (rapidfuzz_result or {}).get("ranked") or [] if isinstance(c, dict)]
+                                _with_accents = rapidfuzz_query.to_key(raw_value)
+                                _ordered = ([c for c in _ranked if rapidfuzz_query.to_key(str(c.get(strcolumndesc) or "")) == _with_accents]
+                                            + _ranked)
+                                for _cand in _ordered:
+                                    if rapidfuzz_query.to_key_unaccented(str(_cand.get(strcolumndesc) or "")) == _sought_compact:
                                         planned.note(
                                             f"Entity resolution: {placeholder} -> '{_cand.get(strcolumndesc)}' is '{raw_value}' "
                                             f"spaces, punctuation and accents apart; taken ahead of the top candidate '{best.get(strcolumndesc)}'"

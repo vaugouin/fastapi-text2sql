@@ -328,7 +328,9 @@ class TitleLexicon:
                 return self._result(out, "prefix", 100.0, self._rank(pre, year, set()), qa)
 
         if self.word_post is not None and (allowed is None or "word" in allowed):
-            if " " not in qa and len(qa) >= 3:
+            # A mention made of a franchise word alone ("collection", kept whole by ``strip``)
+            # names no collection: every name holds it.
+            if " " not in qa and len(qa) >= 3 and qa not in self.strip_words:
                 wd: dict[int, int] = {}
                 two_word: dict[int, int] = {}   # entity index -> its two-word form holding the word
                 for ki in self.word_post.get(qa, ()):
@@ -341,7 +343,9 @@ class TitleLexicon:
                     ranked = self._rank(wd, year, set())
                     top = ranked[0][0]
                     nxt = next((e for e, _ in ranked if self.ids[e] != self.ids[top]), None)
-                    if top in two_word and (nxt is None or self.votes[top] >= 2 * self.votes[nxt]):
+                    # Strictly positive credits: with two collections at 0, "0 >= 2 x 0" would
+                    # let popularity alone pick the winner.
+                    if top in two_word and self.votes[top] > 0 and (nxt is None or self.votes[top] >= 2 * self.votes[nxt]):
                         form = self.keys[two_word[top]]
                         return self._result(out, "word", float(fuzz.ratio(q, form)), ranked[:1], form)
                     out["word_ambiguous"] = [self.ids[e] for e in (top, nxt) if e is not None]

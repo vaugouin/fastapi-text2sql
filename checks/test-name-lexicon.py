@@ -119,6 +119,11 @@ check("Fast: the leader is a three-word name, nothing taken (no Feast)", pick(co
 check("Time: The Land Before Time leads, Hard Time is not taken", pick(col2, kcfg2, "Time"), None)
 check("Pottr: five letters, fuzzy allowed but under the floor, a miss", pick(col2, kcfg2, "Pottr"), None)
 check("Harry Poter still reaches Harry Potter by the fuzzy stage", pick(col2, kcfg2, "Harry Poter"), 1241)
+col3, _ = build("Collection_name", [(1, 0, 0.5, "Bond Girls Collection"), (2, 0, 0.4, "Agent Bond Collection"),
+                                     (3, 50, 1.0, "Batman Collection"), (4, 3, 1.0, "Spider Collection")])
+check("two collections at 0 credits: ambiguous, popularity alone does not pick", pick(col3, kcfg2, "Bond"), None)
+check("a franchise word alone is not answered by the word stage",
+      col3.lookup("collection", None, 73.5, None, 5)["stage"] != "word", True)
 
 # 4. The build SQL of each strategy.
 class Cur:
