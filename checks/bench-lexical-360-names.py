@@ -23,7 +23,9 @@ For each distinct (type, folded mention), the production lexicon ``title_lexicon
 on the names (no year; ranking: exact before article-only, then credits count, then popularity),
 in two variants: ``lex`` on NAME (and NAME_FR for collections), and ``lexd`` which adds a form with
 the descriptors stripped (legal forms for companies, franchise words for collections, the list of
-``data/entity_resolution.json``). Production's pick is mapped to an id through ``candidate_id``
+``data/entity_resolution.json``) and the rest of that type's lexicon settings in the same file
+(``lexicon_word_stage``, ``lexicon_stages``, ``lexicon_fuzzy_min_chars``), so ``lexd`` is the
+shipped search. Production's pick is mapped to an id through ``candidate_id``
 (ChromaDB documents ``companyid_<id>_<lang>``) or, for the RapidFuzz strategy, through its name.
 
 Usage (from the repository root)::
@@ -62,7 +64,7 @@ ID_COL = {"Company_name": "ID_COMPANY", "Network_name": "ID_NETWORK", "Collectio
 
 def thresholds():
     cfg = json.load(open(os.path.join(ROOT, "data", "entity_resolution.json"), encoding="utf-8"))
-    out, stop = {}, {}
+    out, stop, lexcfg = {}, {}, {}
     for e in cfg:
         typ = e.get("placeholder_prefix")
         if typ in TYPES:
@@ -70,7 +72,8 @@ def thresholds():
             lx = [s for s in ss if s.get("search_mode") == "lexicon"]
             out[typ] = (lx[0] if lx else ss[0]).get("min_fuzz_ratio", 85)   # the lexicon's own gate
             stop[typ] = sorted({tl.fold(w) for s in ss for w in (s.get("score_stopwords") or [])})
-    return out, stop
+            lexcfg[typ] = lx[0] if lx else {}
+    return out, stop, lexcfg
 
 
 # Legal forms and trade words a company name often carries or drops ("Warner Bros. Pictures",
@@ -187,7 +190,7 @@ def main() -> int:
     ap.add_argument("--ratio", type=float, default=None, help="fuzzy gate for companies (default: the config's)")
     args = ap.parse_args()
     t0 = time.time()
-    ratio, stop = thresholds()
+    ratio, stop, lexcfg = thresholds()
 
     lex, names, name_ids = {}, {}, {}
     for typ, fam in TYPES.items():
@@ -196,8 +199,11 @@ def main() -> int:
         if desc:
             # The production class with its descriptor handling (title_lexicon.TitleLexicon
             # strip_words / lookup), so the bench measures the shipped algorithm.
+            # The word stage (FASTAPI-TEXT2SQL-446: "Bond" is "James Bond Collection") comes from
+            # the same config entry as in production, so a type that turns it on is measured with it.
             lex[(typ, "lexd")] = tl.TitleLexicon(pool(args.pool, fam), ["NAME", "NAME_FR"],
-                                                 strip_words=desc, strip_mode="tail" if fam == "c" else "any")
+                                                 strip_words=desc, strip_mode="tail" if fam == "c" else "any",
+                                                 word_stage=bool(lexcfg[typ].get("lexicon_word_stage")))
         else:
             lex[(typ, "lexd")] = lex[(typ, "lex")]
         ni = collections.defaultdict(list)
@@ -215,7 +221,13 @@ def main() -> int:
     def look(typ, tag, sought):
         if args.ratio and typ == "Company_name":
             ratio[typ] = args.ratio
-        return lex[(typ, tag)].lookup(sought, None, ratio[typ])
+        if tag == "lex":   # the bare baseline: every stage, no length floor on the fuzzy one
+            return lex[(typ, tag)].lookup(sought, None, ratio[typ])
+        # "lexd" runs as production does: its stages and its fuzzy floor ("Bond", four letters, no
+        # longer reaches "Boon Collection" at 75).
+        c = lexcfg[typ]
+        return lex[(typ, tag)].lookup(sought, None, ratio[typ], c.get("lexicon_stages"),
+                                      int(c.get("lexicon_fuzzy_min_chars") or 0))
 
     events = harvest(not args.no_logs)
     print(f"{len(events)} mention events ({sum(r['src'] == 'eval' for r in events)} from evaluation "
