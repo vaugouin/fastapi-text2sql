@@ -26,7 +26,17 @@
 # touched; an existing monthly archive is merged with any stragglers.
 #
 # Usage:
-#   ./archive-logs.sh [LOGS_DIR ...]
+#   ./archive-logs.sh [--daily] [LOGS_DIR ...]
+# --daily packs each past DAY into logs/archive/<YYYYMMDD>.tar.gz instead of each past month,
+# leaving today loose. It is for an instance whose logs grow by gigabytes a day: on the public
+# demo server (pv8), crawlers made 452,000 requests on 2026-12-13, one JSON file of about 60 KB
+# each, 27 GB in a day on a 315 GB disk, which a monthly pass would never have caught in time.
+# Nothing is deleted there either; the day's files are only packed. Loose files already
+# gzipped one by one (<name>.json.gz, done by hand on pv8 on 2026-12-14 to free space) are
+# packed with the .json ones, in both modes.
+#   cron on pv8 (daily, 04:10):
+#   10 4 * * * sudo /home/debian/docker/fastapi-text2sql-ops/archive-logs.sh --daily \
+#     >> /home/debian/docker/shared_data/fastapi-text2sql/logs/archive-run.log 2>&1
 # With no args it processes the single shared log dir on the VPS (below).
 # Run as the user that owns logs/ (or via sudo) so it can remove the originals.
 #
@@ -52,12 +62,19 @@ DEFAULT_DIRS=(
   /home/debian/docker/shared_data/fastapi-text2sql/logs
 )
 
+prefix_len=6
+if [ "${1:-}" = "--daily" ]; then
+  prefix_len=8
+  shift
+fi
+
 dirs=("$@")
 if [ "${#dirs[@]}" -eq 0 ]; then
   dirs=("${DEFAULT_DIRS[@]}")
 fi
 
-current_month=$(date +%Y%m)
+# The current period (month, or day with --daily), as the file names write it (YYYYMMDD-...).
+current_month=$(date +%Y%m%d | cut -c1-$prefix_len)
 
 for logs_dir in "${dirs[@]}"; do
   if [ ! -d "$logs_dir" ]; then
@@ -67,9 +84,9 @@ for logs_dir in "${dirs[@]}"; do
   archive_dir="$logs_dir/archive"
   mkdir -p "$archive_dir"
 
-  # Distinct YYYYMM prefixes among loose log files (names start YYYYMMDD-...).
-  months=$(find "$logs_dir" -maxdepth 1 -type f -name '[0-9]*.json' -printf '%f\n' \
-             | cut -c1-6 | sort -u || true)
+  # Distinct YYYYMM (or YYYYMMDD) prefixes among loose log files (names start YYYYMMDD-...).
+  months=$(find "$logs_dir" -maxdepth 1 -type f \( -name '[0-9]*.json' -o -name '[0-9]*.json.gz' \) -printf '%f\n' \
+             | cut -c1-$prefix_len | sort -u || true)
 
   for m in $months; do
     # Leave the current and any future month loose (numeric YYYYMM compare).
@@ -77,7 +94,7 @@ for logs_dir in "${dirs[@]}"; do
 
     arc="$archive_dir/${m}.tar.gz"
     filelist=$(mktemp)
-    find "$logs_dir" -maxdepth 1 -type f -name "${m}*.json" -printf '%f\0' > "$filelist"
+    find "$logs_dir" -maxdepth 1 -type f \( -name "${m}*.json" -o -name "${m}*.json.gz" \) -printf '%f\0' > "$filelist"
     count=$(tr -cd '\0' < "$filelist" | wc -c)
     if [ "$count" -eq 0 ]; then
       rm -f "$filelist"
