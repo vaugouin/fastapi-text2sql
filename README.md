@@ -280,8 +280,8 @@ The API implements a sophisticated multi-stage pipeline to efficiently convert n
    # ChromaDB Configuration
    CHROMADB_HOST=localhost
    CHROMADB_PORT=8000
-   # openai (default), gemini or openai+gemini: which embeddings movies, series and topics
-   # are searched with (gemini_embeddings.py; Gemini copies kept by embedding-update)
+   # openai (default), gemini or openai+gemini: whether a failed embeddings search falls back
+   # to the other provider (the model itself is chosen per request, field embedding_model)
    EMBEDDING_PROVIDER=openai
    
    # This instance's port, required (FASTAPI-TEXT2SQL-412): blue 8186, green 8187, violet 8188, brown 8189
@@ -1452,11 +1452,13 @@ X-OpenAI-Key: sk-...
 ```
 
 - Every OpenAI call of the request uses that key: entity extraction, text-to-SQL, result entity and intent, the entity identification retry, vision, the `decisions` classifier and the ChromaDB query embeddings.
-- The other providers keep their server keys (`ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY`), but a request may bring its own in `X-Anthropic-Key`, `X-Google-Key` and `X-OpenRouter-Key`; it then pays with it. The evaluator sends every key it has.
-- **Without a key**, an exact-question cache hit is still served (a client's showcase cards cost nothing). Anything that needs a model answers **401** with `{"detail": {"error_code": "openai_key_required", "error": "..."}}` before the first call: on an exact-cache miss, and on an image whose identification is not in the recognition cache.
+- **Google, since 2026-12-14, works like OpenAI**: a Gemini call (any task, the Gemini embeddings too) is paid with the request's `X-Google-Key` only, never with the server's `GOOGLE_API_KEY`. A visitor may bring an OpenAI key, a Google key or both. Anthropic and OpenRouter keep their server keys (`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`), and a request may bring its own in `X-Anthropic-Key` and `X-OpenRouter-Key`. The evaluator sends every key it has.
+- **Models per task.** Each `llm_model_*` field and the new `embedding_model` field (`text-embedding-3-large` or `gemini-embedding-2`) take any model name. A field left at `"default"` takes the OpenAI default when an OpenAI key came, else the Gemini default when only a Google key came, so a Google key alone runs everything on Gemini. `GET /models` lists, per task and provider, the models a Settings page offers and each provider's default (`model_catalogue.py`, the one source for voice-agent, t2s-front and the evaluator). The response echoes `embedding_model` and `key_providers` (the providers whose key came, never a key).
+- **Embeddings per request.** Every ChromaDB entity collection is searched with the request's embeddings model: the OpenAI collection, or its `<name>_gemini768` copy (written by embedding-update). A collection with no copy goes to the other provider when its key came; a search nobody can answer returns no candidate (resolution falls through) instead of an HTTP 500. `EMBEDDING_PROVIDER` only sets the fallback after a failure (`gemini_embeddings.py`).
+- **Without the needed key**, an exact-question cache hit is still served (a client's showcase cards cost nothing). Anything that needs a model answers **401** before the first call when the key of a chosen model's provider is missing (entity extraction, text-to-SQL, entity identification, result entity, embeddings; the vision model for an image): `{"detail": {"error_code": "openai_key_required", ...}}` when only the OpenAI key is missing (the contract older clients key on), else `"provider_key_required"` with `"missing_providers": ["google", ...]`.
 - The key is held in a ContextVar for the duration of the request (`openai_key.py`), so two concurrent requests never pay for each other; it is never logged, stored or echoed. A malformed value (spaces, line breaks, under 20 characters) counts as no key.
 - A refused key (wrong, revoked, no quota) surfaces as the provider error of the first call, in `error`: clients check the key once with `GET https://api.openai.com/v1/models` before sending it.
-- Clients that send it: voice-agent (its own key on the owner instance, the visitor's in `BYOK_REQUIRED=1` mode). Still to switch: the evaluator, the web fronts, the Discord bot, listening-companion. Offline check: `uv run --no-project checks/verif-409.py`.
+- Clients that send it: voice-agent (its own key on the owner instance, the visitor's in `BYOK_REQUIRED=1` mode). Still to switch: the evaluator, the web fronts, the Discord bot, listening-companion. Offline checks: `uv run --no-project checks/verif-409.py` and `uv run --no-project --with numpy checks/verif-provider-keys.py`.
 
 ## 🧭 Result representations: the contract for both fronts
 

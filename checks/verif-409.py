@@ -80,7 +80,10 @@ check(openai_key.current() == "", "the requests' keys did not leak into the oute
 # 2b. The other providers: the request's key wins, the server's is the fallback
 openai_key.set_provider_keys({"anthropic": "sk-ant-" + "a" * 40, "google": "bad key", "other": "sk-" + "x" * 40})
 check(openai_key.provider_key("anthropic", "server") == "sk-ant-" + "a" * 40, "request Anthropic key wins over the server's")
-check(openai_key.provider_key("google", "server") == "server", "malformed Google key: the server's is used")
+# 2026-12-14: Google is request-only (REQUEST_ONLY_PROVIDERS): the server's key is never used.
+check(openai_key.provider_key("google", "server") == "", "malformed Google key: no key, the server's is NOT used")
+check(openai_key.has_key("google", "server") is False, "has_key(google) ignores the server's key")
+check(openai_key.has_key("anthropic", "server") is True, "has_key(anthropic) still accepts the server's key")
 check(openai_key.provider_key("openrouter", None) == "", "no key anywhere: empty")
 openai_key.set_provider_keys({})
 check(openai_key.provider_key("anthropic", "server") == "server", "no request key: the server's")
@@ -98,7 +101,7 @@ for name, src in (("main.py", main_src), ("text2sql.py", t2s_src)):
     check('getenv("OPENAI_API_KEY")' not in src, f"{name} does not read OPENAI_API_KEY")
 check("openai.api_key" not in main_src, "main.py sets no global openai.api_key")
 check("openai.embeddings.create" not in main_src, "the embedding function uses no global client")
-check(main_src.count("openai.OpenAI(api_key=openai_key.require()).embeddings.create") == 2,
+check(main_src.count("openai.OpenAI(api_key=openai_key.require(), timeout=30.0).embeddings.create") == 2,
       "both embedding paths take the request's key")
 openai_clients = re.findall(r"openai\.OpenAI\(\s*api_key=([a-z_.]+(?:\(\))?)", t2s_src)
 check(sorted(openai_clients) == sorted(["openai_key.require()", "api_key", "strrouterkey"]),
@@ -108,7 +111,7 @@ check("api_key = openai_key.require()" in t2s_src and "api_key = openai_key.curr
 check("Header(default=None, alias=openai_key.HEADER_NAME)" in main_src, "the endpoint reads the X-OpenAI-Key header")
 check(main_src.count("_refuse_without_openai_key(connection, \"") == 2, "two refusal points (vision, exact cache miss)")
 check('"error_code": "openai_key_required"' in main_src, "the refusal carries error_code openai_key_required")
-pos_refuse = main_src.find('_refuse_without_openai_key(connection, "answer this question")')
+pos_refuse = main_src.find('_refuse_without_openai_key(connection, "answer this question"')
 pos_extract = main_src.find("entity_extraction = await asyncio.to_thread(")
 check(0 < pos_refuse < pos_extract, "the refusal comes before entity extraction")
 
