@@ -46,6 +46,9 @@ MCP_ALLOWED_GITHUB_LOGINS = frozenset(
 # only serves cache hits. A stopgap for the owner's account, removed once each user stores
 # their own key on the account page (decided 2026-11-23).
 MCP_OWNER_OPENAI_KEY = os.getenv("MCP_OWNER_OPENAI_KEY", "").strip()
+# 2026-12-14: same stopgap for Google, since the API pays Gemini with the request's key only.
+# Sent in X-Google-Key; with it alone, sql_search runs every task on the Gemini defaults.
+MCP_OWNER_GOOGLE_KEY = os.getenv("MCP_OWNER_GOOGLE_KEY", "").strip()
 
 _REQUIRED = {
     "MCP_PUBLIC_BASE_URL": MCP_PUBLIC_BASE_URL,

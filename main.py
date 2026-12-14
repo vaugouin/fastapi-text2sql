@@ -47,6 +47,7 @@ import feedback
 import wikidata_statements
 import wikipedia_block
 import openai_key
+import model_catalogue
 import question_decline
 
 load_dotenv()
@@ -424,11 +425,13 @@ try:
 except Exception as _exc:
     print(f"[startup] ChromaDB collection 't2scharacters' unavailable ({_exc}); "
           "the embeddings strategy of character names will be skipped until process 218 of embedding-update has built it.", flush=True)
-# EMBEDDING_PROVIDER (openai, gemini, openai+gemini) chooses whether movies, series and topics
-# are searched in their Gemini Embedding 2 copies, written by embedding-update since 2026-12-13,
-# so entity resolution can run without OpenAI. Default openai: nothing changes. gemini_embeddings.py
-# says how the copies are embedded and why a query there needs its own prefix.
-EMBEDDING_PROVIDER = gemini_embeddings.apply_embedding_provider(chroma_client, CHROMADB_COLLECTIONS_BY_NAME)
+# Every entity collection is searched with the embeddings model of the request (field
+# embedding_model, 2026-12-14): the OpenAI collection, or its Gemini Embedding 2 copy written by
+# embedding-update (<name>_gemini768). EMBEDDING_PROVIDER in the .env now only says whether a
+# failed search may fall back to the other provider. gemini_embeddings.py says how the copies are
+# embedded, why a query there needs its own prefix, and what happens to a collection with no copy.
+EMBEDDING_PROVIDER = gemini_embeddings.embedding_provider()
+GEMINI_EMBEDDING_COPIES = gemini_embeddings.route_collections(chroma_client, CHROMADB_COLLECTIONS_BY_NAME)
 print(f"[startup] ChromaDB entity collections ready ({len(CHROMADB_COLLECTIONS_BY_NAME)}) in {time.perf_counter() - _t0:.2f}s.", flush=True)
 
 strentitycollection = "anonymizedqueries"
@@ -2723,6 +2726,10 @@ class Text2SQLRequest(BaseModel):
     # its cost was computed from. Recognition quality itself is unmeasured until the
     # twenty-image bench of FASTAPI-TEXT2SQL-277 exists.
     llm_model_vision: Optional[str] = "default"
+    # 2026-12-14. The embeddings model of the ChromaDB searches: text-embedding-3-large (OpenAI)
+    # or gemini-embedding-2 (Google, the <name>_gemini768 copies). "default" takes OpenAI's when
+    # an OpenAI key came, else Google's (model_catalogue.default_for). Echoed in the response.
+    embedding_model: Optional[str] = "default"
     # The bare filename returned by POST /uploads/vision (FASTAPI-TEXT2SQL-275). A STRING, not
     # bytes: the deposit has its own route, so a search stays JSON and one endpoint serves both
     # modes. When it is present the request starts with the vision pre-stage, which composes
@@ -3039,6 +3046,10 @@ class Text2SQLResponse(BaseModel):
     # FASTAPI-TEXT2SQL-114. Echoed like the five others even when no image was sent, so a
     # campaign reads the configuration from the response and never from the request.
     llm_model_vision: str = ""
+    # 2026-12-14. The embeddings model the searches used, and the providers whose key came with
+    # the request (names only, never a key): which account paid, for the logs and the evaluator.
+    embedding_model: str = ""
+    key_providers: List[str] = []
     complex_model_used: bool = False
     # True when the original question required identity resolution by the stronger
     # model, whether signalled by extraction, Text2SQL, or the deterministic SQL guard.
@@ -3100,6 +3111,25 @@ async def f_hello_world(api_key: str = Depends(get_api_key)):
     }
     logs.log_usage("hello", result, strapiversion)
     return result
+
+@app.get("/models", summary="Models per task and provider, with the defaults")
+async def f_models(api_key: str = Depends(get_api_key)):
+    """The models a client may offer per task and provider, with each provider's default.
+
+    Added 2026-12-14 so voice-agent, t2s-front and text2sql-eval stop keeping their own copies of
+    the lists: model_catalogue.py is the one source. The API still accepts any model name in a
+    llm_model_* field; these lists are what a Settings page offers. Also says which ChromaDB
+    collections searched by embeddings have a Gemini copy on this instance.
+    """
+    dictbody = model_catalogue.catalogue()
+    dictbody["embeddings"] = {
+        "fallback": EMBEDDING_PROVIDER,
+        "gemini_copies": sorted(GEMINI_EMBEDDING_COPIES),
+        "collections": sorted(CHROMADB_COLLECTIONS_BY_NAME),
+    }
+    dictbody["api_version"] = strapiversion
+    return dictbody
+
 
 @app.post("/uploads/vision", summary="Deposit an image for the vision path")
 async def upload_vision_image(request: Request, api_key: str = Depends(get_api_key)):
@@ -3257,21 +3287,48 @@ async def get_vision_image(image_ref: str, api_key: str = Depends(get_api_key)):
         headers={"X-Content-Type-Options": "nosniff"},
     )
 
-def _refuse_without_openai_key(connection, strwhat: str):
-    """Close the request's connection and answer 401: a model is needed and no key came.
+_PROVIDER_ENV_KEYS = {"anthropic": "anthropic_api_key", "openrouter": "openrouter_api_key"}
 
-    FASTAPI-TEXT2SQL-409. The detail is the contract clients key on (`openai_key_required`).
+
+def _missing_key_providers(arrmodels) -> list:
+    """The providers of these models whose key this request cannot pay with, sorted."""
+    setmissing = set()
+    for strmodel in arrmodels:
+        strprovider = model_catalogue.provider_of(strmodel)
+        if not strprovider:
+            continue  # an unknown name fails at the call, with the provider's own message
+        envvalue = getattr(t2s, _PROVIDER_ENV_KEYS[strprovider], None) if strprovider in _PROVIDER_ENV_KEYS else None
+        if not openai_key.has_key(strprovider, envvalue):
+            setmissing.add(strprovider)
+    return sorted(setmissing)
+
+
+def _refuse_without_openai_key(connection, strwhat: str, arrmodels):
+    """Answer 401, closing the connection, when a key needed by these models did not come.
+
+    FASTAPI-TEXT2SQL-409, widened on 2026-12-14: the check used to ask for the OpenAI key
+    whatever the models, so a visitor with only a Google key was refused even with every task on
+    Gemini. It now asks for the key of each chosen model's provider (embeddings included). The
+    detail keeps `openai_key_required` when the OpenAI key alone is missing, the contract today's
+    clients key on, and says `provider_key_required` with `missing_providers` otherwise.
+    Returns without raising when every key is there.
     """
+    arrmissing = _missing_key_providers(arrmodels)
+    if not arrmissing:
+        return
     try:
         connection.close()
     except Exception:
         pass
+    dictheaders = {"openai": openai_key.HEADER_NAME, **openai_key.PROVIDER_HEADERS}
+    strheaders = ", ".join(f"{dictheaders.get(p, p)} ({p})" for p in arrmissing)
     raise HTTPException(
         status_code=401,
         detail={
-            "error_code": "openai_key_required",
-            "error": (f"An OpenAI API key is needed to {strwhat}: send it in the "
-                      f"{openai_key.HEADER_NAME} header. Cached answers are served without one."),
+            "error_code": "openai_key_required" if arrmissing == ["openai"] else "provider_key_required",
+            "missing_providers": arrmissing,
+            "error": (f"An API key is needed to {strwhat} with the chosen models: send {strheaders}. "
+                      "Cached answers are served without one."),
         },
     )
 
@@ -3621,24 +3678,36 @@ async def search_text2sql(
     entity_generic_count = 0
     ambiguous_question_for_text2sql = 0
     complex_model_used = False
-    strentityextractionmodel = entity.strentityextractionmodeldefault
-    if request.llm_model_entity_extraction and request.llm_model_entity_extraction != "default":
-        strentityextractionmodel = request.llm_model_entity_extraction
-    strtext2sqlmodel = t2s.strtext2sqlmodeldefault
-    if request.llm_model_text2sql and request.llm_model_text2sql != "default":
-        strtext2sqlmodel = request.llm_model_text2sql
-    strcomplexquestionmodel = t2s.strcomplexquestionmodeldefault
-    if request.llm_model_complex and request.llm_model_complex != "default":
-        strcomplexquestionmodel = request.llm_model_complex
-    strresultentitymodel = t2s.strresultentitymodeldefault
-    if request.llm_model_result_entity and request.llm_model_result_entity != "default":
-        strresultentitymodel = request.llm_model_result_entity
+    # 2026-12-14: a field left at "default" takes the OpenAI default when an OpenAI key came with
+    # the request, else the Gemini default when a Google key came (model_catalogue.default_for), so
+    # a visitor who brought only a Google key runs every task on Gemini without choosing anything.
+    _setkeyproviders = set(openai_key.request_providers())
+
+    def _chosen_model(strvalue, strtask):
+        if strvalue and strvalue != "default":
+            return strvalue
+        return model_catalogue.default_for(strtask, _setkeyproviders)
+
+    strentityextractionmodel = _chosen_model(request.llm_model_entity_extraction, "entity_extraction")
+    strtext2sqlmodel = _chosen_model(request.llm_model_text2sql, "text2sql")
+    strcomplexquestionmodel = _chosen_model(request.llm_model_complex, "complex")
+    strresultentitymodel = _chosen_model(request.llm_model_result_entity, "result_entity")
     # FASTAPI-TEXT2SQL-331: the task is removed. The request field is still accepted so older
     # clients validate, and ignored; the response echoes "" (no model served it).
     stranswersinglevaluemodel = ""
-    strvisionmodel = t2s.strvisionmodeldefault
-    if request.llm_model_vision and request.llm_model_vision != "default":
-        strvisionmodel = request.llm_model_vision
+    strvisionmodel = _chosen_model(request.llm_model_vision, "vision")
+    strembeddingmodel = _chosen_model(getattr(request, "embedding_model", "default"), "embeddings")
+    if strembeddingmodel not in gemini_embeddings.PROVIDER_BY_MODEL:
+        try:
+            connection.close()
+        except Exception:
+            pass
+        raise HTTPException(status_code=422, detail={
+            "error_code": "embedding_model_unknown",
+            "error": (f"embedding_model '{strembeddingmodel}' is not one of "
+                      f"{', '.join(gemini_embeddings.PROVIDER_BY_MODEL)} (or \"default\")."),
+        })
+    gemini_embeddings.set_request_provider(gemini_embeddings.PROVIDER_BY_MODEL[strembeddingmodel])
 
     print("/search/text2sql LLM selection:")
     print("- Entity extraction model:", strentityextractionmodel)
@@ -3646,6 +3715,8 @@ async def search_text2sql(
     print("- Entity identification model:", strcomplexquestionmodel)
     print("- Result entity model:", strresultentitymodel)
     print("- Vision identification model:", strvisionmodel)
+    print("- Embeddings model:", strembeddingmodel)
+    print("- Keys on the request:", ", ".join(sorted(_setkeyproviders)) or "none")
 
 
     # --- Vision pre-stage (FASTAPI-TEXT2SQL-114) -------------------------------
@@ -3720,6 +3791,8 @@ async def search_text2sql(
             llm_model_result_entity=strresultentitymodel,
             llm_model_answer_single_value=stranswersinglevaluemodel,
             llm_model_vision=strvisionmodel,
+            embedding_model=strembeddingmodel,
+            key_providers=openai_key.request_providers(),
             ui_language=request.ui_language,
             api_version=strapiversion,
             request_id=feedback.current_request_id(),
@@ -3848,8 +3921,7 @@ async def search_text2sql(
             ))
             position_counter += 1
 
-            if not openai_key.current():
-                _refuse_without_openai_key(connection, "identify the image")
+            _refuse_without_openai_key(connection, "identify the image", [strvisionmodel])
             _vision_start_time = time.time()
             # Blocking provider call, so it goes to a worker thread like the three others
             # (FASTAPI-TEXT2SQL-201): a vision call is the slowest of the six and would
@@ -4271,6 +4343,8 @@ async def search_text2sql(
             llm_model_result_entity=strresultentitymodel,
             llm_model_answer_single_value=stranswersinglevaluemodel,
             llm_model_vision=strvisionmodel,
+            embedding_model=strembeddingmodel,
+            key_providers=openai_key.request_providers(),
             complex_model_used=False,
             vision_identification_processing_time=vision_identification_processing_time,
             vision_model_used=vision_model_used,
@@ -4438,9 +4512,11 @@ async def search_text2sql(
     # FASTAPI-TEXT2SQL-409: past this point a model is needed (extraction, embeddings, SQL
     # generation). An exact cache hit is served without a key, which is what lets a client
     # show its showcase answers before the visitor has typed one.
-    if (not cached_exact_question and not openai_key.current()
+    if (not cached_exact_question
             and not (request.question_hashed and not request.question)):  # hash-only: handled cache_miss below
-        _refuse_without_openai_key(connection, "answer this question")
+        _refuse_without_openai_key(connection, "answer this question", [
+            strentityextractionmodel, strtext2sqlmodel, strcomplexquestionmodel,
+            strresultentitymodel, strembeddingmodel])
 
     # If the exact question was not found in the exact cache, proceed to entity extraction and anonymization
     if not cached_exact_question:
@@ -4491,6 +4567,8 @@ async def search_text2sql(
                 llm_model_result_entity=strresultentitymodel,
                 llm_model_answer_single_value=stranswersinglevaluemodel,
                 llm_model_vision=strvisionmodel,
+                embedding_model=strembeddingmodel,
+                key_providers=openai_key.request_providers(),
                 ui_language=request.ui_language,
                 api_version=strapiversion,
                 request_id=feedback.current_request_id(),
@@ -7177,6 +7255,8 @@ async def search_text2sql(
         llm_model_result_entity=strresultentitymodel,
         llm_model_answer_single_value=stranswersinglevaluemodel,
         llm_model_vision=strvisionmodel,
+        embedding_model=strembeddingmodel,
+        key_providers=openai_key.request_providers(),
         complex_model_used=complex_model_used,
         vision_identification_processing_time=vision_identification_processing_time,
         vision_model_used=vision_model_used,
@@ -13272,6 +13352,8 @@ def _mcp_search_headers() -> dict:
     headers = {"X-API-Key": MCP_INTERNAL_API_KEY}
     if mcp_auth.MCP_OWNER_OPENAI_KEY:
         headers["X-OpenAI-Key"] = mcp_auth.MCP_OWNER_OPENAI_KEY
+    if mcp_auth.MCP_OWNER_GOOGLE_KEY:
+        headers["X-Google-Key"] = mcp_auth.MCP_OWNER_GOOGLE_KEY
     return headers
 
 

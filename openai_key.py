@@ -57,8 +57,9 @@ def require() -> str:
     return strkey
 
 
-# The other providers (2026-11-15). The API keeps its own Anthropic, Google and OpenRouter keys,
-# but a client may send its own in these headers, and that request is then paid with it: the
+# The other providers (2026-11-15). The API keeps its own Anthropic and OpenRouter keys (Google:
+# request only since 2026-12-14, see REQUEST_ONLY_PROVIDERS), but a client may send its own in
+# these headers, and that request is then paid with it: the
 # evaluator does, so a campaign on a Claude model bills the evaluator's account. Same ContextVar
 # rule as the OpenAI key; a malformed value counts as none.
 PROVIDER_HEADERS = {
@@ -79,9 +80,38 @@ def set_provider_keys(keys) -> None:
     _provider_keys.set(clean)
 
 
+# 2026-12-14: Google is paid by the visitor only, like OpenAI. A request without X-Google-Key
+# gets no Gemini call, whatever GOOGLE_API_KEY the server holds: otherwise the public demo could
+# run Gemini on the owner's account. Owner clients (voice-agent owner mode, t2s-front outside the
+# demo, the evaluator, MCP) send the owner's key in the header. Anthropic and OpenRouter keep the
+# server fallback, unchanged.
+REQUEST_ONLY_PROVIDERS = ("google",)
+
+
 def provider_key(provider: str, env_value) -> str:
-    """The request's key for this provider, else the server's own (env_value), else ""."""
-    return _provider_keys.get().get(provider) or (env_value or "")
+    """The request's key for this provider, else the server's own (env_value), else "".
+
+    For a provider in REQUEST_ONLY_PROVIDERS the server's key is never used.
+    """
+    strkey = _provider_keys.get().get(provider)
+    if strkey or provider in REQUEST_ONLY_PROVIDERS:
+        return strkey or ""
+    return env_value or ""
+
+
+def request_providers() -> list:
+    """The providers whose key came WITH this request, sorted (for the response and the logs)."""
+    setproviders = set(_provider_keys.get())
+    if current():
+        setproviders.add("openai")
+    return sorted(setproviders)
+
+
+def has_key(provider: str, env_value=None) -> bool:
+    """True when a call to this provider can be paid on this request."""
+    if provider == "openai":
+        return bool(current())
+    return bool(provider_key(provider, env_value))
 
 
 def fingerprint(key: str = None) -> str:

@@ -64,6 +64,20 @@ strcomplexquestionmodeldefault = "gpt-6.2-sol"
 # found or not accessible. It was a hardcoded gpt-4o, which OpenAI retires on 2027-01-14; it is now
 # the previous Sol, measured on the same subset (26/48 EN, 36/65 FR) and known to answer our key.
 strcomplexquestionfallbackmodel = "gpt-6-sol"
+# 2026-12-14: the fallback stays with the provider of the failed model, so a visitor who brought
+# only a Google key is never sent to OpenAI (and the other way round). Gemini's is the Gemini
+# text-to-SQL default of model_catalogue.py.
+strcomplexquestionfallbackmodelgoogle = "gemini-3.8-flash"
+
+
+def _complex_fallback_for(strmodel: str) -> str:
+    """The one-time fallback for an unavailable entity identification model, same provider; "" for none."""
+    strname = str(strmodel or "").strip().lower()
+    if strname.startswith("gemini-") or strname.startswith("gemma-"):
+        return strcomplexquestionfallbackmodelgoogle
+    if strname.startswith(("gpt-", "chatgpt-", "o1", "o3", "o4")):
+        return strcomplexquestionfallbackmodel
+    return ""
 
 # Answer-entity classification (decide result_entity from the ORIGINAL question).
 # The strong model is used on purpose: this classification is AUTHORITATIVE over the
@@ -147,7 +161,8 @@ openrouter_api_key = os.getenv("OPENROUTER_API_KEY")
 print("LLM API keys loaded:")
 print("- OpenAI: per request (header X-OpenAI-Key), none read from the environment")
 print("- ANTHROPIC_API_KEY:", "found" if anthropic_api_key else "missing")
-print("- GOOGLE_API_KEY:", "found" if google_api_key else "missing")
+print("- Google: per request (header X-Google-Key) since 2026-12-14; GOOGLE_API_KEY",
+      "found but not used for requests" if google_api_key else "missing")
 print("- OPENROUTER_API_KEY:", "found" if openrouter_api_key else "missing")
 
 
@@ -218,16 +233,38 @@ def reset_llm_usage() -> None:
 _embedding_usage: "contextvars.ContextVar" = contextvars.ContextVar("embedding_usage", default=None)
 
 
-def record_embedding_usage(model: str, prompt_tokens: int) -> None:
-    """Add one embeddings call to the request accumulator; a no-op outside a request."""
+def record_embedding_usage(model: str, prompt_tokens: int, estimated: bool = False) -> None:
+    """Add one embeddings call to the request accumulator; a no-op outside a request.
+
+    2026-12-14: a request can embed with two models (a Gemini search that fell back to OpenAI),
+    so the calls are also kept per model in `by_model`, which llm_costs prices one by one. The
+    top-level `model` stays for the readers of the old shape: the single model, or "a,b" when
+    two served (left unpriced at that level, as a mixed task already is). `estimated` marks
+    tokens counted by this API rather than by the provider (Gemini reports none).
+    """
     usage = _embedding_usage.get()
     if usage is None:
         return
     with _llm_usage_lock:
         if not usage:
-            usage.update({"model": model, "calls": 0, "prompt_tokens": 0})
+            usage.update({"model": model, "calls": 0, "prompt_tokens": 0, "by_model": {}})
         usage["calls"] += 1
         usage["prompt_tokens"] += int(prompt_tokens or 0)
+        entry = usage["by_model"].setdefault(model, {"model": model, "calls": 0, "prompt_tokens": 0})
+        entry["calls"] += 1
+        entry["prompt_tokens"] += int(prompt_tokens or 0)
+        if estimated:
+            entry["tokens_estimated"] = True
+        usage["model"] = ",".join(sorted(usage["by_model"]))
+
+
+def record_embedding_failure(strcollection: str, strwhy: str) -> None:
+    """Note a collection search that no provider could answer (it returned no candidate)."""
+    usage = _embedding_usage.get()
+    if usage is None:
+        return
+    with _llm_usage_lock:
+        usage.setdefault("failures", []).append({"collection": strcollection, "reason": strwhy[:300]})
 
 
 def snapshot_usage_fields() -> dict:
@@ -243,6 +280,10 @@ def snapshot_usage_fields() -> dict:
     if embedding_usage:
         with _llm_usage_lock:
             embedding_usage = dict(embedding_usage)
+            if "by_model" in embedding_usage:
+                embedding_usage["by_model"] = {k: dict(v) for k, v in embedding_usage["by_model"].items()}
+            if "failures" in embedding_usage:
+                embedding_usage["failures"] = list(embedding_usage["failures"])
     else:
         embedding_usage = None
     try:
@@ -1118,58 +1159,27 @@ def _call_chat_llm(*, model: str, system_prompt: str, user_prompt: str, temperat
             raise RuntimeError("google-genai is not installed")
         strgooglekey = openai_key.provider_key("google", google_api_key)
         if not strgooglekey:
-            raise RuntimeError("GOOGLE_API_KEY not found in environment variables")
+            # Request only since 2026-12-14 (openai_key.REQUEST_ONLY_PROVIDERS): the visitor pays.
+            raise RuntimeError(f"No Google key on this request (header {openai_key.PROVIDER_HEADERS['google']}).")
 
         client = genai.Client(api_key=strgooglekey)
-
-        tried_models = []
-        models_to_try = [model_norm]
-
-        if model_norm.startswith("gemini-"):
-            if not model_norm.endswith("-latest"):
-                models_to_try.append(f"{model_norm}-latest")
-
-            for m in [
-                "gemini-2.5-flash",
-                "gemini-1.5-pro",
-                "gemini-1.5-pro-latest",
-                "gemini-1.5-flash",
-                "gemini-1.5-flash-latest",
-                "gemini-1.5-pro-002",
-                "gemini-1.5-flash-002",
-                "gemini-1.0-pro",
-            ]:
-                if m not in models_to_try:
-                    models_to_try.append(m)
-
-        last_exc = None
-        for candidate in models_to_try:
-            tried_models.append(candidate)
-            try:
-                config = genai_types.GenerateContentConfig(
-                    temperature=temperature,
-                    system_instruction=system_prompt,
-                )
-                res = client.models.generate_content(
-                    model=candidate,
-                    contents=user_prompt_plain,
-                    config=config,
-                )
-                _log_gemini_cache_usage(res, model_norm=candidate, label=cache_label)
-                if getattr(res, "text", None):
-                    return res.text
-                raise RuntimeError("No text in Google GenAI API response")
-            except Exception as e:
-                last_exc = e
-                msg = str(e)
-                # Only fall back on "model not found" errors; otherwise surface immediately.
-                if "NOT_FOUND" in msg or "is not found" in msg or "404" in msg:
-                    continue
-                raise
-
-        raise RuntimeError(
-            f"Error calling model '{model_norm}' (NOT_FOUND). Tried: {', '.join(tried_models)}. Last error: {last_exc}"
+        # 2026-12-14: no more silent chain of substitute models on NOT_FOUND. It used to try
+        # "<model>-latest", then gemini-2.5-flash and the 1.5 / 1.0 line, all retired or rerouted
+        # by Google; a campaign on one Gemini model could be answered by another without anyone
+        # seeing it. A model name that does not exist now fails like it does at OpenAI.
+        config = genai_types.GenerateContentConfig(
+            temperature=temperature,
+            system_instruction=system_prompt,
         )
+        res = client.models.generate_content(
+            model=model_norm,
+            contents=user_prompt_plain,
+            config=config,
+        )
+        _log_gemini_cache_usage(res, model_norm=model_norm, label=cache_label)
+        if getattr(res, "text", None):
+            return res.text
+        raise RuntimeError("No text in Google GenAI API response")
 
     raise RuntimeError(f"Unsupported LLM model: {model_norm}")
 
@@ -1564,24 +1574,26 @@ def f_resolve_complex_question(user_question: str, strcomplexquestionmodel: str 
             msg = str(api_error)
             # If the chosen stronger model isn't available (common with o1/o3 gated access),
             # retry once with the fallback model so the pipeline can still proceed.
+            strfallback = _complex_fallback_for(model_to_use)
             if (
-                model_to_use != strcomplexquestionfallbackmodel
+                strfallback and model_to_use != strfallback
                 and (
                     "model_not_found" in msg
                     or "does not exist" in msg
                     or "you do not have access" in msg
                     or "404" in msg
+                    or "NOT_FOUND" in msg  # Gemini's wording
                 )
             ):
                 # LLM-TASKS-002: say that it fired, it was silent until then.
                 print(f"Entity identification model {model_to_use} unavailable ({msg[:160]}); "
-                      f"falling back once to {strcomplexquestionfallbackmodel}.")
+                      f"falling back once to {strfallback}.")
                 try:
                     json_content = _call_chat_llm(
-                        model=strcomplexquestionfallbackmodel,
+                        model=strfallback,
                         system_prompt="You are a powerful question resolver. Respond only with the JSON content, no explanations.",
                         user_prompt=formatted_prompt,
-                        temperature=_complex_question_temperature(strcomplexquestionfallbackmodel),
+                        temperature=_complex_question_temperature(strfallback),
                         cache_label="complex_question",
                     ).strip()
                 except Exception as fallback_error:
@@ -2657,6 +2669,37 @@ def _call_vision_llm_anthropic(*, model_norm: str, system_prompt: str, user_prom
     return _send(None)
 
 
+def _call_vision_llm_gemini(*, model_norm: str, system_prompt: str, user_prompt: str,
+                            imagebytes: bytes, media_type: str, cache_label: str) -> str:
+    """Gemini reads the image as an inline Part and answers JSON (2026-12-14).
+
+    Paid with the request's Google key only, like the text tasks. The answer is asked as JSON
+    (response_mime_type) but without the strict schema: the caller parses and checks the same
+    fields it reads from the OpenAI route, and Google's schema dialect differs from the one
+    _VISION_RESPONSE_SCHEMA is written in. Not yet measured on the vision bench.
+    """
+    if genai is None or genai_types is None:
+        raise RuntimeError("google-genai is not installed")
+    strgooglekey = openai_key.provider_key("google", google_api_key)
+    if not strgooglekey:
+        raise RuntimeError(f"No Google key on this request (header {openai_key.PROVIDER_HEADERS['google']}).")
+    client = genai.Client(api_key=strgooglekey)
+    res = client.models.generate_content(
+        model=model_norm,
+        contents=[genai_types.Part.from_bytes(data=imagebytes, mime_type=media_type),
+                  user_prompt.replace(CACHE_BOUNDARY_MARKER, "")],
+        config=genai_types.GenerateContentConfig(
+            temperature=0,
+            system_instruction=system_prompt,
+            response_mime_type="application/json",
+        ),
+    )
+    _log_gemini_cache_usage(res, model_norm=model_norm, label=cache_label)
+    if getattr(res, "text", None):
+        return res.text
+    raise RuntimeError("No text in Google GenAI API response")
+
+
 def _call_vision_llm(*, model: str, system_prompt: str, user_prompt: str,
                      imagebytes: bytes, media_type: str,
                      cache_label: str = "vision_identification") -> str:
@@ -2666,13 +2709,13 @@ def _call_vision_llm(*, model: str, system_prompt: str, user_prompt: str,
     every provider encodes an image differently, so merging them would put three content
     builders behind one signature for the benefit of one caller.
 
-    **OpenAI and Anthropic, and the error says so for anything else.** `gpt-4o` and the
+    **OpenAI, Anthropic and Google, and the error says so for anything else.** `gpt-4o` and the
     GPT-5.x / GPT-6 families read images through `chat.completions` with an `image_url` content
     block; the o-series would need the Responses API and is not wired. `claude-*` models go
     through `_call_vision_llm_anthropic` (FASTAPI-TEXT2SQL-375, written to compare
-    claude-fable-5-2 with gpt-6-astra). Gemini accepts images and is not wired: an unexercised
-    branch that formats bytes for a provider nobody has tested against is a liability, not a
-    feature.
+    claude-fable-5-2 with gpt-6-astra). `gemini-*` models go through `_call_vision_llm_gemini`
+    since 2026-12-14, so a visitor with only a Google key can search by image; the vision bench
+    on Gemini is still to run.
     """
     global _VISION_STRUCTURED_OUTPUTS_AVAILABLE
     model_norm = str(model).strip()
@@ -2680,11 +2723,15 @@ def _call_vision_llm(*, model: str, system_prompt: str, user_prompt: str,
         return _call_vision_llm_anthropic(model_norm=model_norm, system_prompt=system_prompt,
                                           user_prompt=user_prompt, imagebytes=imagebytes,
                                           media_type=media_type, cache_label=cache_label)
+    if model_norm.startswith("gemini-"):
+        return _call_vision_llm_gemini(model_norm=model_norm, system_prompt=system_prompt,
+                                       user_prompt=user_prompt, imagebytes=imagebytes,
+                                       media_type=media_type, cache_label=cache_label)
     if not (model_norm.startswith("gpt-") or model_norm.startswith("chatgpt-")):
         raise RuntimeError(
             f"Unsupported vision model: {model_norm}. The vision task reads images through the "
-            "OpenAI chat.completions route (gpt-4o, gpt-5.x, gpt-6-astra) and the Anthropic "
-            "Messages API (claude-*). Gemini vision is not wired in this repository."
+            "OpenAI chat.completions route (gpt-4o, gpt-5.x, gpt-6-astra), the Anthropic "
+            "Messages API (claude-*) and Google's generate_content (gemini-*)."
         )
     api_key = openai_key.require()  # FASTAPI-TEXT2SQL-409
 

@@ -17,6 +17,7 @@ within 0.6 % on 2026-10-10). Three rules:
   accumulator sums the calls, so the split is lost, and the higher figure is the safe one.
 - **Change a price here, with its source and date.** A restart applies it; nothing is cached.
 """
+from datetime import date
 from typing import Optional
 
 # US dollars per MILLION tokens, standard tier, prompts under 272K tokens (all of ours: the
@@ -54,6 +55,25 @@ PRICES = {
     "claude-sonnet-5-5": {"input": 2.00, "cached": 0.10, "cache_write": 2.50, "output": 10.00},
     "claude-haiku-5-5": {"input": 0.10, "cached": 0.01, "cache_write": 0.125, "output": 0.50},
     "text-embedding-3-large": {"input": 0.13, "cached": 0.13, "cache_write": 0.13, "output": 0.0},
+    # Gemini, 2026-12-14, Google's pricing page (ai.google.dev, now served from
+    # aistudio.google.com/docs/pricing), paid tier, standard, prompts up to 200K tokens. Gemini's
+    # caching is implicit and bills no write, so cache_write is the input rate. The 3.8 and 3.6
+    # Flash rows carry introductory rates until 2026-12-31; "until"/"after" switch them by date.
+    # The 3.5 and 3.1 Flash-Lite, 3.1 Pro and embedding figures came from a summary of the page,
+    # not a verbatim read: to be checked against the first Google invoice.
+    "gemini-4-carbon": {"input": 4.00, "cached": 0.20, "cache_write": 4.00, "output": 20.00},
+    "gemini-4-neon": {"input": 3.00, "cached": 0.15, "cache_write": 3.00, "output": 15.00},
+    "gemini-4-hydrogen": {"input": 1.50, "cached": 0.075, "cache_write": 1.50, "output": 7.50},
+    "gemini-3.1-pro-preview": {"input": 2.00, "cached": 0.20, "cache_write": 2.00, "output": 12.00},
+    "gemini-3.8-flash": {"input": 0.75, "cached": 0.075, "cache_write": 0.75, "output": 3.75,
+                         "until": "2026-12-31",
+                         "after": {"input": 1.50, "cached": 0.15, "cache_write": 1.50, "output": 7.50}},
+    "gemini-3.6-flash": {"input": 0.75, "cached": 0.075, "cache_write": 0.75, "output": 3.75,
+                         "until": "2026-12-31",
+                         "after": {"input": 1.50, "cached": 0.15, "cache_write": 1.50, "output": 7.50}},
+    "gemini-3.5-flash-lite": {"input": 0.30, "cached": 0.03, "cache_write": 0.30, "output": 2.50},
+    "gemini-3.1-flash-lite": {"input": 0.25, "cached": 0.025, "cache_write": 0.25, "output": 1.50},
+    "gemini-embedding-2": {"input": 0.20, "cached": 0.20, "cache_write": 0.20, "output": 0.0},
 }
 
 # Anthropic 1-hour cache write: 2 x the input rate on every Claude model (the `cache_write`
@@ -95,7 +115,10 @@ def price_for(model: str) -> Optional[dict]:
         return None
     for key in _PRICE_KEYS:
         if name.startswith(key):
-            return PRICES[key]
+            row = PRICES[key]
+            if row.get("until") and date.today().isoformat() > row["until"]:
+                return row["after"]
+            return row
     return None
 
 
@@ -166,12 +189,20 @@ def request_cost(llm_usage: Optional[dict], embedding_usage: Optional[dict]) -> 
             llm_total += cost
     embeddings_total = 0.0
     if embedding_usage:
-        cost = task_cost_usd(embedding_usage)
-        embedding_usage["cost_usd"] = cost
-        if cost is None:
-            unpriced.append(str(embedding_usage.get("model")))
-        else:
-            embeddings_total = cost
+        # 2026-12-14: priced per model when the accumulator kept them apart (by_model), so a
+        # request that embedded with Gemini and OpenAI is priced, not left blank as "a,b".
+        arrentries = list((embedding_usage.get("by_model") or {}).values()) or [embedding_usage]
+        boolallpriced = True
+        for entry in arrentries:
+            cost = task_cost_usd(entry)
+            entry["cost_usd"] = cost
+            if cost is None:
+                boolallpriced = False
+                unpriced.append(str(entry.get("model")))
+            else:
+                embeddings_total += cost
+        # The total covers the priced models only, like the request total; None says a hole.
+        embedding_usage["cost_usd"] = embeddings_total if boolallpriced else None
     return {
         "total_usd": llm_total + embeddings_total,
         "llm_usd": llm_total,
