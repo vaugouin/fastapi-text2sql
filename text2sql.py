@@ -73,7 +73,7 @@ strcomplexquestionfallbackmodelgoogle = "gemini-3.8-flash"
 def _complex_fallback_for(strmodel: str) -> str:
     """The one-time fallback for an unavailable entity identification model, same provider; "" for none."""
     strname = str(strmodel or "").strip().lower()
-    if strname.startswith("gemini-") or strname.startswith("gemma-"):
+    if strname.startswith("gemini-") or strname.startswith("gemma-4-"):
         return strcomplexquestionfallbackmodelgoogle
     if strname.startswith(("gpt-", "chatgpt-", "o1", "o3", "o4")):
         return strcomplexquestionfallbackmodel
@@ -246,8 +246,11 @@ def record_embedding_usage(model: str, prompt_tokens: int, estimated: bool = Fal
     if usage is None:
         return
     with _llm_usage_lock:
-        if not usage:
-            usage.update({"model": model, "calls": 0, "prompt_tokens": 0, "by_model": {}})
+        # setdefault, not "if not usage": a failure noted first (record_embedding_failure) leaves
+        # the dict non-empty without these keys, and the next call raised KeyError 'calls'.
+        usage.setdefault("calls", 0)
+        usage.setdefault("prompt_tokens", 0)
+        usage.setdefault("by_model", {})
         usage["calls"] += 1
         usage["prompt_tokens"] += int(prompt_tokens or 0)
         entry = usage["by_model"].setdefault(model, {"model": model, "calls": 0, "prompt_tokens": 0})

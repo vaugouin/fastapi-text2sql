@@ -18,8 +18,9 @@ provider, when the request also carries that provider's key (the visitor pays bo
   openai         (default) no fallback;
   gemini         a failed Gemini query falls back to OpenAI;
   openai+gemini  a failed OpenAI query falls back to Gemini (key refused, quota, outage).
-After a failure, that provider is skipped for FALLBACK_COOLDOWN_SECONDS, so an outage costs one
-slow query, not one per placeholder. A missing key is not a failure: the key check of main.py
+After an outage (no connection, timeout, 5xx), that provider is skipped for
+FALLBACK_COOLDOWN_SECONDS, so an outage costs one slow query, not one per placeholder; any other
+error (a key refused, a quota, a bad filter) concerns that request only and starts no cooldown. A missing key is not a failure: the key check of main.py
 refuses the request before any search when the chosen provider's key did not come.
 
 When no provider can answer (no copy of that collection, or the query failed with nothing to fall
@@ -66,8 +67,20 @@ MODEL_BY_PROVIDER = {"openai": OPENAI_EMBEDDING_MODEL, "google": GEMINI_EMBEDDIN
 PROVIDER_BY_MODEL = {v: k for k, v in MODEL_BY_PROVIDER.items()}
 
 _request_provider: "contextvars.ContextVar[str]" = contextvars.ContextVar("embedding_provider", default="openai")
-# Shared by every request on purpose: an outage is the provider's state, not the request's.
+# Shared by every request on purpose: an outage is the provider's state, not the request's. Set
+# ONLY by an outage (_is_outage): a visitor's revoked key, an exhausted quota or a bad filter is
+# that request's problem, and must not blind every other visitor's searches for two minutes.
 _skip_until = {"openai": 0.0, "google": 0.0}
+
+
+def _is_outage(exc) -> bool:
+    """True for a provider-side failure: no connection, a timeout, or a 5xx answer."""
+    for strattr in ("status_code", "code", "status"):
+        value = getattr(exc, strattr, None)
+        if isinstance(value, int) and value >= 500:
+            return True
+    strname = type(exc).__name__
+    return any(s in strname for s in ("Connection", "Timeout", "ServerError", "InternalServer", "ServiceUnavailable"))
 
 
 def embedding_provider() -> str:
@@ -161,7 +174,8 @@ class RoutedCollection:
         try:
             return collection.query(**kwargs), ""
         except Exception as exc:
-            _skip_until[strprovider] = time.monotonic() + FALLBACK_COOLDOWN_SECONDS
+            if _is_outage(exc):
+                _skip_until[strprovider] = time.monotonic() + FALLBACK_COOLDOWN_SECONDS
             return None, f"{type(exc).__name__}: {str(exc)[:200]}"
 
     def query(self, **kwargs):

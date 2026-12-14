@@ -56,7 +56,8 @@ import llm_costs  # noqa: E402
 # 1. Catalogue -------------------------------------------------------------------------------
 for name, want in (("gpt-6-sol", "openai"), ("gpt-6-luna-decisions", "openai"), ("gemini-3.8-flash", "google"),
                    ("gemini-embedding-2", "google"), ("text-embedding-3-large", "openai"),
-                   ("claude-opus-5-5", "anthropic"), ("google/gemma-4", "openrouter"), ("mystery", "")):
+                   ("claude-opus-5-5", "anthropic"), ("google/gemma-4", "openrouter"), ("gemma-4", "openrouter"),
+                   ("gemma-4-google", "google"), ("mystery", "")):
     check(mc.provider_of(name) == want, f"provider_of({name}) = {want!r}")
 check(mc.default_for("text2sql", {"openai"}) == "gpt-6-sol", "OpenAI key: OpenAI default")
 check(mc.default_for("text2sql", {"openai", "google"}) == "gpt-6-sol", "both keys: OpenAI default (nothing changes for today's clients)")
@@ -107,6 +108,24 @@ r = run("openai", {"openai": KO}, FakeCollection("oa", fail=True), FakeCollectio
 check(r["ids"] == [[]], "openai+gemini without a Google key: no fallback, no candidate, no exception")
 r = run("google", {"google": KG, "openai": KO}, FakeCollection("oa"), FakeCollection("gm", fail=True))
 check(r["ids"] == [[]], "openai+gemini never falls back from Gemini to OpenAI")
+class ServerError(Exception):
+    status_code = 503
+
+
+class OutageCollection(FakeCollection):
+    def query(self, **kwargs):
+        raise ServerError("503 unavailable")
+
+
+r = run("openai", {"openai": KO}, FakeCollection("oa", fail=True), None)
+check(ge._skip_until["openai"] == 0.0, "a request-side error (bad key, quota, filter) starts no cooldown for everyone")
+ge._skip_until.update({"openai": 0.0, "google": 0.0})
+openai_key.set_request_key(KO)
+ge.set_request_provider("openai")
+ge.RoutedCollection(OutageCollection("oa"), None, "topics").query(query_texts=["x"])
+check(ge._skip_until["openai"] > 0.0, "a 5xx from the provider starts the cooldown")
+ge._skip_until.update({"openai": 0.0, "google": 0.0})
+openai_key.set_provider_keys({"google": KG})
 check(openai_key.provider_key("google", fake_t2s.google_api_key) == KG, "a Gemini call takes the request's Google key")
 openai_key.set_provider_keys({})
 check(openai_key.provider_key("google", fake_t2s.google_api_key) == "", "no request key: the server's Google key is never used")
@@ -123,6 +142,28 @@ emb = {"model": "gemini-embedding-2,text-embedding-3-large", "calls": 3, "prompt
 summary = llm_costs.request_cost({}, emb)
 check(abs(summary["embeddings_usd"] - (2000 * 0.20 + 1000 * 0.13) / 1e6) < 1e-12,
       "two embeddings models in one request are priced per model")
+
+summary = llm_costs.request_cost({}, {"failures": [{"collection": "t2scharacters", "reason": "no collection"}]})
+check(summary["unpriced_models"] == [], "an accumulator holding only failures prices nothing and lists no model")
+
+# 3b. text2sql.record_embedding_usage after a failure (the KeyError 'calls' of the review): the
+# real functions are read from the source and run on a fresh accumulator.
+import contextvars, threading  # noqa: E401,E402
+t2s_src = (ROOT / "text2sql.py").read_text(encoding="utf-8")
+ns = {"contextvars": contextvars, "_llm_usage_lock": threading.Lock()}
+for fname in ("record_embedding_usage", "record_embedding_failure"):
+    start = t2s_src.index(f"def {fname}(")
+    end = t2s_src.index("\n\n\n", start)
+    exec(t2s_src[start:end], ns)
+acc = {}
+ns["_embedding_usage"] = contextvars.ContextVar("u", default=acc)
+ns["record_embedding_failure"]("t2scharacters", "no collection")
+try:
+    ns["record_embedding_usage"]("gemini-embedding-2", 7, estimated=True)
+    check(acc["calls"] == 1 and acc["by_model"]["gemini-embedding-2"]["prompt_tokens"] == 7,
+          "a failure noted first, then a call: counted, no KeyError")
+except KeyError as exc:
+    check(False, f"a failure noted first, then a call: KeyError {exc}")
 
 # 4. main.py source ---------------------------------------------------------------------------
 src = (ROOT / "main.py").read_text(encoding="utf-8")

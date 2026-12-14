@@ -191,7 +191,9 @@ def request_cost(llm_usage: Optional[dict], embedding_usage: Optional[dict]) -> 
     if embedding_usage:
         # 2026-12-14: priced per model when the accumulator kept them apart (by_model), so a
         # request that embedded with Gemini and OpenAI is priced, not left blank as "a,b".
-        arrentries = list((embedding_usage.get("by_model") or {}).values()) or [embedding_usage]
+        # An accumulator holding only failures (no call made) has no model and nothing to price.
+        arrentries = (list((embedding_usage.get("by_model") or {}).values())
+                      or ([embedding_usage] if embedding_usage.get("model") else []))
         boolallpriced = True
         for entry in arrentries:
             cost = task_cost_usd(entry)

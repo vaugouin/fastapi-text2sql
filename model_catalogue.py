@@ -45,6 +45,10 @@ _PREFIXES = (
 def provider_of(model: str) -> str:
     """openai, google, anthropic or openrouter; "" for a name no rule knows."""
     name = str(model or "").strip().lower()
+    if name == "gemma-4":
+        # The bare name is rewritten by _call_chat_llm to an OpenRouter model, paid with the
+        # server's OpenRouter key; only gemma-4-* names go to Google.
+        return "openrouter"
     for prefix, provider in _PREFIXES:
         if name.startswith(prefix):
             return provider
