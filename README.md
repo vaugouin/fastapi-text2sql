@@ -280,6 +280,9 @@ The API implements a sophisticated multi-stage pipeline to efficiently convert n
    # ChromaDB Configuration
    CHROMADB_HOST=localhost
    CHROMADB_PORT=8000
+   # openai (default), gemini or openai+gemini: which embeddings movies, series and topics
+   # are searched with (gemini_embeddings.py; Gemini copies kept by embedding-update)
+   EMBEDDING_PROVIDER=openai
    
    # This instance's port, required (FASTAPI-TEXT2SQL-412): blue 8186, green 8187, violet 8188, brown 8189
    API_PORT=8186

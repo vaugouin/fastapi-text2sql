@@ -27,6 +27,7 @@ import openai
 import chromadb
 import cleanup
 import entity
+import gemini_embeddings
 import title_lexicon
 import logs
 import uploads
@@ -306,7 +307,7 @@ class OpenAIEmbeddingFunction:
     def __call__(self, input):
         """Generate embeddings for a list of texts using OpenAI's embedding model."""
         started = time.perf_counter()
-        response = openai.OpenAI(api_key=openai_key.require()).embeddings.create(  # per-request key, never a module global
+        response = openai.OpenAI(api_key=openai_key.require(), timeout=30.0).embeddings.create(  # per-request key, never a module global
             input=input,
             model=self.model
         )
@@ -324,7 +325,7 @@ class OpenAIEmbeddingFunction:
             query_input = input
             
         started = time.perf_counter()
-        response = openai.OpenAI(api_key=openai_key.require()).embeddings.create(  # per-request key, never a module global
+        response = openai.OpenAI(api_key=openai_key.require(), timeout=30.0).embeddings.create(  # per-request key, never a module global
             input=query_input,
             model=self.model
         )
@@ -423,6 +424,11 @@ try:
 except Exception as _exc:
     print(f"[startup] ChromaDB collection 't2scharacters' unavailable ({_exc}); "
           "the embeddings strategy of character names will be skipped until process 218 of embedding-update has built it.", flush=True)
+# EMBEDDING_PROVIDER (openai, gemini, openai+gemini) chooses whether movies, series and topics
+# are searched in their Gemini Embedding 2 copies, written by embedding-update since 2026-12-13,
+# so entity resolution can run without OpenAI. Default openai: nothing changes. gemini_embeddings.py
+# says how the copies are embedded and why a query there needs its own prefix.
+EMBEDDING_PROVIDER = gemini_embeddings.apply_embedding_provider(chroma_client, CHROMADB_COLLECTIONS_BY_NAME)
 print(f"[startup] ChromaDB entity collections ready ({len(CHROMADB_COLLECTIONS_BY_NAME)}) in {time.perf_counter() - _t0:.2f}s.", flush=True)
 
 strentitycollection = "anonymizedqueries"
