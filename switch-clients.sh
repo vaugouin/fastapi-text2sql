@@ -15,6 +15,20 @@
 # The MCP host is one of the clients: its upstream port lives in reverseproxy/includes/t2s-api-live.conf,
 # a file git does not track (each switch rewrites it on the VPS), and a switch that edits it reloads
 # NGINX through reverseproxy/reload.sh; on a refused reload the file is restored, MCP stays on the old port.
+#
+# On the demo server (pv8), a switch waits for the data refresh. pv8-refresh.sh (tmdb-front,
+# mariadb_config/12.3/pv8) holds ~/docker/t2s-db/pv8-refresh.lock for its whole run, 8 to 10 hours
+# when a batch loads; it picks the serving and reserve instances at its start, restarts the reserve on
+# the new store and moves the clients itself. A switch in the middle would make it restart the instance
+# then serving (a cut of the length of a build) or roll the clients back onto a stale port. So while the
+# lock is held, `switch` queues itself in the background (log in t2s-db/switch-clients-queued-*.log)
+# and runs once the refresh is over, holding the lock so no refresh starts during the switch: the
+# clients then reach new data and new code together. --wait waits in the foreground instead. If the
+# refresh already moved the clients to the target, the queued switch finds nothing on the old port and
+# says so. The lock file exists only on pv8 (the refresh creates it), so pv7 never waits.
+# pv8's clients also differ: t2s-front .env carries TEXT2SQL_API_GREEN_URL too, and the voice demo reads
+# runtime/text2sql-url-demo and .env.demo. Those three are switched on pv8 only: the refresh refuses to
+# run when the four disagree.
 set -u
 D=${DOCKER_ROOT:-$HOME/docker}
 LOGS_DIR=${LOGS_DIR:-$D/shared_data/fastapi-text2sql/logs}
@@ -24,13 +38,14 @@ STAMP=bak-$(date +%Y%m%d-%H%M%S)
 # One API key, read from any instance's .env (API_KEYS is a comma-separated list), for GET /.
 KEY=$(grep -h -m1 '^API_KEYS=' "$D"/fastapi-text2sql-*/.env 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"' | cut -d, -f1)
 
-instance_on() {  # instance_on <port>: "violet ready" / "blue loading" / "down"
+instance_on() {  # instance_on <port>: "violet ready 1.1.150" / "blue loading 1.1.150" / "down"
     local j
     j=$(curl -s -m 5 -H "X-API-Key: $KEY" "http://127.0.0.1:$1/" 2>/dev/null)
     local name ready
     name=$(printf '%s' "$j" | grep -o '"instance":"[^"]*"' | cut -d'"' -f4)
     ready=$(printf '%s' "$j" | grep -o '"bktrees_ready":[a-z]*' | cut -d: -f2)
-    if [ -z "$name" ]; then echo "down"; elif [ "$ready" = "true" ]; then echo "$name ready"; else echo "$name loading"; fi
+    local ver; ver=$(printf '%s' "$j" | grep -o '"api_version":"[^"]*"' | head -1 | cut -d'"' -f4)
+    if [ -z "$name" ]; then echo "down"; elif [ "$ready" = "true" ]; then echo "$name ready${ver:+ $ver}"; else echo "$name loading${ver:+ $ver}"; fi
 }
 
 port_of() { printf '%s' "$1" | sed -n 's#.*:\([0-9][0-9]*\).*#\1#p'; }
@@ -46,6 +61,14 @@ CLIENTS=(
     "voice-agent (owner)|$D/voice-agent/runtime/text2sql-url||"
     "voice-agent .env (fallback)|$D/voice-agent/.env|TEXT2SQL_BASE_URL|"
 )
+REFRESH_LOCK=${REFRESH_LOCK:-$D/t2s-db/pv8-refresh.lock}
+if [ -e "$REFRESH_LOCK" ]; then
+    CLIENTS+=(
+        "t2s-front second slot (pv8)|$D/t2s-front/.env|TEXT2SQL_API_GREEN_URL|"
+        "voice-agent demo (pv8)|$D/voice-agent/runtime/text2sql-url-demo||"
+        "voice-agent .env.demo (pv8)|$D/voice-agent/.env.demo|TEXT2SQL_BASE_URL|"
+    )
+fi
 # Removed on 2026-12-13, with their containers on this server: voice-demo (the bring-your-own-key
 # voice demo runs on the demo server since 2026-12-08), t2s-web and listening-companion. Do not add
 # them back: listening-companion was restarted by every switch, which would bring it back to life.
@@ -110,7 +133,7 @@ swap_port() {  # swap_port <file> <var> <from> <to> <default>
 do_switch() {
     local from=$1 to=$2
     case "$(instance_on "$to")" in
-        *" ready") echo "== Target :$to is $(instance_on "$to")" ;;
+        *" ready"*) echo "== Target :$to is $(instance_on "$to")" ;;
         *) echo "STOP: :$to is $(instance_on "$to"), wait for bktrees_ready: true"; exit 1 ;;
     esac
     echo "== Editing the client files"
@@ -155,8 +178,42 @@ do_switch() {
     echo "  evaluator: port derived from --api-version (TEXT2SQL-EVAL-011)"
 }
 
+wait_for_refresh() {  # wait_for_refresh <from> <to> <wait>: returns holding the refresh lock on fd 9
+    [ -e "$REFRESH_LOCK" ] || return 0
+    exec 9>>"$REFRESH_LOCK"
+    flock -n 9 && return 0
+    local since; since=$(stat -c %y "$REFRESH_LOCK" 2>/dev/null | cut -d. -f1)
+    if [ "$3" != wait ]; then
+        exec 9>&-
+        local qlog; qlog=$(dirname "$REFRESH_LOCK")/switch-clients-queued-$(date +%Y%m%d-%H%M%S).log
+        nohup bash "$(readlink -f "$0")" switch "$1" "$2" --wait > "$qlog" 2>&1 < /dev/null &
+        echo "QUEUED: a pv8 data refresh holds $REFRESH_LOCK (since $since)."
+        echo "        The switch :$1 -> :$2 runs when it ends (pid $!, log $qlog)."
+        echo "        Restarting the reserve meanwhile is fine; switching by hand is not."
+        exit 0
+    fi
+    echo "== Waiting for the pv8 data refresh to end (lock held since $since)"
+    flock 9
+    echo "== Refresh over at $(date '+%F %T'), switching now (lock held, no refresh starts meanwhile)"
+    tail -n 3 "$(dirname "$REFRESH_LOCK")/pv8-refresh.log" 2>/dev/null | sed 's/^/  refresh: /'
+    local entry label f v def on=0
+    for entry in "${CLIENTS[@]}"; do
+        IFS='|' read -r label f v def <<< "$entry"
+        [ "$(port_of "$(read_url "$f" "$v" "$def")")" = "$1" ] && on=1
+    done
+    if [ "$on" = 0 ]; then
+        echo "  No client is on :$1 any more: the refresh moved them. Where they are now:"
+        do_check
+        echo "  If :$2 is where they are, check its version above: the refresh restarted it, with the code"
+        echo "  it had then. Code pulled after that restart loads only at its next turn as the reserve."
+        exit 0
+    fi
+}
+
 case "${1:-check}" in
     check) do_check ;;
-    switch) [ $# -eq 3 ] || { echo "usage: $0 switch <from-port> <to-port>"; exit 1; }; do_switch "$2" "$3" ;;
-    *) echo "usage: $0 [check | switch <from-port> <to-port>]"; exit 1 ;;
+    switch) [ $# -eq 3 ] || { [ $# -eq 4 ] && [ "$4" = --wait ]; } || { echo "usage: $0 switch <from-port> <to-port> [--wait]"; exit 1; }
+            wait_for_refresh "$2" "$3" "$([ "${4:-}" = --wait ] && echo wait)"
+            do_switch "$2" "$3" ;;
+    *) echo "usage: $0 [check | switch <from-port> <to-port> [--wait]]"; exit 1 ;;
 esac
