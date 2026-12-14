@@ -321,6 +321,12 @@
   },
   {
     "placeholder_prefix": "Award_name",
+    "value_rewrites_comment": "Everyday names of an award family, rewritten to the stored name before any strategy (entity.apply_value_rewrites; whole value, case ignored). 'Oscar' is no AWARD_NAME: the exact lexicon missed and ChromaDB accepted 'Osgar', an unrelated prize (fuzz 80 over a gate of 74.45), so 'Has a child actor ever won an Oscar?' got a red No (judge campaign of 2026-12-13). 'Academy Awards' is award 10464, the parent (ID_AWARD_PARENT) of every Oscar category; the prompt matches a parent through its categories. A rewritten value never takes an embeddings neighbour: a miss falls to the raw fallback with the rewritten name. French category names ('Oscar de la meilleure actrice') are stored in AWARD_NAME_FR and need no rule.",
+    "value_rewrites": [
+      {"pattern": "(?:the |les |l')?(?:oscars?|academy awards?|oscars? du cin[eé]ma|academy awards? ceremony|c[eé]r[eé]monie des oscars)", "replace": "Academy Awards"},
+      {"pattern": "(?:the |an |l')?(?:oscar|academy award)s? (?:for|of) (?:the )?(best .+)", "replace": "Academy Award for \\1"},
+      {"pattern": "(?:the |an )?(best .+?) (?:oscar|academy award)s?", "replace": "Academy Award for \\1"}
+    ],
     "search_list": [
       {
         "search_mode": "lexicon",

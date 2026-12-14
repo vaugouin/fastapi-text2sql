@@ -479,6 +479,31 @@ def _iter_entity_searches(cfg: dict):
     return [search for search in searches if isinstance(search, dict)]
 
 
+def apply_value_rewrites(rules, value: str):
+    """The value an entity entry's `value_rewrites` turn `value` into, or None.
+
+    Each rule is {"pattern", "replace"}: a Python regular expression matched against the
+    whole value (case ignored, curly apostrophe read as a straight one), and its replacement
+    (`\\1` for a group). The first rule that matches wins. Awards declare them because the
+    everyday name of a family is not the name the base stores: "Oscar" is no AWARD_NAME, so
+    the exact lexicon missed and ChromaDB picked the nearest spelling, "Osgar" (an unrelated
+    prize), and the SQL answered a red "No" to "Has a child actor ever won an Oscar?"
+    (judge campaign of 2026-12-13). A bad rule is skipped, never fatal."""
+    if not isinstance(rules, list) or not value:
+        return None
+    text = value.strip().replace("’", "'")
+    for rule in rules:
+        if not isinstance(rule, dict) or not rule.get("pattern"):
+            continue
+        try:
+            m = re.fullmatch(rule["pattern"], text, flags=re.IGNORECASE)
+            if m:
+                return m.expand(rule.get("replace") or "").strip() or None
+        except (re.error, IndexError):
+            continue
+    return None
+
+
 # ---- Literal-equality rescue (FASTAPI-TEXT2SQL-244) --------------------------------------
 #
 # When extraction returns no entity, the text-to-SQL prompt still writes the user's words as
@@ -1312,6 +1337,15 @@ def plan_entity_resolutions(
                     planned.note(f"Entity resolution: {placeholder} -> empty value from extraction; placeholder left unresolved")
                     continue
 
+                # A known everyday name ("Oscar") becomes the stored one ("Academy Awards")
+                # before any strategy runs, so the exact lexicon finds it and, while that
+                # lexicon is not built yet, the raw fallback still writes the right name.
+                _rewritten_from = None
+                _rewritten = apply_value_rewrites(cfg.get("value_rewrites"), raw_value)
+                if _rewritten and _rewritten != raw_value:
+                    planned.note(f"Entity resolution: {placeholder} '{raw_value}' is a known alias, searched as '{_rewritten}'")
+                    _rewritten_from, raw_value = raw_value, _rewritten
+
                 raw_value_sql = _sql_escape_literal(raw_value)
                 searches = _iter_entity_searches(cfg)
                 resolved = False
@@ -1946,6 +1980,13 @@ def plan_entity_resolutions(
 
                     if search_mode != "embeddings":
                         planned.note(f"Entity resolution: {placeholder} skipped a strategy declaring an unknown search_mode '{search_mode}'; check entity_resolution.json")
+                        continue
+
+                    # The alias named the entity: a nearest neighbour in ChromaDB would only be
+                    # another spelling of it ("Osgar", "Ophir" for "Oscar"), so none is accepted.
+                    if _rewritten_from is not None:
+                        planned.note(f"Entity resolution: {placeholder} '{_rewritten_from}' is a known alias; "
+                                     f"no embeddings neighbour accepted for '{raw_value}'")
                         continue
 
                     collection_name = search_cfg.get("collection")

@@ -7050,10 +7050,18 @@ async def search_text2sql(
     _intent_core = result_intent.core_intent(request.question or input_text, llm_intent, cached_intent)
     # FASTAPI-TEXT2SQL-295: with an error (declined question, timeout) no query answered, so
     # an empty result must not be read as the verdict "No" of a yes/no question.
+    # A name replaced by a near neighbour ("Oscar" searched as "Osgar") cannot ground a "No".
+    _resolution_doubtful = result_shape.doubtful_resolution(entity_match_scores)
     _result_shape = result_shape.classify_result(
         sql_query, query_results, result_entity, _RESULT_ENTITY_ID_COLUMNS, intent=_intent_core,
-        query_answered=not response_error_text
+        query_answered=not response_error_text, resolution_doubtful=_resolution_doubtful
     )
+    if _resolution_doubtful and not query_results:
+        messages.append(TextMessage(
+            position=position_counter,
+            text="Verdict: no row, but a name of the question was matched to a near neighbour, so the empty result is not shown as a No."
+        ))
+        position_counter += 1
     # The lineage walk behind `chain`. A second, read-only query run by the API,
     # only when the question asks for a lineage of remakes or
     # adaptations (or the task is relate) and names a work, or the rows are works of one

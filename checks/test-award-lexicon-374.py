@@ -202,7 +202,11 @@ SQL = ("SELECT p.ID_PERSON FROM T_WC_T2S_PERSON_AWARD pa JOIN T_WC_T2S_AWARD a O
 for mention, want_sql, want_stage in [
     ("Oscar de la meilleure actrice", "AWARD_NAME_FR = 'Oscar de la meilleure actrice'", "exact"),
     ("Academy Award for Best Actress", "AWARD_NAME = 'Academy Award for Best Actress'", "exact"),
-    ("Academy Award", None, "miss"),         # with the prefix stage this would be 28960
+    # With the prefix stage this would be 28960. Since -397 the entry's value_rewrites send it,
+    # like "Oscar", to the family 10464 before the lexicon runs.
+    ("Academy Award", "AWARD_NAME = 'Academy Awards'", "exact"),
+    ("Oscar", "AWARD_NAME = 'Academy Awards'", "exact"),
+    ("Oscar for Best Actress", "AWARD_NAME = 'Academy Award for Best Actress'", "exact"),
 ]:
     plan = entity.plan_entity_resolutions(connection=FakeConnection(), entity_extraction={"Award_name1": mention},
                                           chromadb_collections_by_name={})

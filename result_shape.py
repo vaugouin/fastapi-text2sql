@@ -1272,7 +1272,7 @@ def apply_places(shape, places, default=False):
 
 
 def classify_result(sql_query, result_rows, result_entity="", id_columns=None, intent=None,
-                    query_answered=True):
+                    query_answered=True, resolution_doubtful=False):
     """Classify a result into its rendering hint. Pure, no DB, no LLM.
 
     The intent (FASTAPI-TEXT2SQL-353, -354) is a prior, never an order: it picks within the
@@ -1291,6 +1291,9 @@ def classify_result(sql_query, result_rows, result_entity="", id_columns=None, i
             question asks for a pie), or None.
         query_answered: False when the response carries an error (a declined question, a
             query interrupted at the time cap): no query answered, so no row is not a "No".
+        resolution_doubtful: True when a name of the question was replaced by a near
+            neighbour rather than found (`doubtful_resolution`): no row, or a count of zero,
+            may then come from the wrong entity, so it is not a "No" either.
 
     Returns:
         A dict with:
@@ -1568,15 +1571,18 @@ def classify_result(sql_query, result_rows, result_entity="", id_columns=None, i
     # No row because no query answered (`query_answered` false) is not a No
     # (FASTAPI-TEXT2SQL-295): on 2026-12-07 the public demo drew a red "No" above the 60 s
     # timeout of "Is there an actor who appeared in every movie by one director?".
+    # Nor is it a No when a name was replaced by a near neighbour (`resolution_doubtful`):
+    # on 2026-12-13 "Has a child actor ever won an Oscar?" searched the award "Osgar" and the
+    # demo drew a red "No"; a Yes still stands, since rows were found.
     verdict = basis = None
     if task == "verdict":
         if has_entity and rows and not focus and family != "entity_images":
             verdict, basis = "yes", "rows"
-        elif not rows and query_answered:
+        elif not rows and query_answered and not resolution_doubtful:
             verdict, basis = "no", "empty"
         elif not has_entity and len(rows) == 1 and kind == "count" and metric_cols:
             count = _number(rows[0].get(metric_cols[0]["name"]))
-            if count is not None:
+            if count is not None and (count > 0 or not resolution_doubtful):
                 verdict, basis = ("yes" if count > 0 else "no"), "count"
     if fact_col:
         representation = "fact-card"
@@ -1626,3 +1632,19 @@ def classify_result(sql_query, result_rows, result_entity="", id_columns=None, i
         summary["hierarchy"] = hierarchy
     return {"result_kind": kind, "columns": columns, "representation": representation,
             "representation_options": options, "summary_facts": summary}
+
+
+def doubtful_resolution(entity_match_scores) -> bool:
+    """True when an accepted resolution replaced a name by a near neighbour instead of
+    finding it: an embeddings candidate that is not the name sought, or a fuzzy lexicon hit.
+    The rapidfuzz person gates are left out: a surname completed into a full name is the
+    normal case there and their thresholds are measured."""
+    for s in entity_match_scores or []:
+        if not isinstance(s, dict) or s.get("rejected"):
+            continue
+        mode = s.get("search_mode")
+        if mode == "embeddings" and not s.get("exact_match"):
+            return True
+        if mode == "lexicon" and s.get("lexicon_stage") == "fuzzy":
+            return True
+    return False
