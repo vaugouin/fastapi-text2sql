@@ -1,0 +1,124 @@
+-- check-prompt-batch-judge-20261214.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-14 22:26:10 +0100
+--
++----------+------------------+--------------+----------+--------------------+
+| ID_MOVIE | MOVIE_TITLE      | RELEASE_YEAR | IS_COLOR | IS_BLACK_AND_WHITE |
++----------+------------------+--------------+----------+--------------------+
+|      424 | Schindler's List |         1993 |        1 |                  1 |
+|    74643 | The Artist       |         2011 |        0 |                  1 |
+|   426426 | Roma             |         2018 |        0 |                  1 |
+|   496243 | Parasite         |         2019 |        1 |                  1 |
+|   503919 | The Lighthouse   |         2019 |        0 |                  1 |
+|   872585 | Oppenheimer      |         2023 |        1 |                  1 |
++----------+------------------+--------------+----------+--------------------+
++--------------------+
+| BW_ONLY_AFTER_2000 |
++--------------------+
+|                610 |
++--------------------+
++--------------------+
+| BW_FLAG_NULL_COLOR |
++--------------------+
+|                  0 |
++--------------------+
++---------------+----------------------------------------------------+----------------------------------------------------+
+| ID_NOMINATION | NOMINATION_NAME                                    | NOMINATION_NAME_FR                                 |
++---------------+----------------------------------------------------+----------------------------------------------------+
+|           153 | Academy Award for Best Picture                     | Oscar du meilleur film                             |
+|           235 | Academy Award for Best Actress                     | Oscar de la meilleure actrice                      |
+|           532 | Academy Award for Best Supporting Actress          | Oscar de la meilleure actrice dans un second rôle  |
+|           668 | Academy Award for Best Writing, Adapted Screenplay | Oscar du meilleur scénario adapté                  |
+|          1170 | Academy Award for Best Original Song               | Oscar de la meilleure chanson originale            |
+|          3327 | Academy Award for Best Cinematography              | Oscar de la meilleure photographie                 |
+|         11727 | Academy Award for Best Costume Design              | Oscar de la meilleure création de costumes         |
+|         11733 | Academy Award for Best Production Design           | Oscar de la meilleure direction artistique         |
+|         16274 | Academy Award for Best Makeup and Hairstyling      | Oscar du meilleur maquillage                       |
+|         16327 | Academy Award for Best Original Score              | Oscar de la meilleure musique de film              |
++---------------+----------------------------------------------------+----------------------------------------------------+
++----------+---------------+--------------+------------+--------------------------------+
+| ID_MOVIE | MOVIE_TITLE   | RELEASE_YEAR | AWARD_YEAR | AWARD_NAME                     |
++----------+---------------+--------------+------------+--------------------------------+
+|      279 | Amadeus       |         1984 |       1985 | Academy Award for Best Picture |
+|      792 | Platoon       |         1986 |       1987 | Academy Award for Best Picture |
+|      606 | Out of Africa |         1985 |       1986 | Academy Award for Best Picture |
++----------+---------------+--------------+------------+--------------------------------+
++---------------+-----------------------------------------------------+
+| ID_NOMINATION | NOMINATION_NAME                                     |
++---------------+-----------------------------------------------------+
+|          2679 | International Submission to the Academy Awards      |
+|           153 | Academy Award for Best Picture                      |
+|         22308 | Academy Award for Best Sound                        |
+|           235 | Academy Award for Best Actress                      |
+|           220 | Academy Award for Best Director                     |
+|           668 | Academy Award for Best Writing, Adapted Screenplay  |
+|           254 | Academy Award for Best Actor                        |
+|         11895 | Academy Award for Best Film Editing                 |
+|         14975 | Academy Award for Best Writing, Original Screenplay |
+|           530 | Academy Award for Best Supporting Actor             |
++---------------+-----------------------------------------------------+
++-----------+----------------------+-------+
+| ID_PERSON | PERSON_NAME          | FILMS |
++-----------+----------------------+-------+
+|     56370 | Ruben Östlund        |     2 |
+|     19684 | Bille August         |     2 |
+|     15254 | Emir Kusturica       |     2 |
+|     45138 | Luc Dardenne         |     2 |
+|     20025 | Shōhei Imamura       |     2 |
+|     15488 | Ken Loach            |     2 |
+|     56209 | Jean-Pierre Dardenne |     2 |
+|      1776 | Francis Ford Coppola |     2 |
+|     20657 | Cristian Mungiu      |     2 |
+|      6011 | Michael Haneke       |     2 |
++-----------+----------------------+-------+
++--------------------+-------------------+
+| ID_RECEPTION_LABEL | LABEL_CODE        |
++--------------------+-------------------+
+|                  8 | box_office_bomb   |
+|                  7 | box_office_hit    |
+|                  9 | box_office_record |
++--------------------+-------------------+
++----------+-----------------+--------------+-----------+----------+-----------+
+| ID_MOVIE | MOVIE_TITLE     | RELEASE_YEAR | BUDGET    | REVENUE  | LOSS      |
++----------+-----------------+--------------+-----------+----------+-----------+
+|   898704 | Desert Warrior  |         2026 | 150000000 |   742066 | 149257934 |
+|   337401 | Mulan           |         2020 | 200000000 | 69965374 | 130034626 |
+|  1248832 | Digger          |         2026 | 180000000 | 50850116 | 129149884 |
+|    50321 | Mars Needs Moms |         2011 | 150000000 | 39000000 | 111000000 |
+|   877269 | Strange World   |         2022 | 180000000 | 73621640 | 106378360 |
+|   592831 | Megalopolis     |         2024 | 120000000 | 14387154 | 105612846 |
+|   443408 | Asura           |         2018 | 112000000 |  7440000 | 104560000 |
+|   848538 | Argylle         |         2024 | 200000000 | 96221061 | 103778939 |
++----------+-----------------+--------------+-----------+----------+-----------+
++-----------+-------------------+------------+-------------+------------+-----------+
+| ID_PERSON | PERSON_NAME       | DEATH_YEAR | DEATH_MONTH | FIRST_FILM | LAST_FILM |
++-----------+-------------------+------------+-------------+------------+-----------+
+|       194 | Richard Harris    |       2002 |          10 |       2001 |      2002 |
+|   1220119 | Elizabeth Spriggs |       2008 |           7 |       2001 |      2001 |
+|      3548 | Timothy Bateson   |       2009 |           9 |       2007 |      2007 |
+|   1244447 | Jimmy Gardner     |       2010 |           5 |       2004 |      2004 |
+|    105823 | Alfred Burke      |       2011 |           2 |       2002 |      2002 |
+|   1220981 | Sheila Allen      |       2011 |          10 |       2005 |      2005 |
++-----------+-------------------+------------+-------------+------------+-----------+
++--------------------+---------------+----------+-------------------+--------------+------------+
+| COLLECTION_NAME    | DISPLAY_ORDER | ID_MOVIE | MOVIE_TITLE       | RELEASE_YEAR | REVENUE    |
++--------------------+---------------+----------+-------------------+--------------+------------+
+| Top Gun Collection |             3 |  1229934 | Top Gun 3         |         NULL |          0 |
+| Top Gun Collection |             1 |      744 | Top Gun           |         1986 |  356830601 |
+| Top Gun Collection |             2 |   361743 | Top Gun: Maverick |         2022 | 1488732821 |
++--------------------+---------------+----------+-------------------+--------------+------------+
++----------------+------------------+------------------+-----------------+
+| ID_SOURCE_WORK | SOURCE_WORK_TYPE | SOURCE_WORK_NAME | ID_MOVIE_REMADE |
++----------------+------------------+------------------+-----------------+
+|           3994 | screen           | A Star Is Born   |            3111 |
+|           9429 | screen           | A Star Is Born   |           19610 |
+|          16734 | screen           | A Star Is Born   |           22692 |
++----------------+------------------+------------------+-----------------+
++--------------------+-------+
+| CREW_JOB           | FILMS |
++--------------------+-------+
+| Additional Writing |     1 |
+| Director           |     1 |
+| Producer           |     3 |
+| Screenplay         |     1 |
+| Writer             |     1 |
++--------------------+-------+
