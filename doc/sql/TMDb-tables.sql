@@ -566,6 +566,7 @@ CREATE TABLE `T_WC_TMDB_KEYWORD` (
   `USED_FOR_T2S_TOPIC` int(5) DEFAULT NULL,
   `TOPIC_DECISION_USAGE` int(11) DEFAULT NULL COMMENT 'movies and series tagged when USED_FOR_T2S_TOPIC was decided (tmdb-movie-preprocess process 81)',
   `TOPIC_DECISION_SOURCE` varchar(10) DEFAULT NULL COMMENT 'who decided USED_FOR_T2S_TOPIC: march, 81 or human',
+  `TOPIC_MAIN_ID_KEYWORD` int(11) DEFAULT NULL COMMENT 'set on a twin keyword: the keyword whose topic lists its works, its own topic is deleted (tmdb-movie-preprocess process 84). NULL: the keyword has its own topic',
   `ID_WIKIDATA` varchar(50) DEFAULT NULL,
   `WIKIDATA_LABEL` varchar(300) DEFAULT NULL,
   `CONFIDENCE` double DEFAULT NULL,
@@ -595,7 +596,8 @@ CREATE TABLE `T_WC_TMDB_KEYWORD` (
   KEY `CONFIDENCE` (`CONFIDENCE`),
   KEY `TIM_WIKIPEDIA_SEARCH` (`TIM_WIKIPEDIA_SEARCH`),
   KEY `IX_KEYWORD_TOPIC_REFRESH` (`TIM_T2S_TOPIC_REFRESH`),
-  KEY `NAME_FR` (`NAME_FR`)
+  KEY `NAME_FR` (`NAME_FR`),
+  KEY `TOPIC_MAIN_ID_KEYWORD` (`TOPIC_MAIN_ID_KEYWORD`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

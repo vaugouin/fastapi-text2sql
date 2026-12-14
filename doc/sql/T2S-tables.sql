@@ -4328,6 +4328,26 @@ CREATE TABLE `T_WC_T2S_TOPIC` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_TOPIC_TWIN` (
+  `ID_KEYWORD_A` int(11) NOT NULL COMMENT 'the smaller ID_KEYWORD of the pair',
+  `ID_KEYWORD_B` int(11) NOT NULL COMMENT 'the larger ID_KEYWORD of the pair',
+  `NAME_A` varchar(250) DEFAULT NULL COMMENT 'NAME of keyword A when judged: a TMDb rename sends the pair again',
+  `NAME_B` varchar(250) DEFAULT NULL COMMENT 'NAME of keyword B when judged',
+  `SIGNALS` varchar(50) DEFAULT NULL COMMENT 'why the pair was proposed: fr (same French name), fr_plural, en_plural, cross (one name is the other French name), comma separated',
+  `VERDICT` varchar(10) DEFAULT NULL COMMENT 'same (one subject, merged), distinct (kept apart), unsure (kept apart, asked again only if a name changes)',
+  `VERDICT_SOURCE` varchar(10) DEFAULT NULL COMMENT '84 (process 84, Claude) or human (T2S-BACK-012, never replaced by process 84)',
+  `REASON` varchar(500) DEFAULT NULL COMMENT 'one sentence from the model or the person',
+  `MODEL` varchar(40) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  PRIMARY KEY (`ID_KEYWORD_A`,`ID_KEYWORD_B`),
+  KEY `ID_KEYWORD_B` (`ID_KEYWORD_B`),
+  KEY `VERDICT` (`VERDICT`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Verdicts on pairs of topic keywords that may name one subject (tmdb-movie-preprocess process 84, TMDB-MOVIE-PREPROCESS-082)';
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_VERSION_TYPE` (
   `ID_VERSION_TYPE` int(11) NOT NULL AUTO_INCREMENT,
   `TYPE_CODE` varchar(20) NOT NULL,
