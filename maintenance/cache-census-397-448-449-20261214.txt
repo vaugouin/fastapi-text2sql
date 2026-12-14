@@ -1,0 +1,144 @@
+-- cache-census-397-448-449.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-14 21:51:31 +0100
+--
++-------------+-----------+--------------+------------+---------------------+
+| API_VERSION | LIVE_ROWS | RETIRED_ROWS | FIRST_DAY  | LAST_WRITE          |
++-------------+-----------+--------------+------------+---------------------+
+| 001.001.019 |      4539 |          131 | 2026-10-03 | 2026-11-07 09:20:22 |
+| 001.001.020 |     12298 |          333 | 2026-11-03 | 2026-11-30 11:46:50 |
+| 001.001.021 |      4751 |           75 | 2026-11-29 | 2026-12-14 20:40:03 |
++-------------+-----------+--------------+------------+---------------------+
++------------------------------+-----------+----------------------+
+| FAMILY                       | LIVE_ROWS | ANONYMIZED_TEMPLATES |
++------------------------------+-----------+----------------------+
+| (untouched)                  |      4386 |                 1996 |
+| 397 award without categories |        99 |                   49 |
+| 448 crew, no job             |       220 |                  110 |
+| 449 production country alone |        46 |                   13 |
++------------------------------+-----------+----------------------+
++------------------------------+--------+------+-------------+------------+----------------------------------------------------------------------------------------------------------------------+
+| FAMILY                       | ID_ROW | ANON | UI_LANGUAGE | DAT_CREAT  | QUESTION                                                                                                             |
++------------------------------+--------+------+-------------+------------+----------------------------------------------------------------------------------------------------------------------+
+| 397 award without categories |  39218 |    1 | fr          | 2026-11-30 | Quelle part des {{Award_name1}} a été remportée par des films français ?                                             |
+| 397 award without categories |  39217 |    0 | fr          | 2026-11-30 | Quelle part des Palmes d'or a été remportée par des films français ?                                                 |
+| 397 award without categories |  39216 |    1 | fr          | 2026-11-30 | Quelle part des {{Award_name1}} a été remportée par des films français ? représente par un camembert                 |
+| 397 award without categories |  39215 |    0 | fr          | 2026-11-30 | Quelle part des Palmes d'or a été remportée par des films français ? représente par un camembert                     |
+| 397 award without categories |  39142 |    1 | fr          | 2026-11-30 | Quels pays de naissance sont les plus fréquents parmi les {{Department_name1}} lauréats de la {{Award_name1}} ?      |
+| 397 award without categories |  39141 |    0 | fr          | 2026-11-30 | Quels pays de naissance sont les plus fréquents parmi les réalisateurs lauréats de la Palme d'or ?                   |
+| 397 award without categories |  39083 |    1 | fr          | 2026-11-30 | {{Person_name1}} a-t-elle déjà gagné un {{Award_name1}} ?                                                            |
+| 397 award without categories |  39082 |    0 | fr          | 2026-11-30 | Meryl Streep a-t-elle déjà gagné un Oscar ?                                                                          |
+| 397 award without categories |  39008 |    1 | fr          | 2026-11-30 | Qui a remporté l'{{Award_name1}} ?                                                                                   |
+| 397 award without categories |  39007 |    0 | fr          | 2026-11-30 | Qui a remporté l'Oscar de la meilleure actrice ?                                                                     |
+| 397 award without categories |  38974 |    1 | fr          | 2026-11-30 | Quel film a remporté le {{Award_name1}} en 2010 ?                                                                    |
+| 397 award without categories |  38973 |    0 | fr          | 2026-11-30 | Quel film a remporté le César du meilleur film en 2010 ?                                                             |
+| 397 award without categories |  38972 |    1 | fr          | 2026-11-30 | Pour quels films {{Person_name1}} a-t-elle remporté l'{{Award_name1}} ?                                              |
+| 397 award without categories |  38971 |    0 | fr          | 2026-11-30 | Pour quels films Katharine Hepburn a-t-elle remporté l'Oscar de la meilleure actrice ?                               |
+| 397 award without categories |  38970 |    1 | fr          | 2026-11-30 | Qui a remporté l'{{Award_name1}} en 1982 ?                                                                           |
+| 397 award without categories |  38969 |    0 | fr          | 2026-11-30 | Qui a remporté l'Oscar de la meilleure actrice en 1982 ?                                                             |
+| 397 award without categories |  38783 |    1 | fr          | 2026-11-30 | Combien de films ont remporté l'{{Award_name1}} ?                                                                    |
+| 397 award without categories |  38782 |    0 | fr          | 2026-11-30 | Combien de films ont remporté l'Oscar du meilleur film ?                                                             |
+| 397 award without categories |  38469 |    1 | fr          | 2026-11-30 | Combien de {{Award_name1}} {{Person_name1}} a-t-il remportés ?                                                       |
+| 397 award without categories |  38468 |    0 | fr          | 2026-11-30 | Combien de prix Oscar Walt Disney a-t-il remportés ?                                                                 |
+| 397 award without categories |  38459 |    1 | fr          | 2026-11-30 | Quels films ont reçu un « {{Award_name1}} » ?                                                                        |
+| 397 award without categories |  38458 |    0 | fr          | 2026-11-30 | Quels films ont reçu un « raspberry award du pire film » ?                                                           |
+| 397 award without categories |  38449 |    1 | fr          | 2026-11-30 | Quels films ont reçu le {{Award_name1}} ?                                                                            |
+| 397 award without categories |  38448 |    0 | fr          | 2026-11-30 | Quels films ont reçu le prix Jean Vigo ?                                                                             |
+| 397 award without categories |  38447 |    1 | fr          | 2026-11-30 | Liste les films ayant reçu le {{Award_name1}}                                                                        |
+| 397 award without categories |  38446 |    0 | fr          | 2026-11-30 | Liste les films ayant reçu le prix Louis Delluc                                                                      |
+| 397 award without categories |  38422 |    1 | fr          | 2026-11-30 | Combien de {{Award_name1}} {{Person_name1}} a-t-elle remportés ?                                                     |
+| 397 award without categories |  38421 |    0 | fr          | 2026-11-30 | Combien de prix Oscar Katharine Hepburn a-t-elle remportés ?                                                         |
+| 397 award without categories |  38418 |    1 | fr          | 2026-11-30 | Liste des personnes ayant reçu un {{Award_name1}}                                                                    |
+| 397 award without categories |  38417 |    0 | fr          | 2026-11-30 | Liste des personnes ayant reçu un César d'honneur                                                                    |
+| 397 award without categories |  38416 |    1 | fr          | 2026-11-30 | Listez les acteurs qui ont reçu l'{{Award_name1}}.                                                                   |
+| 397 award without categories |  38415 |    0 | fr          | 2026-11-30 | Listez les acteurs qui ont reçu l'Oscar du meilleur acteur dans un second rôle.                                      |
+| 397 award without categories |  38414 |    1 | fr          | 2026-11-30 | Listez les actrices qui ont reçu plusieurs {{Award_name1}}.                                                          |
+| 397 award without categories |  38413 |    0 | fr          | 2026-11-30 | Listez les actrices qui ont reçu plusieurs Oscars de la meilleure actrice.                                           |
+| 397 award without categories |  38388 |    1 | fr          | 2026-11-30 | Listez les séries qui ont reçu un {{Award_name1}}.                                                                   |
+| 397 award without categories |  38387 |    0 | fr          | 2026-11-30 | Listez les séries qui ont reçu un Emmy Award.                                                                        |
+| 397 award without categories |  38379 |    1 | fr          | 2026-11-30 | Quel film de {{Person_name1}} a remporté la {{Award_name1}} ?                                                        |
+| 397 award without categories |  38378 |    0 | fr          | 2026-11-30 | Quel film de Martin Scorsese a remporté la Palme d'Or ?                                                              |
+| 397 award without categories |  38240 |    1 | fr          | 2026-11-30 | Quels films ont remporté à la fois la {{Award_name1}} à Cannes et l'{{Award_name2}} ?                                |
+| 397 award without categories |  38239 |    0 | fr          | 2026-11-30 | Quels films ont remporté à la fois la Palme d'Or à Cannes et l'Oscar du meilleur film ?                              |
+| 448 crew, no job             |  39722 |    1 | fr          | 2026-12-11 | Quels films de {{Person_name1}} ont privilégié les {{Production_label1}} ?                                           |
+| 448 crew, no job             |  39721 |    0 | fr          | 2026-12-11 | Quels films de Christopher Nolan ont privilégié les effets réels aux images de synthèse ?                            |
+| 448 crew, no job             |  39539 |    1 | en          | 2026-12-10 | « {{Movie_title1}} » DE {{Person_name1}} ({{Release_year1}})                                                         |
+| 448 crew, no job             |  39538 |    0 | en          | 2026-12-10 | « THE ILLEGALS » DE MEYER LEVIN (1948)                                                                               |
+| 448 crew, no job             |  39386 |    1 | en          | 2026-12-07 | {{Person_name1}} movies from the 90s                                                                                 |
+| 448 crew, no job             |  39385 |    0 | en          | 2026-12-07 | Tom Hanks movies from the 90s                                                                                        |
+| 448 crew, no job             |  39360 |    1 | en          | 2026-12-06 | Film {{Movie_title1}}
+
+Par {{Person_name1}}                                                                        |
+| 448 crew, no job             |  39359 |    0 | en          | 2026-12-06 | Film L'INTRUS MAGNIFIQUE\r\n\r\nPar GEORGE SEATON                                                                    |
+| 448 crew, no job             |  39264 |    1 | fr          | 2026-11-30 | Quel est le film le plus long de {{Person_name1}} ?                                                                  |
+| 448 crew, no job             |  39263 |    0 | fr          | 2026-11-30 | Quel est le film le plus long de Christopher Nolan ?                                                                 |
+| 448 crew, no job             |  39248 |    1 | fr          | 2026-11-30 | Quels films de {{Person_name1}} ont un score Rotten Tomatoes d'au moins 90 % ?                                       |
+| 448 crew, no job             |  39247 |    0 | fr          | 2026-11-30 | Quels films de Martin Scorsese ont un score Rotten Tomatoes d'au moins 90 % ?                                        |
+| 448 crew, no job             |  39236 |    1 | fr          | 2026-11-30 | Quels films d'{{Person_name1}} ont été {{Reception_label1}} ?                                                        |
+| 448 crew, no job             |  39235 |    0 | fr          | 2026-11-30 | Quels films d'Alfred Hitchcock ont été censurés ?                                                                    |
+| 448 crew, no job             |  39224 |    1 | fr          | 2026-11-30 | Quels films de {{Person_name1}} ont été des {{Reception_label1}} ?                                                   |
+| 448 crew, no job             |  39223 |    0 | fr          | 2026-11-30 | Quels films de Ridley Scott ont été des échecs au box-office ?                                                       |
+| 448 crew, no job             |  39214 |    1 | fr          | 2026-11-30 | Quelle part des films de {{Person_name1}} est en {{Technical_format1}} ? représente par un camembert                 |
+| 448 crew, no job             |  39213 |    0 | fr          | 2026-11-30 | Quelle part des films de Hitchcock est en noir et blanc ? représente par un camembert                                |
+| 448 crew, no job             |  39212 |    1 | fr          | 2026-11-30 | Carte des lieux de tournage des films de {{Person_name1}}                                                            |
+| 448 crew, no job             |  39211 |    0 | fr          | 2026-11-30 | Carte des lieux de tournage des films de Yasujirō Ozu                                                                |
+| 448 crew, no job             |  39196 |    1 | fr          | 2026-11-30 | Dans quels lieux des {{Location_name1}} les films de {{Person_name1}} ont-ils été tournés, regroupés par État ?      |
+| 448 crew, no job             |  39195 |    0 | fr          | 2026-11-30 | Dans quels lieux des États-Unis les films de John Ford ont-ils été tournés, regroupés par État ?                     |
+| 448 crew, no job             |  39160 |    1 | fr          | 2026-11-30 | Trace le nombre de votes IMDb en fonction de la note IMDb des films de {{Person_name1}}                              |
+| 448 crew, no job             |  39159 |    0 | fr          | 2026-11-30 | Trace le nombre de votes IMDb en fonction de la note IMDb des films de Quentin Tarantino                             |
+| 448 crew, no job             |  39152 |    1 | fr          | 2026-11-30 | Montre la note IMDb des films d'{{Person_name1}} en fonction de leur année de sortie                                 |
+| 448 crew, no job             |  39151 |    0 | fr          | 2026-11-30 | Montre la note IMDb des films d'Alfred Hitchcock en fonction de leur année de sortie                                 |
+| 448 crew, no job             |  39150 |    1 | fr          | 2026-11-30 | Y a-t-il un lien entre la durée et la note IMDb des films de {{Person_name1}} ?                                      |
+| 448 crew, no job             |  39149 |    0 | fr          | 2026-11-30 | Y a-t-il un lien entre la durée et la note IMDb des films de Stanley Kubrick ?                                       |
+| 448 crew, no job             |  39135 |    1 | fr          | 2026-11-30 | Quels pays ont produit les films d'{{Person_name1}}, et combien chacun ?                                             |
+| 448 crew, no job             |  39134 |    0 | fr          | 2026-11-30 | Quels pays ont produit les films d'Akira Kurosawa, et combien chacun ?                                               |
+| 448 crew, no job             |  39133 |    1 | fr          | 2026-11-30 | Dans quels pays les films de {{Person_name1}} ont-ils été tournés ?                                                  |
+| 448 crew, no job             |  39132 |    0 | fr          | 2026-11-30 | Dans quels pays les films de Christopher Nolan ont-ils été tournés ?                                                 |
+| 448 crew, no job             |  39123 |    1 | fr          | 2026-11-30 | Quelle part des films de {{Person_name1}} sont des {{Movie_genre1}} ?                                                |
+| 448 crew, no job             |  39122 |    0 | fr          | 2026-11-30 | Quelle part des films de Martin Scorsese sont des documentaires ?                                                    |
+| 448 crew, no job             |  39119 |    1 | fr          | 2026-11-30 | Quelle part des films de {{Person_name1}} est en anglais ?                                                           |
+| 448 crew, no job             |  39118 |    0 | fr          | 2026-11-30 | Quelle part des films de Christopher Nolan est en anglais ?                                                          |
+| 448 crew, no job             |  39117 |    1 | fr          | 2026-11-30 | Quelle part des films d'{{Person_name1}} est en {{Technical_format1}} ?                                              |
+| 448 crew, no job             |  39116 |    0 | fr          | 2026-11-30 | Quelle part des films d'Alfred Hitchcock est en noir et blanc ?                                                      |
+| 448 crew, no job             |  39101 |    1 | fr          | 2026-11-30 | Comment les films d'{{Person_name1}} se répartissent-ils par durée ?                                                 |
+| 448 crew, no job             |  39100 |    0 | fr          | 2026-11-30 | Comment les films d'Alfred Hitchcock se répartissent-ils par durée ?                                                 |
+| 449 production country alone |  39180 |    0 | fr          | 2026-11-30 | Sur une carte du monde, combien de films chaque pays a-t-il coproduits avec la France ?                              |
+| 449 production country alone |  39140 |    0 | fr          | 2026-11-30 | Quels pays ont coproduit le plus de films avec la France ?                                                           |
+| 449 production country alone |  38838 |    0 | fr          | 2026-11-30 | Combien de films japonais sont sortis par décennie depuis 1950 ?                                                     |
+| 449 production country alone |  38651 |    0 | fr          | 2026-11-30 | Films et séries télévisées coréens, tous ensemble                                                                    |
+| 449 production country alone |  38531 |    1 | fr          | 2026-11-30 | Liste des meilleures séries télévisées d'{{Serie_genre1}} japonais                                                   |
+| 449 production country alone |  38530 |    0 | fr          | 2026-11-30 | Liste des meilleures séries télévisées d'anime japonais                                                              |
+| 449 production country alone |  38512 |    0 | fr          | 2026-11-30 | Séries télé françaises                                                                                               |
+| 449 production country alone |  38511 |    0 | fr          | 2026-11-30 | Séries télé japonaises                                                                                               |
+| 449 production country alone |  38510 |    0 | fr          | 2026-11-30 | Séries télé espagnoles                                                                                               |
+| 449 production country alone |  38509 |    0 | fr          | 2026-11-30 | Séries télé coréennes                                                                                                |
+| 449 production country alone |  38394 |    1 | fr          | 2026-11-30 | Quelles sont les meilleures séries de {{Serie_genre1}} américaines créées dans les années soixante ?                 |
+| 449 production country alone |  38393 |    0 | fr          | 2026-11-30 | Quelles sont les meilleures séries de science-fiction américaines créées dans les années soixante ?                  |
+| 449 production country alone |  38386 |    0 | fr          | 2026-11-30 | Liste des séries télévisées françaises créées dans les années soixante.                                              |
+| 449 production country alone |  38385 |    1 | fr          | 2026-11-30 | Liste des séries télévisées anglaises du genre "{{Serie_genre1}}"                                                    |
+| 449 production country alone |  38384 |    0 | fr          | 2026-11-30 | Liste des séries télévisées anglaises du genre "Action & Aventure"                                                   |
+| 449 production country alone |  38287 |    1 | fr          | 2026-11-30 | Répertorier les longs métrages d'{{Movie_genre1}} produits en France                                                 |
+| 449 production country alone |  38286 |    0 | fr          | 2026-11-30 | Répertorier les longs métrages d'animation produits en France                                                        |
+| 449 production country alone |  37380 |    1 | fr          | 2026-11-30 | Film japonais intitulé « {{Movie_title1}} »                                                                          |
+| 449 production country alone |  37379 |    0 | fr          | 2026-11-30 | Film japonais intitulé « en boucle »                                                                                 |
+| 449 production country alone |  37362 |    0 | fr          | 2026-11-30 | Films français des années 50                                                                                         |
+| 449 production country alone |  37305 |    1 | fr          | 2026-11-30 | {{Movie_genre1}} françaises ayant généré le plus de recettes                                                         |
+| 449 production country alone |  37304 |    0 | fr          | 2026-11-30 | Comédies françaises ayant généré le plus de recettes                                                                 |
+| 449 production country alone |  37303 |    1 | fr          | 2026-11-30 | Films italiens en {{Technical_format1}} sortis dans les années 60                                                    |
+| 449 production country alone |  37302 |    0 | fr          | 2026-11-30 | Films italiens en Technicolor sortis dans les années 60                                                              |
+| 449 production country alone |  36955 |    0 | en          | 2026-11-30 | On a world map, how many films has each country co-produced with France?                                             |
+| 449 production country alone |  36915 |    0 | en          | 2026-11-30 | Which countries have co-produced the most films with France?                                                         |
+| 449 production country alone |  36611 |    0 | en          | 2026-11-30 | How many Japanese films were released per decade since 1950?                                                         |
+| 449 production country alone |  36425 |    0 | en          | 2026-11-30 | Korean movies and TV series, all together                                                                            |
+| 449 production country alone |  36304 |    1 | en          | 2026-11-30 | List best japanese {{Serie_genre1}} TV Series                                                                        |
+| 449 production country alone |  36303 |    0 | en          | 2026-11-30 | List best japanese anime TV Series                                                                                   |
+| 449 production country alone |  36285 |    0 | en          | 2026-11-30 | French TV series                                                                                                     |
+| 449 production country alone |  36284 |    0 | en          | 2026-11-30 | Japanese TV series                                                                                                   |
+| 449 production country alone |  36283 |    0 | en          | 2026-11-30 | Spanish TV series                                                                                                    |
+| 449 production country alone |  36282 |    0 | en          | 2026-11-30 | Korean TV series                                                                                                     |
+| 449 production country alone |  36159 |    1 | en          | 2026-11-30 | What are the best US {{Serie_genre1}} series created in the sixties?                                                 |
+| 449 production country alone |  36158 |    0 | en          | 2026-11-30 | What are the best US sci-fi series created in the sixties?                                                           |
+| 449 production country alone |  36151 |    0 | en          | 2026-11-30 | List French TV Series created in the sixties                                                                         |
+| 449 production country alone |  36052 |    1 | en          | 2026-11-30 | List feature films {{Movie_genre1}} movies produced in France                                                        |
+| 449 production country alone |  36051 |    0 | en          | 2026-11-30 | List feature films animation movies produced in France                                                               |
+| 449 production country alone |  35147 |    1 | en          | 2026-11-30 | Japanese movie named « {{Movie_title1}} »                                                                            |
++------------------------------+--------+------+-------------+------------+----------------------------------------------------------------------------------------------------------------------+
