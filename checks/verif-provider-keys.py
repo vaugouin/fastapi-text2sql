@@ -64,6 +64,15 @@ check(mc.default_for("text2sql", {"openai", "google"}) == "gpt-6-sol", "both key
 check(mc.default_for("text2sql", {"google"}) == "gemini-3.8-flash", "Google key only: Gemini default")
 check(mc.default_for("embeddings", {"google"}) == "gemini-embedding-2", "Google key only: Gemini embeddings")
 check(mc.default_for("complex", set()) == "gpt-6.2-sol", "no key: OpenAI default (the key check then refuses)")
+# 2026-12-15: Anthropic.
+check(mc.default_for("text2sql", {"anthropic"}) == "claude-sonnet-5-5", "Anthropic key only: Claude default (text2sql)")
+check(mc.default_for("complex", {"anthropic"}) == "claude-opus-5-5", "Anthropic key only: Opus for the escalation")
+check(mc.default_for("result_entity", {"anthropic"}) == "claude-haiku-5-5", "Anthropic key only: Haiku for the classifier")
+check(mc.default_for("vision", {"anthropic"}) == "claude-sonnet-5-5", "Anthropic key only: Sonnet for vision")
+check(mc.default_for("embeddings", {"anthropic"}) == "text-embedding-3-large",
+      "Anthropic key only: embeddings fall to the OpenAI default, which the key check refuses")
+check(mc.default_for("text2sql", {"google", "anthropic"}) == "gemini-3.8-flash", "Google + Anthropic: Google first")
+check(mc.default_for("text2sql", {"openai", "anthropic"}) == "gpt-6-sol", "OpenAI + Anthropic: OpenAI first")
 cat = mc.catalogue()
 check(set(cat["tasks"]) == {"entity_extraction", "text2sql", "complex", "result_entity", "vision", "embeddings"},
       "GET /models lists the five tasks and the embeddings")
@@ -71,6 +80,11 @@ check(all(t["defaults"]["google"] in t["models"]["google"] and t["defaults"]["op
           for t in cat["tasks"].values()), "every default is one of its provider's listed models")
 check(all(mc.provider_of(m) == p for t in cat["tasks"].values() for p, ms in t["models"].items() for m in ms),
       "every listed model belongs to the provider it is listed under")
+check(all(set(t["defaults"]) == set(t["models"]) and t["defaults"][p] in t["models"][p]
+          for t in cat["tasks"].values() for p in t["models"]), "one listed default per provider of each task")
+check(all("anthropic" in t["models"] for k, t in cat["tasks"].items() if k != "embeddings")
+      and "anthropic" not in cat["tasks"]["embeddings"]["models"], "Claude for every LLM task, never for the embeddings")
+check(cat["key_headers"].get("anthropic") == "X-Anthropic-Key", "GET /models names the Anthropic header")
 
 # 2. Routed collections ------------------------------------------------------------------------
 class FakeCollection:
@@ -98,12 +112,12 @@ check(r["ids"] == [["oa"]], "openai request: the OpenAI collection answers")
 r = run("google", {"google": KG}, FakeCollection("oa"), FakeCollection("gm"))
 check(r["ids"] == [["gm"]], "google request: the Gemini copy answers")
 r = run("google", {"google": KG, "openai": KO}, FakeCollection("oa"), None)
-check(r["ids"] == [["oa"]], "no Gemini copy, OpenAI key present: OpenAI answers")
+check(r["ids"] == [[]], "no Gemini copy, OpenAI key present: no candidate, never the model not chosen")
 _usage["failures"].clear()
 r = run("google", {"google": KG}, FakeCollection("oa"), None)
 check(r["ids"] == [[]] and _usage["failures"], "no Gemini copy, no OpenAI key: no candidate, noted, no exception")
 r = run("openai", {"openai": KO, "google": KG}, FakeCollection("oa", fail=True), FakeCollection("gm"))
-check(r["ids"] == [["gm"]], "openai+gemini: a failed OpenAI search falls back to Gemini when the Google key came")
+check(r["ids"] == [[]], "a failed OpenAI search never falls back to Gemini, even with the Google key")
 r = run("openai", {"openai": KO}, FakeCollection("oa", fail=True), FakeCollection("gm"))
 check(r["ids"] == [[]], "openai+gemini without a Google key: no fallback, no candidate, no exception")
 r = run("google", {"google": KG, "openai": KO}, FakeCollection("oa"), FakeCollection("gm", fail=True))
@@ -129,6 +143,16 @@ openai_key.set_provider_keys({"google": KG})
 check(openai_key.provider_key("google", fake_t2s.google_api_key) == KG, "a Gemini call takes the request's Google key")
 openai_key.set_provider_keys({})
 check(openai_key.provider_key("google", fake_t2s.google_api_key) == "", "no request key: the server's Google key is never used")
+check(openai_key.provider_key("anthropic", "sk-ant-" + "s" * 40) == "", "no request key: the server's Anthropic key is never used")
+check(not openai_key.has_key("anthropic", "sk-ant-" + "s" * 40), "has_key(anthropic) ignores the server key")
+KA = "sk-ant-" + "a" * 40
+openai_key.set_request_key("")
+openai_key.set_provider_keys({"anthropic": KA})
+check(openai_key.provider_key("anthropic", None) == KA and openai_key.request_providers() == ["anthropic"],
+      "a Claude call takes the request's Anthropic key, logged as provider anthropic")
+openai_key.set_provider_keys({"anthropic": KA, "google": KG})
+check(openai_key.request_providers() == ["anthropic", "google"], "Anthropic + Google: both providers logged")
+openai_key.set_provider_keys({})
 
 # 3. Prices -----------------------------------------------------------------------------------
 row = llm_costs.price_for("gemini-3.8-flash")
@@ -168,9 +192,77 @@ except KeyError as exc:
 # 4. main.py source ---------------------------------------------------------------------------
 src = (ROOT / "main.py").read_text(encoding="utf-8")
 check('embedding_model: Optional[str] = "default"' in src, "the request has an embedding_model field")
-check("strresultentitymodel, strembeddingmodel])" in src, "the key check covers the four text tasks and the embeddings")
-check('_refuse_without_openai_key(connection, "identify the image", [strvisionmodel])' in src,
-      "the vision key check names the vision model")
+check("strresultentitymodel, strembeddingmodel], strembeddingmodel=strembeddingdefaulted)" in src,
+      "the key check covers the four text tasks and the embeddings, and knows which one is the embeddings")
+check('dictdetail["embeddings_need_one_of"] = arrembeddingsoneof' in src,
+      "an Anthropic-only request is told the embeddings need an OpenAI or a Google key")
+check('"identify the image", [\n                strvisionmodel, strentityextractionmodel, strtext2sqlmodel, strcomplexquestionmodel,\n                strresultentitymodel, strembeddingmodel]' in src,
+      "the vision key check names every chosen model (no vision call that the search then refuses)")
+t2s_now = (ROOT / "text2sql.py").read_text(encoding="utf-8")
+check("_complex_fallback_for" not in t2s_now and "strcomplexquestionfallbackmodel" not in t2s_now,
+      "the escalation has no substitute model any more")
+check(openai_key.provider_key("openrouter", "sk-or-" + "s" * 40) == "", "no request key: the server's OpenRouter key is never used")
+
+# 4b. The refusal itself, run from the source of main.py on each combination of keys.
+class FakeHTTPException(Exception):
+    def __init__(self, status_code, detail):
+        self.status_code, self.detail = status_code, detail
+
+
+class FakeConnection:
+    def close(self):
+        pass
+
+
+nsr = {"model_catalogue": mc, "openai_key": openai_key, "t2s": fake_t2s, "HTTPException": FakeHTTPException}
+fake_t2s.anthropic_api_key = "sk-ant-" + "s" * 40  # the server's key, which must never count
+fake_t2s.openrouter_api_key = ""
+for marker in ("_PROVIDER_ENV_KEYS = ", "def _missing_key_providers(", "def _refuse_without_openai_key("):
+    start = src.index(marker)
+    end = src.index("\n\n\n", start) if marker.startswith("def") else src.index("\n", start)
+    exec(src[start:end], nsr)
+
+
+def refusal(keys, models, emb_default=True):
+    openai_key.set_request_key(keys.get("openai", ""))
+    openai_key.set_provider_keys({p: k for p, k in keys.items() if p != "openai"})
+    emb = models[-1]
+    try:
+        nsr["_refuse_without_openai_key"](FakeConnection(), "answer", models, strembeddingmodel=emb if emb_default else "")
+        return None
+    except FakeHTTPException as exc:
+        return exc.detail
+
+
+def resolved(keys):
+    setp = {p for p in keys}
+    return [mc.default_for(t, setp) for t in ("entity_extraction", "text2sql", "complex", "result_entity", "embeddings")]
+
+
+for keys, label in (({"openai": KO}, "OpenAI only"), ({"google": KG}, "Google only"),
+                    ({"openai": KO, "google": KG}, "OpenAI + Google"), ({"google": KG, "anthropic": KA}, "Google + Anthropic"),
+                    ({"openai": KO, "google": KG, "anthropic": KA}, "all three")):
+    check(refusal(keys, resolved(keys)) is None, f"{label}, default fields: no refusal")
+d = refusal({"anthropic": KA}, resolved({"anthropic": KA}))
+check(d and d["error_code"] == "provider_key_required" and d["embeddings_need_one_of"] == ["google", "openai"]
+      and d["missing_providers"] == ["openai"], "Anthropic only: provider_key_required, embeddings need Google or OpenAI")
+d = refusal({"anthropic": KA}, ["claude-sonnet-5-5", "gpt-6-sol", "text-embedding-3-large"])
+check(d and "also need" in d["error"] and "X-OpenAI-Key" in d["error"], "Anthropic only with a GPT model: the message names that key too")
+d = refusal({"anthropic": KA}, ["claude-sonnet-5-5", "gemini-embedding-2"], emb_default=False)
+check(d and d["missing_providers"] == ["google"] and "embeddings_need_one_of" not in d,
+      "explicit Gemini embeddings, Anthropic key only: Google is missing, no one-of")
+check(refusal({"anthropic": KA, "google": KG}, ["claude-opus-5-5", "claude-haiku-5-5", "gemini-embedding-2"], emb_default=False) is None,
+      "Claude LLMs + Gemini embeddings with exactly the Anthropic and Google keys: accepted")
+d = refusal({"openai": KO}, ["claude-sonnet-5-5", "text-embedding-3-large"])
+check(d and d["error_code"] == "provider_key_required" and d["missing_providers"] == ["anthropic"],
+      "a Claude model with an OpenAI key only: Anthropic missing (the server key does not count)")
+d = refusal({}, resolved({}))
+check(d and d["error_code"] == "openai_key_required", "no key at all: openai_key_required, as today's clients expect")
+openai_key.set_request_key("")
+openai_key.set_provider_keys({})
+mcp_src = (ROOT / "mcp_auth.py").read_text(encoding="utf-8")
+check('MCP_OWNER_ANTHROPIC_KEY = os.getenv("MCP_OWNER_ANTHROPIC_KEY"' in mcp_src
+      and 'headers["X-Anthropic-Key"] = mcp_auth.MCP_OWNER_ANTHROPIC_KEY' in src, "MCP sql_search sends the owner's Anthropic key")
 check(src.count("key_providers=openai_key.request_providers(),") == 4, "every response says which providers' keys came")
 check('@app.get("/models"' in src, "GET /models exists")
 

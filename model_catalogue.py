@@ -19,6 +19,14 @@ before any bench of ours. The Cinephile Bench on Gemini decides whether they sta
     as gpt-6.2-sol is the strong model on the OpenAI side;
   - answer-entity classifier: gemini-3.5-flash-lite, the cheap one, as gpt-6-luna;
   - vision: gemini-3.8-flash.
+Claude (anthropic), added on 2026-12-15 so a visitor can bring an Anthropic key too. Defaults chosen
+by Philippe that day, before any bench of ours on the current Claude line:
+  - entity extraction and text-to-SQL: claude-sonnet-5-5;
+  - entity identification (the escalation): claude-opus-5-5 (Fable costs twice as much per token);
+  - answer-entity classifier: claude-haiku-5-5, the cheap one;
+  - vision: claude-sonnet-5-5 (_call_vision_llm_anthropic reads images).
+Anthropic has no embeddings model: a request with only an Anthropic key cannot search ChromaDB,
+and main._refuse_without_openai_key says embeddings need an OpenAI or a Google key.
 Embeddings: text-embedding-3-large (OpenAI, 3 072 dimensions) or gemini-embedding-2 at 768
 dimensions, searched in the <collection>_gemini768 copies (gemini_embeddings.py). On the bench of
 2026-12-13 the two put the right title in the top 10 as often (0.985 against 0.984 on films).
@@ -62,32 +70,41 @@ OPENAI_TEXT_MODELS = ["gpt-6-sol", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.2-astr
 GEMINI_TEXT_MODELS = ["gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.1-pro-preview",
                       "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
-# task key -> request field, models per provider, Gemini default. The OpenAI default is read below.
+# The current Claude line on 2026-12-15, strongest first.
+CLAUDE_TEXT_MODELS = ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+
+# task key -> request field, models per provider, Gemini and Claude defaults. The OpenAI default is
+# read below (openai_default). No Claude entry for the embeddings: Anthropic has no such model.
 TASKS = {
     "entity_extraction": {
         "field": "llm_model_entity_extraction",
-        "models": {"openai": OPENAI_TEXT_MODELS, "google": GEMINI_TEXT_MODELS},
+        "models": {"openai": OPENAI_TEXT_MODELS, "google": GEMINI_TEXT_MODELS, "anthropic": CLAUDE_TEXT_MODELS},
         "default_google": "gemini-3.8-flash",
+        "default_anthropic": "claude-sonnet-5-5",
     },
     "text2sql": {
         "field": "llm_model_text2sql",
-        "models": {"openai": OPENAI_TEXT_MODELS, "google": GEMINI_TEXT_MODELS},
+        "models": {"openai": OPENAI_TEXT_MODELS, "google": GEMINI_TEXT_MODELS, "anthropic": CLAUDE_TEXT_MODELS},
         "default_google": "gemini-3.8-flash",
+        "default_anthropic": "claude-sonnet-5-5",
     },
     "complex": {
         "field": "llm_model_complex",
-        "models": {"openai": OPENAI_TEXT_MODELS, "google": GEMINI_TEXT_MODELS},
+        "models": {"openai": OPENAI_TEXT_MODELS, "google": GEMINI_TEXT_MODELS, "anthropic": CLAUDE_TEXT_MODELS},
         "default_google": "gemini-4-neon",
+        "default_anthropic": "claude-opus-5-5",
     },
     "result_entity": {
         "field": "llm_model_result_entity",
-        "models": {"openai": OPENAI_TEXT_MODELS + ["gpt-6-luna-decisions"], "google": GEMINI_TEXT_MODELS},
+        "models": {"openai": OPENAI_TEXT_MODELS + ["gpt-6-luna-decisions"], "google": GEMINI_TEXT_MODELS, "anthropic": CLAUDE_TEXT_MODELS},
         "default_google": "gemini-3.5-flash-lite",
+        "default_anthropic": "claude-haiku-5-5",
     },
     "vision": {
         "field": "llm_model_vision",
-        "models": {"openai": ["gpt-6.2-sol", "gpt-6.2-astra"], "google": GEMINI_TEXT_MODELS},
+        "models": {"openai": ["gpt-6.2-sol", "gpt-6.2-astra"], "google": GEMINI_TEXT_MODELS, "anthropic": CLAUDE_TEXT_MODELS},
         "default_google": "gemini-3.8-flash",
+        "default_anthropic": "claude-sonnet-5-5",
     },
     "embeddings": {
         "field": "embedding_model",
@@ -111,13 +128,16 @@ def openai_default(strtask: str) -> str:
 def default_for(strtask: str, setproviders) -> str:
     """The model a "default" field resolves to, given the providers whose key came.
 
-    OpenAI first when its key is there (nothing changes for today's clients), then Google; with
-    neither, the OpenAI default, which the key check then refuses with its usual message.
+    OpenAI first when its key is there (nothing changes for today's clients), then Google, then
+    Anthropic (2026-12-15). With none of them, or for the embeddings with only an Anthropic key, the
+    OpenAI default, which the key check then refuses with its usual message.
     """
     if "openai" in setproviders:
         return openai_default(strtask)
     if "google" in setproviders:
         return TASKS[strtask]["default_google"]
+    if "anthropic" in setproviders and TASKS[strtask].get("default_anthropic"):
+        return TASKS[strtask]["default_anthropic"]
     return openai_default(strtask)
 
 
@@ -128,12 +148,15 @@ def catalogue() -> dict:
         dicttasks[strtask] = {
             "field": cfg["field"],
             "models": {p: list(m) for p, m in cfg["models"].items()},
-            "defaults": {"openai": openai_default(strtask), "google": cfg["default_google"]},
+            "defaults": {p: (openai_default(strtask) if p == "openai" else cfg[f"default_{p}"])
+                         for p in cfg["models"]},
         }
     return {
         "tasks": dicttasks,
-        "key_headers": {"openai": "X-OpenAI-Key", "google": "X-Google-Key"},
+        "key_headers": {"openai": "X-OpenAI-Key", "google": "X-Google-Key", "anthropic": "X-Anthropic-Key"},
         "rule": ("A field left at \"default\" takes the OpenAI default when an OpenAI key came, "
-                 "else the Google default when a Google key came. A request is refused (401) "
-                 "when the key of a chosen model's provider is missing."),
+                 "else the Google default when a Google key came, else the Anthropic default when "
+                 "an Anthropic key came. A request is refused (401) when the key of a chosen "
+                 "model's provider is missing. Anthropic has no embeddings model: the embeddings "
+                 "need an OpenAI or a Google key."),
     }

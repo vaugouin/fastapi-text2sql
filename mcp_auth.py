@@ -49,6 +49,10 @@ MCP_OWNER_OPENAI_KEY = os.getenv("MCP_OWNER_OPENAI_KEY", "").strip()
 # 2026-12-14: same stopgap for Google, since the API pays Gemini with the request's key only.
 # Sent in X-Google-Key; with it alone, sql_search runs every task on the Gemini defaults.
 MCP_OWNER_GOOGLE_KEY = os.getenv("MCP_OWNER_GOOGLE_KEY", "").strip()
+# 2026-12-15: same for Anthropic, which the API no longer pays with ANTHROPIC_API_KEY. Sent in
+# X-Anthropic-Key so that sql_search can still run a claude-* model a caller asks for; the
+# "default" fields keep resolving to OpenAI, then Google, before Claude.
+MCP_OWNER_ANTHROPIC_KEY = os.getenv("MCP_OWNER_ANTHROPIC_KEY", "").strip()
 
 _REQUIRED = {
     "MCP_PUBLIC_BASE_URL": MCP_PUBLIC_BASE_URL,

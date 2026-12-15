@@ -427,8 +427,8 @@ except Exception as _exc:
           "the embeddings strategy of character names will be skipped until process 218 of embedding-update has built it.", flush=True)
 # Every entity collection is searched with the embeddings model of the request (field
 # embedding_model, 2026-12-14): the OpenAI collection, or its Gemini Embedding 2 copy written by
-# embedding-update (<name>_gemini768). EMBEDDING_PROVIDER in the .env now only says whether a
-# failed search may fall back to the other provider. gemini_embeddings.py says how the copies are
+# embedding-update (<name>_gemini768). A search never goes to the other provider (2026-12-15):
+# a missing copy or a failed query gives no candidate. gemini_embeddings.py says how the copies are
 # embedded, why a query there needs its own prefix, and what happens to a collection with no copy.
 EMBEDDING_PROVIDER = gemini_embeddings.embedding_provider()
 GEMINI_EMBEDDING_COPIES = gemini_embeddings.route_collections(chroma_client, CHROMADB_COLLECTIONS_BY_NAME)
@@ -3303,7 +3303,7 @@ def _missing_key_providers(arrmodels) -> list:
     return sorted(setmissing)
 
 
-def _refuse_without_openai_key(connection, strwhat: str, arrmodels):
+def _refuse_without_openai_key(connection, strwhat: str, arrmodels, strembeddingmodel: str = ""):
     """Answer 401, closing the connection, when a key needed by these models did not come.
 
     FASTAPI-TEXT2SQL-409, widened on 2026-12-14: the check used to ask for the OpenAI key
@@ -3312,25 +3312,46 @@ def _refuse_without_openai_key(connection, strwhat: str, arrmodels):
     detail keeps `openai_key_required` when the OpenAI key alone is missing, the contract today's
     clients key on, and says `provider_key_required` with `missing_providers` otherwise.
     Returns without raising when every key is there.
+
+    2026-12-15: strembeddingmodel names the embeddings model among arrmodels when the client left it
+    at "default" ("" otherwise). Anthropic has no
+    embeddings model, so a visitor who brought only an Anthropic key cannot search ChromaDB even
+    with every LLM task on Claude; asking for "the OpenAI key" would be misleading, since a Google
+    key works as well. That case answers `provider_key_required` with `embeddings_need_one_of`.
     """
     arrmissing = _missing_key_providers(arrmodels)
     if not arrmissing:
         return
+    arrembeddingsoneof = []
+    if (strembeddingmodel and model_catalogue.provider_of(strembeddingmodel) in arrmissing
+            and openai_key.request_providers()  # no key at all keeps openai_key_required
+            and not openai_key.has_key("openai") and not openai_key.has_key("google")):
+        arrembeddingsoneof = ["google", "openai"]
     try:
         connection.close()
     except Exception:
         pass
     dictheaders = {"openai": openai_key.HEADER_NAME, **openai_key.PROVIDER_HEADERS}
     strheaders = ", ".join(f"{dictheaders.get(p, p)} ({p})" for p in arrmissing)
-    raise HTTPException(
-        status_code=401,
-        detail={
-            "error_code": "openai_key_required" if arrmissing == ["openai"] else "provider_key_required",
-            "missing_providers": arrmissing,
-            "error": (f"An API key is needed to {strwhat} with the chosen models: send {strheaders}. "
-                      "Cached answers are served without one."),
-        },
-    )
+    dictdetail = {
+        "error_code": ("openai_key_required" if arrmissing == ["openai"] and not arrembeddingsoneof
+                       else "provider_key_required"),
+        "missing_providers": arrmissing,
+        "error": (f"An API key is needed to {strwhat} with the chosen models: send {strheaders}. "
+                  "Cached answers are served without one."),
+    }
+    if arrembeddingsoneof:
+        dictdetail["embeddings_need_one_of"] = arrembeddingsoneof
+        strerror = ("The embeddings need an OpenAI or a Google key (Anthropic has no embeddings "
+                    f"model): send {openai_key.HEADER_NAME} or {openai_key.PROVIDER_HEADERS['google']}.")
+        # The other chosen models may lack a key too (a GPT model with only an Anthropic key):
+        # say so as well, or the visitor fixes the embeddings and is refused again.
+        arrothermissing = _missing_key_providers([m for m in arrmodels if m != strembeddingmodel])
+        if arrothermissing:
+            strothers = ", ".join(f"{dictheaders.get(p, p)} ({p})" for p in arrothermissing)
+            strerror += f" The other chosen models also need: {strothers}."
+        dictdetail["error"] = strerror + " Cached answers are served without one."
+    raise HTTPException(status_code=401, detail=dictdetail)
 
 
 @app.post("/search/text2sql", response_model=Text2SQLResponse)
@@ -3702,6 +3723,11 @@ async def search_text2sql(
     stranswersinglevaluemodel = ""
     strvisionmodel = _chosen_model(request.llm_model_vision, "vision")
     strembeddingmodel = _chosen_model(getattr(request, "embedding_model", "default"), "embeddings")
+    # Given to the key checks only when the client left the embeddings at "default": then a request
+    # with neither an OpenAI nor a Google key is told it needs one of the two. An explicit model
+    # names its own provider, and the usual missing_providers message is the right one.
+    strembeddingdefaulted = (strembeddingmodel if getattr(request, "embedding_model", "default") in (None, "", "default")
+                             else "")
     if strembeddingmodel not in gemini_embeddings.PROVIDER_BY_MODEL:
         try:
             connection.close()
@@ -3926,7 +3952,15 @@ async def search_text2sql(
             ))
             position_counter += 1
 
-            _refuse_without_openai_key(connection, "identify the image", [strvisionmodel])
+            # The embeddings are checked here too (2026-12-15): the composed question goes on to the
+            # ChromaDB searches, so a request that will be refused there must not first pay for a
+            # vision call (an Anthropic key alone reads the image with Claude, then has no
+            # embeddings provider).
+            # 2026-12-15: every chosen model, not only vision and the embeddings, so that no vision
+            # call is paid for a request the text models' check refuses right after.
+            _refuse_without_openai_key(connection, "identify the image", [
+                strvisionmodel, strentityextractionmodel, strtext2sqlmodel, strcomplexquestionmodel,
+                strresultentitymodel, strembeddingmodel], strembeddingmodel=strembeddingdefaulted)
             _vision_start_time = time.time()
             # Blocking provider call, so it goes to a worker thread like the three others
             # (FASTAPI-TEXT2SQL-201): a vision call is the slowest of the six and would
@@ -4521,7 +4555,7 @@ async def search_text2sql(
             and not (request.question_hashed and not request.question)):  # hash-only: handled cache_miss below
         _refuse_without_openai_key(connection, "answer this question", [
             strentityextractionmodel, strtext2sqlmodel, strcomplexquestionmodel,
-            strresultentitymodel, strembeddingmodel])
+            strresultentitymodel, strembeddingmodel], strembeddingmodel=strembeddingdefaulted)
 
     # If the exact question was not found in the exact cache, proceed to entity extraction and anonymization
     if not cached_exact_question:
@@ -13390,6 +13424,8 @@ def _mcp_search_headers() -> dict:
         headers["X-OpenAI-Key"] = mcp_auth.MCP_OWNER_OPENAI_KEY
     if mcp_auth.MCP_OWNER_GOOGLE_KEY:
         headers["X-Google-Key"] = mcp_auth.MCP_OWNER_GOOGLE_KEY
+    if mcp_auth.MCP_OWNER_ANTHROPIC_KEY:
+        headers["X-Anthropic-Key"] = mcp_auth.MCP_OWNER_ANTHROPIC_KEY
     return headers
 
 
