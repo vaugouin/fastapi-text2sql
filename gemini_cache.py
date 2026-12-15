@@ -43,6 +43,12 @@ _CHARS_PER_TOKEN = 4
 _RETRY_AFTER = 3600
 _TRANSIENT_RETRY_AFTER = 120
 _PRUNE_EVERY = 600
+# google-genai 3.9 talks to the Gemini API on v1 by default, and v1 has no cachedContents: every
+# creation came back "404 Not Found" with an empty message, and v1 generateContent refuses the
+# cachedContent field (400 "Unknown name"). Both work on v1beta (measured 2026-12-15 on
+# gemini-3.8-flash: 16,901 of 16,908 prompt tokens read from the cache). The caller builds the
+# client for the cache path with this version: creation, extension and the cached call.
+API_VERSION = "v1beta"
 
 # _guard covers every read and write of _registry and _failed (short sections, no network).
 # Creation is serialized per key by a fixed pool of striped locks: a pool never shrinks, so no
@@ -50,6 +56,7 @@ _PRUNE_EVERY = 600
 # the memory stays bounded however many visitor keys come.
 _registry: dict = {}
 _failed: dict = {}
+_failed_reason: dict = {}  # key -> Google's refusal, repeated in the event of the paused calls
 _guard = threading.Lock()
 _stripes = [threading.Lock() for _ in range(64)]
 _last_prune = [0.0]
@@ -82,11 +89,21 @@ def _prune(now: float) -> None:
             del _registry[k]
         for k in [k for k, until in _failed.items() if until <= now]:
             del _failed[k]
+            _failed_reason.pop(k, None)
 
 
 def _is_failed(key: str, now: float) -> bool:
     with _guard:
         return _failed.get(key, 0) > now
+
+
+def _paused_event(key: str, now: float) -> str:
+    """The event of a call sent plain because its key is paused: says why, in the request log."""
+    with _guard:
+        until = _failed.get(key, now)
+        reason = _failed_reason.get(key, "")
+    return (f"paused {int(until - now)} s more after: {reason}" if reason
+            else f"paused {int(until - now)} s more")
 
 
 def _is_transient(err: Exception) -> bool:
@@ -120,11 +137,13 @@ def get(client, genai_types, *, model: str, api_key: str, system_prompt: str,
     now = time.time()
     _prune(now)
     if _is_failed(key, now):
+        acct["event"] = _paused_event(key, now)
         return None, acct
     with _lock_for(key):
         now = time.time()
         # Checked again: the threads queued behind a refused creation must not each retry it.
         if _is_failed(key, now):
+            acct["event"] = _paused_event(key, now)
             return None, acct
         with _guard:
             entry = _registry.get(key)
@@ -159,10 +178,15 @@ def get(client, genai_types, *, model: str, api_key: str, system_prompt: str,
                 ),
             )
         except Exception as err:
+            strreason = f"{type(err).__name__}: {err}"[:300]
             with _guard:
                 _failed[key] = now + (_TRANSIENT_RETRY_AFTER if _is_transient(err) else _RETRY_AFTER)
+                _failed_reason[key] = f"creation refused ({strreason})"
             print(f"[gemini-cache][{label}] creation refused on {model} "
-                  f"({type(err).__name__}: {err}); plain calls for now.")
+                  f"({strreason}); plain calls for now.")
+            # In the request's JSON log too, not only in the container output: on 2026-12-15 a
+            # whole campaign ran without a cache and its logs said nothing of the refusal.
+            acct["event"] = f"creation refused ({strreason}), plain calls for now"
             return None, acct
         usage = getattr(cache, "usage_metadata", None)
         tokens = int(getattr(usage, "total_token_count", 0) or 0) or (
@@ -189,3 +213,4 @@ def forget(name: Optional[str]) -> None:
         for k in [k for k, v in _registry.items() if v["name"] == name]:
             del _registry[k]
             _failed[k] = now + _TRANSIENT_RETRY_AFTER
+            _failed_reason[k] = "a call was refused on the cache"
