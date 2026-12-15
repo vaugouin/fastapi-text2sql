@@ -85,6 +85,13 @@ check(all(set(t["defaults"]) == set(t["models"]) and t["defaults"][p] in t["mode
 check(all("anthropic" in t["models"] for k, t in cat["tasks"].items() if k != "embeddings")
       and "anthropic" not in cat["tasks"]["embeddings"]["models"], "Claude for every LLM task, never for the embeddings")
 check(cat["key_headers"].get("anthropic") == "X-Anthropic-Key", "GET /models names the Anthropic header")
+# 2026-12-15: a cost estimate for every model Settings offers (the Decisions pseudo-model excepted).
+arrunpriced = [(t, m) for t, c in cat["tasks"].items() for m, v in c["estimated_usd"].items()
+               if v is None and m != "gpt-6-luna-decisions"]
+check(not arrunpriced, f"every listed model has a cost estimate ({arrunpriced})")
+check(cat["tasks"]["vision"]["estimated_per"] == "photo" and cat["tasks"]["text2sql"]["estimated_per"] == "question",
+      "vision is estimated per photo, the other tasks per question")
+check(0.001 < cat["tasks"]["text2sql"]["estimated_usd"]["gpt-6-sol"] < 0.1, "text2sql on gpt-6-sol: between a tenth of a cent and ten cents")
 
 # 2. Routed collections ------------------------------------------------------------------------
 class FakeCollection:

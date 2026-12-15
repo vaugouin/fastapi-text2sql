@@ -32,6 +32,7 @@ dimensions, searched in the <collection>_gemini768 copies (gemini_embeddings.py)
 2026-12-13 the two put the right title in the top 10 as often (0.985 against 0.984 on films).
 """
 import entity
+import llm_costs
 import text2sql as t2s
 
 # Provider of a model name, by prefix: the same rule as text2sql._call_chat_llm.
@@ -150,6 +151,11 @@ def catalogue() -> dict:
             "models": {p: list(m) for p, m in cfg["models"].items()},
             "defaults": {p: (openai_default(strtask) if p == "openai" else cfg[f"default_{p}"])
                          for p in cfg["models"]},
+            # 2026-12-15: expected dollars per question for each model (per photo for vision), for
+            # Settings; null when the model has no price. llm_costs.TASK_PROFILES says how.
+            "estimated_usd": {m: llm_costs.estimate_usd(strtask, m)
+                              for ms in cfg["models"].values() for m in ms},
+            "estimated_per": llm_costs.TASK_PROFILES.get(strtask, {}).get("per", "question"),
         }
     return {
         "tasks": dicttasks,

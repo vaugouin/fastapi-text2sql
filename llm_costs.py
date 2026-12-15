@@ -130,6 +130,60 @@ def price_for(model: str) -> Optional[dict]:
     return None
 
 
+# What one question costs per task, as Settings shows it next to each model (GET /models,
+# 2026-12-15). Measured on the 5,913 most recent requests of pv7's logs that carried llm_usage
+# (2026-12-15, mostly gpt-6-sol / gpt-6-luna / gpt-6.2-sol): median tokens per call, calls per
+# question, and the share of questions where the task runs at all ("fires"). The prompts are the
+# same whatever the model, so the prompt size is the task's; the output is the task's median too,
+# except where a provider was measured apart (Gemini thinks aloud: 1,612 output tokens on
+# text2sql and 284 on extraction, 20 requests each, before its explicit cache existed). Claude is
+# not measured yet: it takes the task's figures. Every cached prefix is assumed warm (95 % of the
+# prompt read from cache): a visitor's first question writes the cache and costs more.
+# vision fires only with a photo: its figure is per photo, not per question.
+TASK_PROFILES = {
+    "entity_extraction": {"prompt": 13445, "output": 42, "calls": 1.14, "fires": 0.996,
+                          "output_by_provider": {"google": 284}},
+    "text2sql": {"prompt": 40726, "output": 336, "calls": 1.11, "fires": 0.911,
+                 "output_by_provider": {"google": 1612}},
+    "complex": {"prompt": 3855, "output": 170, "calls": 1.08, "fires": 0.217},
+    "result_entity": {"prompt": 1276, "output": 52, "calls": 1.07, "fires": 0.911},
+    "vision": {"prompt": 4810, "output": 350, "calls": 1.0, "fires": 1.0, "cached_share": 0.0,
+               "per": "photo"},
+}
+CACHED_SHARE_ASSUMED = 0.95
+# Embeddings: the query texts of one question, a few dozen tokens across its searches; priced at
+# 50 tokens per question, which stays far below a hundredth of a cent with either model.
+EMBEDDING_TOKENS_PER_QUESTION = 50
+
+
+def _provider_of(model: str) -> str:
+    name = str(model or "").lower()
+    if name.startswith("gemini-") or name.startswith("gemma-4-"):
+        return "google"
+    if name.startswith("claude-"):
+        return "anthropic"
+    return "openai"
+
+
+def estimate_usd(task: str, model: str) -> Optional[float]:
+    """Expected dollars per question (per photo for vision) of one task on one model, None when
+    the model has no price. A list-price estimate from TASK_PROFILES, never a bill."""
+    row = price_for(model)
+    if row is None:
+        return None
+    if task == "embeddings":
+        return EMBEDDING_TOKENS_PER_QUESTION * row["input"] / 1e6
+    profile = TASK_PROFILES.get(task)
+    if profile is None:
+        return None
+    cached_share = profile.get("cached_share", CACHED_SHARE_ASSUMED)
+    prompt = profile["prompt"]
+    output = profile.get("output_by_provider", {}).get(_provider_of(model), profile["output"])
+    per_call = (prompt * (1 - cached_share) * row["input"] + prompt * cached_share * row["cached"]
+                + output * row["output"]) / 1e6
+    return per_call * profile["calls"] * profile["fires"]
+
+
 def task_cost_usd(entry: dict) -> Optional[float]:
     """Cost in dollars of one `llm_usage` entry, None when its model has no price.
 
