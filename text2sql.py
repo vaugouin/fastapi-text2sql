@@ -61,25 +61,6 @@ strcomplexquestionprompttemplate = "complex_question.md"
 # on the same questions: 7 fixed, 1 lost, 81/96 EN and 88/114 FR, about 3 s on the step.
 # gpt-6.2-astra did barely better (+9/-1) at about 3.6 times gpt-6.2-sol's cost.
 strcomplexquestionmodeldefault = "gpt-6.2-sol"
-# LLM-TASKS-002 / LLM-TASKS-012 (2026-10-17): the one-time fallback when the entity identification model is not
-# found or not accessible. It was a hardcoded gpt-4o, which OpenAI retires on 2027-01-14; it is now
-# the previous Sol, measured on the same subset (26/48 EN, 36/65 FR) and known to answer our key.
-strcomplexquestionfallbackmodel = "gpt-6-sol"
-# 2026-12-14: the fallback stays with the provider of the failed model, so a visitor who brought
-# only a Google key is never sent to OpenAI (and the other way round). Gemini's is the Gemini
-# text-to-SQL default of model_catalogue.py.
-strcomplexquestionfallbackmodelgoogle = "gemini-3.8-flash"
-
-
-def _complex_fallback_for(strmodel: str) -> str:
-    """The one-time fallback for an unavailable entity identification model, same provider; "" for none."""
-    strname = str(strmodel or "").strip().lower()
-    if strname.startswith("gemini-") or strname.startswith("gemma-4-"):
-        return strcomplexquestionfallbackmodelgoogle
-    if strname.startswith(("gpt-", "chatgpt-", "o1", "o3", "o4")):
-        return strcomplexquestionfallbackmodel
-    return ""
-
 # Answer-entity classification (decide result_entity from the ORIGINAL question).
 # The strong model is used on purpose: this classification is AUTHORITATIVE over the
 # text-to-SQL answer type (it drives the answer-entity guard), so a weak model that
@@ -1640,38 +1621,13 @@ def f_resolve_complex_question(user_question: str, strcomplexquestionmodel: str 
             ).strip()
         except Exception as api_error:
             msg = str(api_error)
-            # If the chosen stronger model isn't available (common with o1/o3 gated access),
-            # retry once with the fallback model so the pipeline can still proceed.
-            strfallback = _complex_fallback_for(model_to_use)
-            if (
-                strfallback and model_to_use != strfallback
-                and (
-                    "model_not_found" in msg
-                    or "does not exist" in msg
-                    or "you do not have access" in msg
-                    or "404" in msg
-                    or "NOT_FOUND" in msg  # Gemini's wording
-                )
-            ):
-                # LLM-TASKS-002: say that it fired, it was silent until then.
-                print(f"Entity identification model {model_to_use} unavailable ({msg[:160]}); "
-                      f"falling back once to {strfallback}.")
-                try:
-                    json_content = _call_chat_llm(
-                        model=strfallback,
-                        system_prompt="You are a powerful question resolver. Respond only with the JSON content, no explanations.",
-                        user_prompt=formatted_prompt,
-                        temperature=_complex_question_temperature(strfallback),
-                        cache_label="complex_question",
-                    ).strip()
-                except Exception as fallback_error:
-                    print(f"LLM API call failed: {str(fallback_error)}")
-                    print(f"API error type: {type(fallback_error)}")
-                    return {"error": f"LLM API call failed: {str(fallback_error)}"}
-            else:
-                print(f"LLM API call failed: {str(api_error)}")
-                print(f"API error type: {type(api_error)}")
-                return {"error": f"LLM API call failed: {str(api_error)}"}
+            # 2026-12-15: no substitute model any more. The escalation used to retry once with a fixed
+            # model of the same provider (gpt-6-sol, gemini-3.8-flash) when the chosen one was not
+            # found or not accessible; the visitor's key then paid for a model they had not chosen.
+            # Every call now runs on the chosen model or fails with the provider's own message.
+            print(f"LLM API call failed: {msg}")
+            print(f"API error type: {type(api_error)}")
+            return {"error": f"LLM API call failed: {msg}"}
 
         if json_content.startswith("```json"):
             json_content = json_content[7:].strip()

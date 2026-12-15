@@ -13,11 +13,10 @@ Since 2026-12-14 the choice is made per request, by the request field `embedding
 Every collection of CHROMADB_COLLECTIONS_BY_NAME is a RoutedCollection that queries the OpenAI
 collection or its Gemini copy for the provider set on the request (set_request_provider).
 
-EMBEDDING_PROVIDER in the .env now says only whether a failed query may fall back to the other
-provider, when the request also carries that provider's key (the visitor pays both ways):
-  openai         (default) no fallback;
-  gemini         a failed Gemini query falls back to OpenAI;
-  openai+gemini  a failed OpenAI query falls back to Gemini (key refused, quota, outage).
+Since 2026-12-15 a search never goes to the other provider: a collection with no copy for the
+chosen model, or a failed query, gives no candidate (noted in the response's embedding failures),
+so nobody pays for an embeddings model they did not choose. EMBEDDING_PROVIDER in the .env is
+still read, for GET /models and the startup log, and no longer changes anything.
 After an outage (no connection, timeout, 5xx), that provider is skipped for
 FALLBACK_COOLDOWN_SECONDS, so an outage costs one slow query, not one per placeholder; any other
 error (a key refused, a quota, a bad filter) concerns that request only and starts no cooldown. A missing key is not a failure: the key check of main.py
@@ -183,18 +182,9 @@ class RoutedCollection:
         result, strwhy = self._try(strprovider, kwargs)
         if result is not None:
             return result
-        strother = EMBEDDING_FALLBACK.get(strprovider)
-        if strwhy == "no collection":
-            # No copy of this collection for the chosen provider (t2scharacters has no Gemini copy,
-            # pv8 keeps the copies out): the other provider answers if its key came, whatever
-            # EMBEDDING_PROVIDER says, since nothing failed.
-            strother = "google" if strprovider == "openai" else "openai"
-        if strother and openai_key.has_key(strother):
-            print(f"[embeddings] {self.source_name}: {strprovider} unavailable ({strwhy}); trying {strother}", flush=True)
-            result, strwhy2 = self._try(strother, kwargs)
-            if result is not None:
-                return result
-            strwhy = f"{strwhy}; {strother}: {strwhy2}"
+        # 2026-12-15: never the other provider. A missing copy or a failed query used to be retried
+        # with the other embeddings model when its key came, so the visitor paid for a model they had
+        # not chosen. The search now returns no candidate, noted in the response's failures.
         print(f"[embeddings] {self.source_name}: no candidate, {strwhy}", flush=True)
         t2s.record_embedding_failure(self.source_name, strwhy)
         return _empty_result(len(kwargs.get("query_texts") or [None]))

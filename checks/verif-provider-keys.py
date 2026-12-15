@@ -112,12 +112,12 @@ check(r["ids"] == [["oa"]], "openai request: the OpenAI collection answers")
 r = run("google", {"google": KG}, FakeCollection("oa"), FakeCollection("gm"))
 check(r["ids"] == [["gm"]], "google request: the Gemini copy answers")
 r = run("google", {"google": KG, "openai": KO}, FakeCollection("oa"), None)
-check(r["ids"] == [["oa"]], "no Gemini copy, OpenAI key present: OpenAI answers")
+check(r["ids"] == [[]], "no Gemini copy, OpenAI key present: no candidate, never the model not chosen")
 _usage["failures"].clear()
 r = run("google", {"google": KG}, FakeCollection("oa"), None)
 check(r["ids"] == [[]] and _usage["failures"], "no Gemini copy, no OpenAI key: no candidate, noted, no exception")
 r = run("openai", {"openai": KO, "google": KG}, FakeCollection("oa", fail=True), FakeCollection("gm"))
-check(r["ids"] == [["gm"]], "openai+gemini: a failed OpenAI search falls back to Gemini when the Google key came")
+check(r["ids"] == [[]], "a failed OpenAI search never falls back to Gemini, even with the Google key")
 r = run("openai", {"openai": KO}, FakeCollection("oa", fail=True), FakeCollection("gm"))
 check(r["ids"] == [[]], "openai+gemini without a Google key: no fallback, no candidate, no exception")
 r = run("google", {"google": KG, "openai": KO}, FakeCollection("oa"), FakeCollection("gm", fail=True))
@@ -196,8 +196,12 @@ check("strresultentitymodel, strembeddingmodel], strembeddingmodel=strembeddingd
       "the key check covers the four text tasks and the embeddings, and knows which one is the embeddings")
 check('dictdetail["embeddings_need_one_of"] = arrembeddingsoneof' in src,
       "an Anthropic-only request is told the embeddings need an OpenAI or a Google key")
-check('"identify the image", [strvisionmodel, strembeddingmodel],' in src,
-      "the vision key check names the vision model and the embeddings (no vision call that the search then refuses)")
+check('"identify the image", [\n                strvisionmodel, strentityextractionmodel, strtext2sqlmodel, strcomplexquestionmodel,\n                strresultentitymodel, strembeddingmodel]' in src,
+      "the vision key check names every chosen model (no vision call that the search then refuses)")
+t2s_now = (ROOT / "text2sql.py").read_text(encoding="utf-8")
+check("_complex_fallback_for" not in t2s_now and "strcomplexquestionfallbackmodel" not in t2s_now,
+      "the escalation has no substitute model any more")
+check(openai_key.provider_key("openrouter", "sk-or-" + "s" * 40) == "", "no request key: the server's OpenRouter key is never used")
 
 # 4b. The refusal itself, run from the source of main.py on each combination of keys.
 class FakeHTTPException(Exception):

@@ -427,8 +427,8 @@ except Exception as _exc:
           "the embeddings strategy of character names will be skipped until process 218 of embedding-update has built it.", flush=True)
 # Every entity collection is searched with the embeddings model of the request (field
 # embedding_model, 2026-12-14): the OpenAI collection, or its Gemini Embedding 2 copy written by
-# embedding-update (<name>_gemini768). EMBEDDING_PROVIDER in the .env now only says whether a
-# failed search may fall back to the other provider. gemini_embeddings.py says how the copies are
+# embedding-update (<name>_gemini768). A search never goes to the other provider (2026-12-15):
+# a missing copy or a failed query gives no candidate. gemini_embeddings.py says how the copies are
 # embedded, why a query there needs its own prefix, and what happens to a collection with no copy.
 EMBEDDING_PROVIDER = gemini_embeddings.embedding_provider()
 GEMINI_EMBEDDING_COPIES = gemini_embeddings.route_collections(chroma_client, CHROMADB_COLLECTIONS_BY_NAME)
@@ -3956,8 +3956,11 @@ async def search_text2sql(
             # ChromaDB searches, so a request that will be refused there must not first pay for a
             # vision call (an Anthropic key alone reads the image with Claude, then has no
             # embeddings provider).
-            _refuse_without_openai_key(connection, "identify the image", [strvisionmodel, strembeddingmodel],
-                                       strembeddingmodel=strembeddingdefaulted)
+            # 2026-12-15: every chosen model, not only vision and the embeddings, so that no vision
+            # call is paid for a request the text models' check refuses right after.
+            _refuse_without_openai_key(connection, "identify the image", [
+                strvisionmodel, strentityextractionmodel, strtext2sqlmodel, strcomplexquestionmodel,
+                strresultentitymodel, strembeddingmodel], strembeddingmodel=strembeddingdefaulted)
             _vision_start_time = time.time()
             # Blocking provider call, so it goes to a worker thread like the three others
             # (FASTAPI-TEXT2SQL-201): a vision call is the slowest of the six and would

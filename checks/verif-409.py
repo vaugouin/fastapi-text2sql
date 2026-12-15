@@ -86,9 +86,9 @@ check(openai_key.has_key("google", "server") is False, "has_key(google) ignores 
 check(openai_key.has_key("anthropic", "server") is True, "has_key(anthropic) with the request's key")
 check(openai_key.provider_key("openrouter", None) == "", "no key anywhere: empty")
 openai_key.set_provider_keys({})
-# 2026-12-15: Anthropic is request-only too; OpenRouter keeps the server's key as a fallback.
+# 2026-12-15: Anthropic and OpenRouter are request-only too.
 check(openai_key.provider_key("anthropic", "server") == "", "no request key: the server's Anthropic key is NOT used")
-check(openai_key.provider_key("openrouter", "server") == "server", "no request key: the server's OpenRouter key")
+check(openai_key.provider_key("openrouter", "server") == "", "no request key: the server's OpenRouter key is NOT used either")
 
 
 # 3. Sources

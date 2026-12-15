@@ -59,9 +59,8 @@ def require() -> str:
 
 # The other providers (2026-11-15). A client may send its own key in these headers, and that request
 # is then paid with it: the evaluator does, so a campaign on a Claude model bills the evaluator's
-# account. Google (since 2026-12-14) and Anthropic (since 2026-12-15) are request only, see
-# REQUEST_ONLY_PROVIDERS; OpenRouter keeps the server's key as a fallback. Same ContextVar rule as
-# the OpenAI key; a malformed value counts as none.
+# account. Google (since 2026-12-14), Anthropic and OpenRouter (since 2026-12-15) are request only,
+# see REQUEST_ONLY_PROVIDERS. Same ContextVar rule as the OpenAI key; a malformed value counts as none.
 PROVIDER_HEADERS = {
     "anthropic": "X-Anthropic-Key",
     "google": "X-Google-Key",
@@ -86,8 +85,9 @@ def set_provider_keys(keys) -> None:
 # front ends let a visitor pick a Claude model: a request without X-Anthropic-Key gets no Claude
 # call, whatever ANTHROPIC_API_KEY holds. Owner clients (voice-agent owner mode, t2s-front outside
 # the demo, the evaluator, MCP) send the owner's key in the header when they choose such a model.
-# OpenRouter keeps the server fallback, unchanged.
-REQUEST_ONLY_PROVIDERS = ("google", "anthropic")
+# OpenRouter too (2026-12-15): a gemma-4 or google/... model named in any request field reached
+# OpenRouter on the server's OPENROUTER_API_KEY. No provider is paid with a key of the server.
+REQUEST_ONLY_PROVIDERS = ("google", "anthropic", "openrouter")
 
 
 def provider_key(provider: str, env_value) -> str:
