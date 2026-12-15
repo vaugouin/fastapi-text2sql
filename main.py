@@ -3303,7 +3303,7 @@ def _missing_key_providers(arrmodels) -> list:
     return sorted(setmissing)
 
 
-def _refuse_without_openai_key(connection, strwhat: str, arrmodels):
+def _refuse_without_openai_key(connection, strwhat: str, arrmodels, strembeddingmodel: str = ""):
     """Answer 401, closing the connection, when a key needed by these models did not come.
 
     FASTAPI-TEXT2SQL-409, widened on 2026-12-14: the check used to ask for the OpenAI key
@@ -3312,25 +3312,38 @@ def _refuse_without_openai_key(connection, strwhat: str, arrmodels):
     detail keeps `openai_key_required` when the OpenAI key alone is missing, the contract today's
     clients key on, and says `provider_key_required` with `missing_providers` otherwise.
     Returns without raising when every key is there.
+
+    2026-12-15: strembeddingmodel names the embeddings model among arrmodels. Anthropic has no
+    embeddings model, so a visitor who brought only an Anthropic key cannot search ChromaDB even
+    with every LLM task on Claude; asking for "the OpenAI key" would be misleading, since a Google
+    key works as well. That case answers `provider_key_required` with `embeddings_need_one_of`.
     """
     arrmissing = _missing_key_providers(arrmodels)
     if not arrmissing:
         return
+    arrembeddingsoneof = []
+    if (strembeddingmodel and model_catalogue.provider_of(strembeddingmodel) in arrmissing
+            and not openai_key.has_key("openai") and not openai_key.has_key("google")):
+        arrembeddingsoneof = ["google", "openai"]
     try:
         connection.close()
     except Exception:
         pass
     dictheaders = {"openai": openai_key.HEADER_NAME, **openai_key.PROVIDER_HEADERS}
     strheaders = ", ".join(f"{dictheaders.get(p, p)} ({p})" for p in arrmissing)
-    raise HTTPException(
-        status_code=401,
-        detail={
-            "error_code": "openai_key_required" if arrmissing == ["openai"] else "provider_key_required",
-            "missing_providers": arrmissing,
-            "error": (f"An API key is needed to {strwhat} with the chosen models: send {strheaders}. "
-                      "Cached answers are served without one."),
-        },
-    )
+    dictdetail = {
+        "error_code": ("openai_key_required" if arrmissing == ["openai"] and not arrembeddingsoneof
+                       else "provider_key_required"),
+        "missing_providers": arrmissing,
+        "error": (f"An API key is needed to {strwhat} with the chosen models: send {strheaders}. "
+                  "Cached answers are served without one."),
+    }
+    if arrembeddingsoneof:
+        dictdetail["embeddings_need_one_of"] = arrembeddingsoneof
+        dictdetail["error"] = ("The embeddings need an OpenAI or a Google key (Anthropic has no "
+                               f"embeddings model): send {openai_key.HEADER_NAME} or "
+                               f"{openai_key.PROVIDER_HEADERS['google']}. Cached answers are served without one.")
+    raise HTTPException(status_code=401, detail=dictdetail)
 
 
 @app.post("/search/text2sql", response_model=Text2SQLResponse)
@@ -4521,7 +4534,7 @@ async def search_text2sql(
             and not (request.question_hashed and not request.question)):  # hash-only: handled cache_miss below
         _refuse_without_openai_key(connection, "answer this question", [
             strentityextractionmodel, strtext2sqlmodel, strcomplexquestionmodel,
-            strresultentitymodel, strembeddingmodel])
+            strresultentitymodel, strembeddingmodel], strembeddingmodel=strembeddingmodel)
 
     # If the exact question was not found in the exact cache, proceed to entity extraction and anonymization
     if not cached_exact_question:

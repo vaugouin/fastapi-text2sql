@@ -83,10 +83,12 @@ check(openai_key.provider_key("anthropic", "server") == "sk-ant-" + "a" * 40, "r
 # 2026-12-14: Google is request-only (REQUEST_ONLY_PROVIDERS): the server's key is never used.
 check(openai_key.provider_key("google", "server") == "", "malformed Google key: no key, the server's is NOT used")
 check(openai_key.has_key("google", "server") is False, "has_key(google) ignores the server's key")
-check(openai_key.has_key("anthropic", "server") is True, "has_key(anthropic) still accepts the server's key")
+check(openai_key.has_key("anthropic", "server") is True, "has_key(anthropic) with the request's key")
 check(openai_key.provider_key("openrouter", None) == "", "no key anywhere: empty")
 openai_key.set_provider_keys({})
-check(openai_key.provider_key("anthropic", "server") == "server", "no request key: the server's")
+# 2026-12-15: Anthropic is request-only too; OpenRouter keeps the server's key as a fallback.
+check(openai_key.provider_key("anthropic", "server") == "", "no request key: the server's Anthropic key is NOT used")
+check(openai_key.provider_key("openrouter", "server") == "server", "no request key: the server's OpenRouter key")
 
 
 # 3. Sources
@@ -110,7 +112,7 @@ check("api_key = openai_key.require()" in t2s_src and "api_key = openai_key.curr
       "vision and decisions read the request's key")
 check("Header(default=None, alias=openai_key.HEADER_NAME)" in main_src, "the endpoint reads the X-OpenAI-Key header")
 check(main_src.count("_refuse_without_openai_key(connection, \"") == 2, "two refusal points (vision, exact cache miss)")
-check('"error_code": "openai_key_required"' in main_src, "the refusal carries error_code openai_key_required")
+check('"openai_key_required" if arrmissing == ["openai"]' in main_src, "the refusal carries error_code openai_key_required")
 pos_refuse = main_src.find('_refuse_without_openai_key(connection, "answer this question"')
 pos_extract = main_src.find("entity_extraction = await asyncio.to_thread(")
 check(0 < pos_refuse < pos_extract, "the refusal comes before entity extraction")

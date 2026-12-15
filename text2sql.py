@@ -1210,7 +1210,7 @@ def _call_chat_llm(*, model: str, system_prompt: str, user_prompt: str, temperat
             raise RuntimeError("anthropic package is not installed")
         stranthropickey = openai_key.provider_key("anthropic", anthropic_api_key)
         if not stranthropickey:
-            raise RuntimeError("ANTHROPIC_API_KEY not found in environment variables")
+            raise RuntimeError("No Anthropic key on this request (header X-Anthropic-Key); the server key is not used since 2026-12-15")
         client = anthropic_sdk.Anthropic(api_key=stranthropickey)
         message = client.messages.create(
             model=model_norm,
@@ -2692,7 +2692,7 @@ def _call_vision_llm_anthropic(*, model_norm: str, system_prompt: str, user_prom
         raise RuntimeError("anthropic package is not installed")
     stranthropickey = openai_key.provider_key("anthropic", anthropic_api_key)
     if not stranthropickey:
-        raise RuntimeError("ANTHROPIC_API_KEY not found in environment variables")
+        raise RuntimeError("No Anthropic key on this request (header X-Anthropic-Key); the server key is not used since 2026-12-15")
     image_b64 = base64.standard_b64encode(imagebytes).decode("ascii")
     if len(image_b64) > _ANTHROPIC_IMAGE_MAX_BASE64_BYTES:
         raise RuntimeError(
