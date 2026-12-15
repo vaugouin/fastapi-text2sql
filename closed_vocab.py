@@ -22,6 +22,7 @@ Design:
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from typing import Any
 
@@ -37,6 +38,11 @@ SCORE_MARGIN = 5
 # whitespace-collapsed). Values are the canonical form to substitute into
 # SQL: a string for textual columns, an integer for ID columns (Genre).
 _CANONICAL: dict[str, dict[str, Any]] = {}
+
+# Readable value of each id-keyed canonical, for the placeholder notes (FASTAPI-TEXT2SQL-450):
+# {entity: {id: label}}. The matching maps above fold several names onto one id (English,
+# French, code); a note needs one stable name, the code where the table has one.
+_LABELS: dict[str, dict[int, str]] = {}
 
 # Aliases loaded from data/closed_vocabularies.json. Outer key is the entity
 # name; the inner dict has shape {"aliases": {"alias text": "canonical name"}}.
@@ -219,6 +225,37 @@ def _dictionary_canonicals_query(table: str, idcol: str, codecol: str, namecol: 
     )
 
 
+def _label_queries() -> dict[str, str]:
+    """One (id, label) query per id-keyed vocabulary: the code where the table has one."""
+    live = "COALESCE(DELETED, 0) = 0"
+    queries = {
+        "Technical_format": f"SELECT ID_TECHNICAL AS id, DESCRIPTION AS name FROM T_WC_T2S_TECHNICAL WHERE DESCRIPTION IS NOT NULL AND {live}",
+        "Movie_genre": "SELECT ID_GENRE AS id, GENRE_NAME AS name FROM T_WC_T2S_GENRE WHERE GENRE_NAME IS NOT NULL",
+        "Serie_genre": "SELECT ID_GENRE AS id, GENRE_NAME AS name FROM T_WC_T2S_GENRE WHERE GENRE_NAME IS NOT NULL",
+        "Reception_label": f"SELECT ID_RECEPTION_LABEL AS id, LABEL_CODE AS name FROM T_WC_T2S_RECEPTION_LABEL WHERE LABEL_CODE IS NOT NULL AND {live}",
+    }
+    for _entity, (table, idcol, codecol, _name, _namefr) in _WIKIPEDIA_FACT_DICTIONARIES.items():
+        queries[_entity] = f"SELECT {idcol} AS id, {codecol} AS name FROM {table} WHERE {codecol} IS NOT NULL AND {live}"
+    return queries
+
+
+def _load_id_label_map(connection, query: str) -> dict[str, int]:
+    """{label: id}, the label kept as written (not normalized), for the notes."""
+    result: dict[str, int] = {}
+    with connection.cursor() as cursor:
+        cursor.execute(query)
+        for row in cursor.fetchall():
+            gid = row.get("id") if isinstance(row, dict) else (row[0] if row else None)
+            name = row.get("name") if isinstance(row, dict) else (row[1] if len(row) > 1 else None)
+            if gid is None or name is None or not str(name).strip():
+                continue
+            try:
+                result[str(name).strip()] = int(gid)
+            except (TypeError, ValueError):
+                continue
+    return result
+
+
 def init(connection) -> None:
     """Load canonical maps from the database; called once at startup."""
     global _CANONICAL
@@ -285,7 +322,17 @@ def init(connection) -> None:
             print(f"[closed_vocab] Failed to load {_entity} canonicals: {e}")
             loaded[_entity] = {}
 
+    labels: dict[str, dict[int, str]] = {}
+    for _entity, _query in _label_queries().items():
+        try:
+            labels[_entity] = {v: k for k, v in _load_id_label_map(connection, _query).items()}
+        except Exception as e:
+            print(f"[closed_vocab] Failed to load {_entity} labels: {e}")
+            labels[_entity] = {}
+
     _CANONICAL = loaded
+    _LABELS.clear()
+    _LABELS.update(labels)
     summary = ", ".join(f"{k}={len(v)}" for k, v in _CANONICAL.items())
     print(f"[closed_vocab] Loaded canonical maps: {summary}")
 
@@ -494,3 +541,151 @@ def _resolve_by_contained_phrase(raw_value: Any, canonical: dict[str, Any], alia
 def get_canonical_size(entity: str) -> int:
     """Diagnostic: number of canonical entries currently loaded for an entity."""
     return len(_CANONICAL.get(entity, {}))
+
+
+# ---- Placeholder notes (FASTAPI-TEXT2SQL-450) ---------------------------------------------
+#
+# Extraction anonymizes the closed-vocabulary words as well as the names, and the resolver
+# substitutes their value only after the SQL is written. So "the last black and white film to
+# win Best Picture" reached the SQL model as "the last {{Technical_format1}} film to win the
+# {{Award_name1}}": a prompt rule keyed on "black and white" never fired, and the model wrote
+# ID_TECHNICAL = 58, which also holds Oppenheimer, Parasite and Schindler's List (colour films
+# with black and white sequences). Replay of 2026-12-14 on violet, three runs: the rule was in
+# the prompt, and 41 and 44 failed every time. These values are a closed list, not a person or
+# a title, so revealing them to the SQL model costs no anonymity, and they resolve here in
+# memory, in microseconds, before generation. A note gives the canonical value and the user's
+# word; a few values whose SQL differs from the generic join also carry a hint, declared under
+# "sql_hints" in data/closed_vocabularies.json (hot-reloaded).
+
+_NOTE_KEY = re.compile(r"^([A-Za-z_]+?)(\d+)$")
+_STRING_FAMILIES = ("Status_name", "Serie_type", "Department_name")
+
+
+def _resolve_family(family: str, raw_value: Any) -> Any:
+    """Same dispatch as entity.plan_entity_resolutions, so a note never disagrees with the substitution."""
+    if family == "Movie_genre":
+        return resolve_movie_genre(raw_value)
+    if family == "Serie_genre":
+        return resolve_serie_genre(raw_value)
+    if family == "Technical_format":
+        return resolve_technical(raw_value)
+    if family == "Reception_label":
+        return resolve_reception_label(raw_value)
+    if family in WIKIPEDIA_FACT_ENTITIES:
+        return resolve_wikipedia_fact(family, raw_value)
+    if family in _STRING_FAMILIES:
+        return resolve(family, raw_value)
+    return None
+
+
+def _family_of(prefix: str) -> str | None:
+    if prefix in ("Movie_genre", "Serie_genre", "Technical_format", "Reception_label") or prefix in _STRING_FAMILIES:
+        return prefix
+    return prefix if prefix in WIKIPEDIA_FACT_ENTITIES else None
+
+
+def _hint_for(family: str, value_label: str, value_id: Any, word: str, placeholder: str) -> str:
+    """The first declared hint of the family whose value (label or id) and optional word pattern match."""
+    rules = (_ALIASES_RAW.get(family) or {}).get("sql_hints") or []
+    if not isinstance(rules, list):
+        return ""
+    label_norm = _normalize(str(value_label).replace("_", " "))
+    word_norm = _normalize(word)
+    for rule in rules:
+        if not isinstance(rule, dict) or not rule.get("hint"):
+            continue
+        target = rule.get("value")
+        if target is None:
+            continue
+        if _normalize(str(target).replace("_", " ")) != label_norm and str(target) != str(value_id):
+            continue
+        pattern = rule.get("word_pattern")
+        if pattern:
+            try:
+                if not re.search(pattern, word_norm):
+                    continue
+            except re.error:
+                continue
+        return str(rule["hint"]).replace("{placeholder}", placeholder)
+    return ""
+
+
+def placeholder_notes(entity_extraction: Any) -> list[dict[str, Any]]:
+    """One note per closed-vocabulary placeholder of the extraction that resolves.
+
+    Returns [{"placeholder", "family", "value", "id", "word", "hint"}] in extraction order;
+    an unresolved value gets no note (the resolver will leave it to the raw fallback anyway).
+    """
+    notes: list[dict[str, Any]] = []
+    if not isinstance(entity_extraction, dict):
+        return notes
+    for key, raw in entity_extraction.items():
+        if not isinstance(key, str):
+            continue
+        m = _NOTE_KEY.match(key)
+        if not m:
+            continue
+        family = _family_of(m.group(1))
+        if family is None:
+            continue
+        word = "" if raw is None else str(raw).strip()
+        if not word:
+            continue
+        try:
+            resolved = _resolve_family(family, word)
+        except Exception:
+            resolved = None
+        if resolved is None:
+            continue
+        if isinstance(resolved, int):
+            label = (_LABELS.get(family) or {}).get(resolved) or str(resolved)
+            value_id = resolved
+        else:
+            label = str(resolved)
+            value_id = None
+        placeholder = "{{" + key + "}}"
+        notes.append({
+            "placeholder": placeholder, "family": family, "value": label, "id": value_id,
+            "word": word, "hint": _hint_for(family, label, value_id, word, placeholder),
+        })
+    return notes
+
+
+def format_notes_for_prompt(notes: list[dict[str, Any]]) -> str:
+    """The block appended after the question in the text-to-SQL prompt ("" when no note)."""
+    if not notes:
+        return ""
+    lines = ["Placeholder values (resolved from the database before writing the SQL; keep the placeholders in the SQL as usual):"]
+    for n in notes:
+        ident = f" (id {n['id']})" if n.get("id") is not None else ""
+        line = f"- {n['placeholder']} = {n['family']} {n['value']}{ident}, user word \"{n['word']}\""
+        if n.get("hint"):
+            line += f". SQL: {n['hint']}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def notes_cache_suffix(notes: list[dict[str, Any]]) -> str:
+    """Suffix that keys the anonymized-question cache on the values ("" when no note).
+
+    The anonymized cache is looked up before generation with the anonymized text as key, so
+    without it the SQL written for "{{Technical_format1}}" = 3D would be served for black
+    and white. The user's word joins the key only when a hint depends on it.
+    """
+    if not notes:
+        return ""
+    parts = []
+    for n in notes:
+        token = f"{n['placeholder'].strip('{}')}={n['id'] if n.get('id') is not None else n['value']}"
+        if n.get("hint"):
+            token += "+hint"
+        parts.append(token)
+    return " [values: " + "; ".join(parts) + "]"
+
+
+def strip_notes_cache_suffix(question: Any) -> Any:
+    """The anonymized question without the cache suffix, as stored rows may carry it."""
+    if not isinstance(question, str):
+        return question
+    i = question.rfind(" [values: ")
+    return question[:i] if i >= 0 and question.endswith("]") else question

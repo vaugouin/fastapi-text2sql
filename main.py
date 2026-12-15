@@ -3602,6 +3602,11 @@ async def search_text2sql(
     offset = None
     input_text = None
     input_text_anonymized = None
+    # FASTAPI-TEXT2SQL-450: values of the closed-vocabulary placeholders, given to the SQL model
+    # (closed_vocab.placeholder_notes); empty until extraction succeeds.
+    placeholder_notes_list = []
+    placeholder_notes_block = ""
+    placeholder_notes_suffix = ""
     entity_extraction = None
     # FASTAPI-TEXT2SQL-300. Only honoured on the re-entry of the entity identification retry: a client
     # cannot use the field to skip extraction on a first pass.
@@ -4656,6 +4661,25 @@ async def search_text2sql(
             ))
             position_counter += 1
             input_text_anonymized = entity_extraction['question']
+            # FASTAPI-TEXT2SQL-450: resolve the closed-vocabulary placeholders now, in memory, so
+            # the SQL model knows which value each one holds ("{{Technical_format1}}" is black and
+            # white, "{{Department_name1}}" is Directing from the word "directors"). A failure here
+            # only drops the notes: the generation and the substitution run as before.
+            try:
+                placeholder_notes_list = closed_vocab.placeholder_notes(entity_extraction)
+                placeholder_notes_block = closed_vocab.format_notes_for_prompt(placeholder_notes_list)
+                placeholder_notes_suffix = closed_vocab.notes_cache_suffix(placeholder_notes_list)
+            except Exception as _notes_exc:
+                placeholder_notes_list, placeholder_notes_block, placeholder_notes_suffix = [], "", ""
+                print(f"Placeholder notes failed: {_notes_exc}")
+            if placeholder_notes_list:
+                messages.append(TextMessage(
+                    position=position_counter,
+                    text="Placeholder notes for Text2SQL (FASTAPI-TEXT2SQL-450): " + "; ".join(
+                        f"{n['placeholder']} = {n['value']}" + (" (with SQL hint)" if n.get("hint") else "")
+                        for n in placeholder_notes_list)
+                ))
+                position_counter += 1
             if entity_extraction.get("query_mode") == "descriptive_identification":
                 requires_complex_resolution = True
                 complex_resolution_code = "descriptive_identification"
@@ -4675,7 +4699,7 @@ async def search_text2sql(
             position_counter += 1
             cache_result_anonymized = sql_cache.search_sql_cache_by_question_text(
                 connection,
-                input_text_anonymized,
+                input_text_anonymized + placeholder_notes_suffix,
                 strapiversionformatted,
                 ui_language=request.ui_language,
                 is_anonymized=True,
@@ -4689,7 +4713,7 @@ async def search_text2sql(
                     text="Anonymized question cache hit used for SQL query."
                 ))
                 position_counter += 1
-                input_text_anonymized = cache_result_anonymized["question"]
+                input_text_anonymized = closed_vocab.strip_notes_cache_suffix(cache_result_anonymized["question"])
                 sql_query = cache_result_anonymized["sql_query"]
                 if cache_result_anonymized.get("used_raw_query_to_preserve_limit"):
                     messages.append(TextMessage(
@@ -4896,6 +4920,7 @@ async def search_text2sql(
             position_counter += 1
             json_content = await asyncio.to_thread(
                 t2s.f_text2sql, input_text_anonymized, strtext2sqlmodel, ui_language=request.ui_language,
+                placeholder_notes=placeholder_notes_block,
             )
             if not isinstance(json_content, dict):
                 json_content = {"error": str(json_content)}
@@ -4936,6 +4961,7 @@ async def search_text2sql(
                         t2s.f_text2sql,
                         input_text_anonymized, strtext2sqlmodel,
                         ui_language=request.ui_language, correction_hint=_bef_hint,
+                        placeholder_notes=placeholder_notes_block,
                     )
                     if (
                         isinstance(_bef_json, dict)
@@ -5175,6 +5201,7 @@ async def search_text2sql(
                         t2s.f_text2sql,
                         input_text_anonymized, strtext2sqlmodel,
                         ui_language=request.ui_language, correction_hint=_correction_hint,
+                        placeholder_notes=placeholder_notes_block,
                     )
                     if isinstance(json_content_retry, dict) and json_content_retry.get('sql_query'):
                         _retry_sql = json_content_retry.get('sql_query') or ""
@@ -6476,6 +6503,7 @@ async def search_text2sql(
                     t2s.f_text2sql,
                     input_text_anonymized, strtext2sqlmodel,
                     ui_language=request.ui_language, correction_hint=_regen_hint,
+                    placeholder_notes=placeholder_notes_block,
                 )
                 _regen_sql = ""
                 if isinstance(_regen_json, dict):
@@ -6902,7 +6930,7 @@ async def search_text2sql(
             position_counter += 1
             sql_cache.write_sql_cache_entry(
                 connection,
-                question=input_text_anonymized,
+                question=input_text_anonymized + placeholder_notes_suffix,
                 question_hashed=question_hash,
                 sql_query=sql_query_llm,
                 sql_processed=sql_query_anonymized_base,

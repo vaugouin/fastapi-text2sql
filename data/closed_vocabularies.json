@@ -94,8 +94,23 @@
       "créateur": "Creator",
       "createur": "Creator",
       "créateurs": "Creator",
-      "createurs": "Creator"
-    }
+      "createurs": "Creator",
+      "réalisatrice": "Directing",
+      "réalisatrices": "Directing",
+      "realisatrice": "Directing",
+      "realisatrices": "Directing",
+      "film director": "Directing",
+      "film directors": "Directing",
+      "movie director": "Directing",
+      "movie directors": "Directing"
+    },
+    "sql_hints": [
+      {
+        "value": "Directing",
+        "word_pattern": "^(the )?(film |movie )?(directors?|realisat(eur|eurs|rice|rices)|cineastes?)$",
+        "hint": "the word names the job, not the department. On a credit (T_WC_T2S_PERSON_MOVIE or T_WC_T2S_PERSON_SERIE), write CREW_JOB = 'Director' instead of CREW_DEPARTMENT = '{placeholder}': the department also holds assistant directors, second unit directors and script supervisors. When the question describes people by what they are known for, with no film or credit in it (\"Japanese directors\", \"directors born in the fifties\", \"directors who died in 1990\"), keep T_WC_T2S_PERSON.KNOWN_FOR_DEPARTMENT = '{placeholder}'."
+      }
+    ]
   },
   "Movie_genre": {
     "aliases": {
@@ -132,7 +147,13 @@
       "cartoon": "Animation",
       "cartoons": "Animation",
       "anime": "Animation"
-    }
+    },
+    "sql_hints": [
+      {
+        "value": "Documentary",
+        "hint": "the question asks for documentaries, so a person's cast credits keep the people appearing as themselves: no CAST_CHARACTER self-appearance exclusion on the credits of these films."
+      }
+    ]
   },
   "Serie_genre": {
     "aliases": {
@@ -320,8 +341,24 @@
       "2.76:1": "2.76",
       "2,76:1": "2.76",
       "2:76": "2.76",
-      "276:1": "2.76"
-    }
+      "276:1": "2.76",
+      "colors": "color_movie",
+      "colours": "color_movie",
+      "couleurs": "color_movie",
+      "en couleurs": "color_movie",
+      "in colour": "color_movie",
+      "colour film": "color_movie"
+    },
+    "sql_hints": [
+      {
+        "value": "black_and_white_movie",
+        "hint": "a film shot in black and white is T_WC_T2S_MOVIE.IS_BLACK_AND_WHITE = 1 AND T_WC_T2S_MOVIE.IS_COLOR = 0, not the technical join (technical 58 also holds colour films with black and white sequences: Oppenheimer, Parasite, Schindler's List). Only \"partly in black and white\", \"black and white sequences\", or black and white together with colour (\"both in colour and black and white\") is IS_BLACK_AND_WHITE = 1 AND IS_COLOR = 1. Drop the T_WC_T2S_MOVIE_TECHNICAL join for {placeholder}."
+      },
+      {
+        "value": "color_movie",
+        "hint": "a colour film is T_WC_T2S_MOVIE.IS_COLOR = 1, not the technical join. Colour together with black and white (\"both in colour and black and white\") is IS_COLOR = 1 AND IS_BLACK_AND_WHITE = 1. Drop the T_WC_T2S_MOVIE_TECHNICAL join for {placeholder}."
+      }
+    ]
   },
   "Reception_label": {
     "aliases": {
@@ -747,7 +784,13 @@
       "dialogue improvisé": "Improvised dialogue",
       "changé de réalisateur": "Director replaced",
       "changement de réalisateur en cours de production": "Director replaced"
-    }
+    },
+    "sql_hints": [
+      {
+        "value": "death_during_production",
+        "hint": "the label marks films. When the question asks who died while making the films of a collection or of a person, add the people credited on a film of it released in the year of their death or later, the death falling between the first and the last release (see \"Died while filming\"); the label alone is often missing."
+      }
+    ]
   },
   "Influence_relation": {
     "aliases": {

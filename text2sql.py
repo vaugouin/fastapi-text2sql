@@ -1202,7 +1202,7 @@ def _complex_question_temperature(model: str) -> float:
         return 1
     return 0
 
-def f_text2sql(user_question: str, strtext2sqlmodel: str, ui_language: str = "en", correction_hint: str = ""):
+def f_text2sql(user_question: str, strtext2sqlmodel: str, ui_language: str = "en", correction_hint: str = "", placeholder_notes: str = ""):
     """Convert natural language question to JSON using the LLM provider SDK.
 
     Args:
@@ -1212,6 +1212,10 @@ def f_text2sql(user_question: str, strtext2sqlmodel: str, ui_language: str = "en
         correction_hint (str): Optional corrective instruction appended to the prompt,
             used by the answer-entity guard to request a single targeted regeneration
             when the first query returned the wrong result entity.
+        placeholder_notes (str): Optional block naming the value of each closed-vocabulary
+            placeholder (closed_vocab.format_notes_for_prompt, FASTAPI-TEXT2SQL-450). It goes
+            right after the question, past the cache boundary of the prompt, so the cached
+            prefix is unchanged.
 
     Returns:
         str: The generated JSON
@@ -1223,7 +1227,8 @@ def f_text2sql(user_question: str, strtext2sqlmodel: str, ui_language: str = "en
 
     try:
         # text2sql_prompt_template holds data/text_to_sql.md, hot-reloaded by data_watcher
-        formatted_prompt = text2sql_prompt_template.replace("{user_question}", user_question)
+        question_block = user_question + ("\n\n" + placeholder_notes if placeholder_notes else "")
+        formatted_prompt = text2sql_prompt_template.replace("{user_question}", question_block)
         formatted_prompt = formatted_prompt.replace("{ui_language}", ui_language)
         if correction_hint:
             formatted_prompt = formatted_prompt + "\n\n" + correction_hint
