@@ -192,12 +192,73 @@ except KeyError as exc:
 # 4. main.py source ---------------------------------------------------------------------------
 src = (ROOT / "main.py").read_text(encoding="utf-8")
 check('embedding_model: Optional[str] = "default"' in src, "the request has an embedding_model field")
-check("strresultentitymodel, strembeddingmodel], strembeddingmodel=strembeddingmodel)" in src,
+check("strresultentitymodel, strembeddingmodel], strembeddingmodel=strembeddingdefaulted)" in src,
       "the key check covers the four text tasks and the embeddings, and knows which one is the embeddings")
 check('dictdetail["embeddings_need_one_of"] = arrembeddingsoneof' in src,
       "an Anthropic-only request is told the embeddings need an OpenAI or a Google key")
-check('_refuse_without_openai_key(connection, "identify the image", [strvisionmodel])' in src,
-      "the vision key check names the vision model")
+check('"identify the image", [strvisionmodel, strembeddingmodel],' in src,
+      "the vision key check names the vision model and the embeddings (no vision call that the search then refuses)")
+
+# 4b. The refusal itself, run from the source of main.py on each combination of keys.
+class FakeHTTPException(Exception):
+    def __init__(self, status_code, detail):
+        self.status_code, self.detail = status_code, detail
+
+
+class FakeConnection:
+    def close(self):
+        pass
+
+
+nsr = {"model_catalogue": mc, "openai_key": openai_key, "t2s": fake_t2s, "HTTPException": FakeHTTPException}
+fake_t2s.anthropic_api_key = "sk-ant-" + "s" * 40  # the server's key, which must never count
+fake_t2s.openrouter_api_key = ""
+for marker in ("_PROVIDER_ENV_KEYS = ", "def _missing_key_providers(", "def _refuse_without_openai_key("):
+    start = src.index(marker)
+    end = src.index("\n\n\n", start) if marker.startswith("def") else src.index("\n", start)
+    exec(src[start:end], nsr)
+
+
+def refusal(keys, models, emb_default=True):
+    openai_key.set_request_key(keys.get("openai", ""))
+    openai_key.set_provider_keys({p: k for p, k in keys.items() if p != "openai"})
+    emb = models[-1]
+    try:
+        nsr["_refuse_without_openai_key"](FakeConnection(), "answer", models, strembeddingmodel=emb if emb_default else "")
+        return None
+    except FakeHTTPException as exc:
+        return exc.detail
+
+
+def resolved(keys):
+    setp = {p for p in keys}
+    return [mc.default_for(t, setp) for t in ("entity_extraction", "text2sql", "complex", "result_entity", "embeddings")]
+
+
+for keys, label in (({"openai": KO}, "OpenAI only"), ({"google": KG}, "Google only"),
+                    ({"openai": KO, "google": KG}, "OpenAI + Google"), ({"google": KG, "anthropic": KA}, "Google + Anthropic"),
+                    ({"openai": KO, "google": KG, "anthropic": KA}, "all three")):
+    check(refusal(keys, resolved(keys)) is None, f"{label}, default fields: no refusal")
+d = refusal({"anthropic": KA}, resolved({"anthropic": KA}))
+check(d and d["error_code"] == "provider_key_required" and d["embeddings_need_one_of"] == ["google", "openai"]
+      and d["missing_providers"] == ["openai"], "Anthropic only: provider_key_required, embeddings need Google or OpenAI")
+d = refusal({"anthropic": KA}, ["claude-sonnet-5-5", "gpt-6-sol", "text-embedding-3-large"])
+check(d and "also need" in d["error"] and "X-OpenAI-Key" in d["error"], "Anthropic only with a GPT model: the message names that key too")
+d = refusal({"anthropic": KA}, ["claude-sonnet-5-5", "gemini-embedding-2"], emb_default=False)
+check(d and d["missing_providers"] == ["google"] and "embeddings_need_one_of" not in d,
+      "explicit Gemini embeddings, Anthropic key only: Google is missing, no one-of")
+check(refusal({"anthropic": KA, "google": KG}, ["claude-opus-5-5", "claude-haiku-5-5", "gemini-embedding-2"], emb_default=False) is None,
+      "Claude LLMs + Gemini embeddings with exactly the Anthropic and Google keys: accepted")
+d = refusal({"openai": KO}, ["claude-sonnet-5-5", "text-embedding-3-large"])
+check(d and d["error_code"] == "provider_key_required" and d["missing_providers"] == ["anthropic"],
+      "a Claude model with an OpenAI key only: Anthropic missing (the server key does not count)")
+d = refusal({}, resolved({}))
+check(d and d["error_code"] == "openai_key_required", "no key at all: openai_key_required, as today's clients expect")
+openai_key.set_request_key("")
+openai_key.set_provider_keys({})
+mcp_src = (ROOT / "mcp_auth.py").read_text(encoding="utf-8")
+check('MCP_OWNER_ANTHROPIC_KEY = os.getenv("MCP_OWNER_ANTHROPIC_KEY"' in mcp_src
+      and 'headers["X-Anthropic-Key"] = mcp_auth.MCP_OWNER_ANTHROPIC_KEY' in src, "MCP sql_search sends the owner's Anthropic key")
 check(src.count("key_providers=openai_key.request_providers(),") == 4, "every response says which providers' keys came")
 check('@app.get("/models"' in src, "GET /models exists")
 
