@@ -42,12 +42,17 @@ MIN_TOKENS = 4096
 _CHARS_PER_TOKEN = 4
 _RETRY_AFTER = 3600
 _TRANSIENT_RETRY_AFTER = 120
-_MAX_ENTRIES = 500
+_PRUNE_EVERY = 600
 
+# _guard covers every read and write of _registry and _failed (short sections, no network).
+# Creation is serialized per key by a fixed pool of striped locks: a pool never shrinks, so no
+# thread can be left holding a lock another thread has already replaced (review of #60), and
+# the memory stays bounded however many visitor keys come.
 _registry: dict = {}
 _failed: dict = {}
-_locks: dict = {}
 _guard = threading.Lock()
+_stripes = [threading.Lock() for _ in range(64)]
+_last_prune = [0.0]
 
 
 def supports(model: str) -> bool:
@@ -64,31 +69,37 @@ def _key(api_key: str, model: str, system_prompt: str, static_prefix: str) -> st
 
 
 def _lock_for(key: str) -> threading.Lock:
-    with _guard:
-        lock = _locks.get(key)
-        if lock is None:
-            lock = _locks[key] = threading.Lock()
-        return lock
+    return _stripes[int(hashlib.sha256(key.encode("utf-8")).hexdigest()[:8], 16) % len(_stripes)]
 
 
 def _prune(now: float) -> None:
+    """Drop expired caches and elapsed refusals, at most every _PRUNE_EVERY seconds."""
     with _guard:
-        if len(_registry) <= _MAX_ENTRIES:
+        if now - _last_prune[0] < _PRUNE_EVERY:
             return
+        _last_prune[0] = now
         for k in [k for k, v in _registry.items() if v["expires"] <= now]:
-            _registry.pop(k, None)
-            _locks.pop(k, None)
+            del _registry[k]
+        for k in [k for k, until in _failed.items() if until <= now]:
+            del _failed[k]
+
+
+def _is_failed(key: str, now: float) -> bool:
+    with _guard:
+        return _failed.get(key, 0) > now
 
 
 def _is_transient(err: Exception) -> bool:
+    """A server error, a network error or a rate limit (429): worth a retry in two minutes."""
     code = getattr(err, "code", None) or getattr(err, "status_code", None)
     try:
-        if code is not None and int(code) >= 500:
+        if code is not None and (int(code) >= 500 or int(code) == 429):
             return True
     except (TypeError, ValueError):
         pass
-    name = type(err).__name__
-    return any(s in name for s in ("Connection", "Timeout", "ServerError", "Unavailable"))
+    text = f"{type(err).__name__} {err}"
+    return any(s in text for s in ("Connection", "Timeout", "ServerError", "Unavailable",
+                                   "RESOURCE_EXHAUSTED", "429"))
 
 
 def get(client, genai_types, *, model: str, api_key: str, system_prompt: str,
@@ -107,11 +118,16 @@ def get(client, genai_types, *, model: str, api_key: str, system_prompt: str,
         return None, acct
     key = _key(api_key, model, system_prompt, static_prefix)
     now = time.time()
-    if _failed.get(key, 0) > now:
+    _prune(now)
+    if _is_failed(key, now):
         return None, acct
     with _lock_for(key):
         now = time.time()
-        entry = _registry.get(key)
+        # Checked again: the threads queued behind a refused creation must not each retry it.
+        if _is_failed(key, now):
+            return None, acct
+        with _guard:
+            entry = _registry.get(key)
         if entry and entry["expires"] - now > 60:
             if entry["expires"] - now < TTL_SECONDS / 2:
                 try:
@@ -125,7 +141,8 @@ def get(client, genai_types, *, model: str, api_key: str, system_prompt: str,
                 except Exception as err:
                     print(f"[gemini-cache][{label}] extending {entry['name']} failed "
                           f"({type(err).__name__}: {err}); creating a new one.")
-                    _registry.pop(key, None)
+                    with _guard:
+                        _registry.pop(key, None)
                     entry = None
             if entry:
                 acct["event"] = acct["event"] or "hit"
@@ -142,26 +159,33 @@ def get(client, genai_types, *, model: str, api_key: str, system_prompt: str,
                 ),
             )
         except Exception as err:
-            _failed[key] = now + (_TRANSIENT_RETRY_AFTER if _is_transient(err) else _RETRY_AFTER)
+            with _guard:
+                _failed[key] = now + (_TRANSIENT_RETRY_AFTER if _is_transient(err) else _RETRY_AFTER)
             print(f"[gemini-cache][{label}] creation refused on {model} "
                   f"({type(err).__name__}: {err}); plain calls for now.")
             return None, acct
         usage = getattr(cache, "usage_metadata", None)
         tokens = int(getattr(usage, "total_token_count", 0) or 0) or (
             (len(system_prompt) + len(static_prefix)) // _CHARS_PER_TOKEN)
-        _registry[key] = {"name": cache.name, "expires": now + TTL_SECONDS, "tokens": tokens}
+        with _guard:
+            _registry[key] = {"name": cache.name, "expires": now + TTL_SECONDS, "tokens": tokens}
         acct.update(write_tokens=tokens, storage_token_hours=tokens * TTL_SECONDS / 3600,
                     event="created")
         print(f"[gemini-cache][{label}] created {cache.name} on {model}: {tokens} tokens, "
               f"TTL {TTL_SECONDS} s.")
-    _prune(now)
     return cache.name, acct
 
 
 def forget(name: Optional[str]) -> None:
-    """Drop a cache the API no longer honours (expired, deleted): the next call recreates it."""
+    """Drop a cache a call was refused on, and pause its key for two minutes.
+
+    The pause matters: a cache refused for a reason that is not an expiry would otherwise be
+    recreated, written and stored for nothing, on every request (review of #60). An expired
+    cache costs two minutes of plain calls, then is recreated."""
     if not name:
         return
+    now = time.time()
     with _guard:
         for k in [k for k, v in _registry.items() if v["name"] == name]:
-            _registry.pop(k, None)
+            del _registry[k]
+            _failed[k] = now + _TRANSIENT_RETRY_AFTER

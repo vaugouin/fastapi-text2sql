@@ -16,6 +16,7 @@ What it proves, without a network call:
 Run: uv run --no-project checks/verif-gemini-cache.py
 """
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -128,10 +129,18 @@ gc._failed.clear()
 name, _ = get(c)
 gc.forget(name)
 check(not gc._registry, "forget() drops a cache Google no longer honours")
+created_before = len(c.caches.created)
+check(get(c)[0] is None and len(c.caches.created) == created_before,
+      "and pauses its key, so a cache refused for good is not recreated on every request")
+gc._failed.clear()
+gc._registry.clear()
+before = time.time()
+get(client(refuse=type("ClientError", (Exception,), {})("429 RESOURCE_EXHAUSTED")))
+check(max(gc._failed.values()) - before <= gc._TRANSIENT_RETRY_AFTER + 1, "a 429 is transient, not an hour off")
+check(len(gc._stripes) == 64 and not hasattr(gc, "_locks"), "a fixed pool of locks, never replaced")
 err = type("ServiceUnavailable", (Exception,), {})("503")
 gc._failed.clear()
 gc._registry.clear()
-import time  # noqa: E402
 before = time.time()
 get(client(refuse=err))
 key = next(iter(gc._failed))
