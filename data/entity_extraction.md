@@ -64,6 +64,7 @@ When the question has no verb and no filtering words and consists only of a name
 ### Person_name
 Names of actors, directors, writers, composers, creators, and other crew members.
 Examples: `Humphrey Bogart`, `Stanley Kubrick`, `Akira Kurosawa`, `Edith Head`
+A famous film person named by the surname alone (`Nolan's first film`, `les films de Kubrick`, `the best Tarantino movies`, `le dernier Gabin`) is extracted under the full name the question means: `Person_name1` = `Christopher Nolan`, `Stanley Kubrick`, `Quentin Tarantino`, `Jean Gabin`. The database matches names letter by letter, so a bare surname lands on whoever carries it exactly ("Nolan" found Rory Nolan, an actor with a small part in *The Dark Knight Rises*). Keep the surname as written only when no single famous film person is the obvious reading (`Johnson movies`).
 
 ### Movie_title
 Movie titles in any language.
