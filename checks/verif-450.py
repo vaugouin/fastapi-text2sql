@@ -61,6 +61,14 @@ for name, ok in [
     ("cache suffix differs by value", suffix != cv.notes_cache_suffix(cv.placeholder_notes({"Technical_format1": "Technicolor"}))),
     ("cache suffix strips back", cv.strip_notes_cache_suffix("Movies in {{Technical_format1}}" + suffix) == "Movies in {{Technical_format1}}"),
     ("no note, no suffix", cv.notes_cache_suffix([]) == ""),
+    ("role and name only: person-search hint",
+     "Persons query" in cv.placeholder_notes({"question": "{{Department_name1}} {{Person_name1}}", "Department_name1": "directeur de la photographie"})[0]["hint"]),
+    ("role and name only, reversed with a comma",
+     "Persons query" in cv.placeholder_notes({"question": "{{Person_name1}}, {{Department_name1}}", "Department_name1": "camera"})[0]["hint"]),
+    ("role and name only beats the Directing hint",
+     "Persons query" in cv.placeholder_notes({"question": "{{Department_name1}} {{Person_name1}}", "Department_name1": "directors"})[0]["hint"]),
+    ("films of a role and name keep no person hint",
+     not cv.placeholder_notes({"question": "Films of {{Department_name1}} {{Person_name1}}", "Department_name1": "camera"})[0]["hint"]),
     ("hint quotes the placeholder", "'{{Department_name1}}'" in cv.placeholder_notes({"Department_name1": "directors"})[0]["hint"]),
 ]:
     print(("OK  " if ok else "FAIL"), name)

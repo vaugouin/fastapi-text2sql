@@ -610,6 +610,31 @@ def _hint_for(family: str, value_label: str, value_id: Any, word: str, placehold
     return ""
 
 
+# A question that is only a role and a name ("Cinematographer Darius Khondji", "Directeur de la
+# photographie Darius Khondji", anonymized "{{Department_name1}} {{Person_name1}}") asks for the
+# person. The prompt says so, but the rule on a person named with no verb (their films, read through
+# KNOWN_FOR_DEPARTMENT) still won in French: on 2026-12-15 the French form listed his 46 Camera films
+# in 3 runs of 6 on violet with the prompt rule alone. The shape is fixed, so it is detected here and
+# the role's note carries the person-search instruction, which outranks any other hint of the value.
+_ROLE_NAME_ONLY = re.compile(
+    r"^\W*(?:\{\{(Department_name\d+)\}\}\W*\{\{Person_name\d+\}\}"
+    r"|\{\{Person_name\d+\}\}\W*\{\{(Department_name\d+)\}\})\W*$"
+)
+_ROLE_NAME_ONLY_HINT = (
+    "the question is only this role and a person's name, so it asks for the person: the Persons query "
+    "on PERSON_NAME alone, with no join to T_WC_T2S_PERSON_MOVIE and no department or job filter; "
+    "{placeholder} is left out of the SQL."
+)
+
+
+def _role_name_only_key(question: Any) -> str | None:
+    """The Department_name key when the anonymized question is only a role and a person, else None."""
+    if not isinstance(question, str):
+        return None
+    m = _ROLE_NAME_ONLY.match(question.strip())
+    return (m.group(1) or m.group(2)) if m else None
+
+
 def placeholder_notes(entity_extraction: Any) -> list[dict[str, Any]]:
     """One note per closed-vocabulary placeholder of the extraction that resolves.
 
@@ -648,6 +673,11 @@ def placeholder_notes(entity_extraction: Any) -> list[dict[str, Any]]:
             "placeholder": placeholder, "family": family, "value": label, "id": value_id,
             "word": word, "hint": _hint_for(family, label, value_id, word, placeholder),
         })
+    role_key = _role_name_only_key(entity_extraction.get("question"))
+    if role_key:
+        for n in notes:
+            if n["placeholder"] == "{{" + role_key + "}}":
+                n["hint"] = _ROLE_NAME_ONLY_HINT.replace("{placeholder}", n["placeholder"])
     return notes
 
 
