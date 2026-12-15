@@ -283,6 +283,9 @@ The API implements a sophisticated multi-stage pipeline to efficiently convert n
    # openai (default), gemini or openai+gemini: whether a failed embeddings search falls back
    # to the other provider (the model itself is chosen per request, field embedding_model)
    EMBEDDING_PROVIDER=openai
+   # Gemini explicit cache of the static prompt prefix, Gemini 3 models only (gemini_cache.py)
+   # GEMINI_EXPLICIT_CACHE=on
+   # GEMINI_CACHE_TTL_SECONDS=900
    
    # This instance's port, required (FASTAPI-TEXT2SQL-412): blue 8186, green 8187, violet 8188, brown 8189
    API_PORT=8186
@@ -400,7 +403,7 @@ Content-Type: application/json
 - `llm_model_complex` (optional, str, default: "default"): LLM model to use for entity identification (stronger-model retry)
 - `llm_model_result_entity` (optional, str, default: "default"): LLM model for the answer-entity classifier, which decides from the **original** question what kind of thing the returned rows should be. Before FASTAPI-TEXT2SQL-232 this task was reachable only through its module default, so it could be neither priced nor moved.
 - `llm_model_answer_single_value` (optional, str): **accepted and ignored since 2026-10-15** (FASTAPI-TEXT2SQL-331). It selected the model of the direct scalar answer, a branch that answered a single cell worth 0 from the model's memory instead of the database; that branch is removed, and a single cell worth 0 is returned as the database gave it. The field stays in the request model so older clients still validate.
-- `llm_model_vision` (optional, str, default: "default"): LLM that reads the image when `image_ref` is supplied, the sixth and last task of the pipeline (FASTAPI-TEXT2SQL-114). `"default"` resolves to **`gpt-6.2-sol`** since 2026-11-23 (`gpt-6-astra` before, the model the feature was designed and tried on): the vision campaign on 1.1.20 gave it 53/83 in English and in French, against 50 and 51 for `gpt-6-astra` and 53 and 51 for `gpt-6.2-astra`, at about a fifth of `gpt-6-astra`'s cost. Only the OpenAI families read images here (`gpt-4o`, the GPT-5.x line, `gpt-6-astra`); an Anthropic or Gemini name is refused with an explicit error rather than silently ignored.
+- `llm_model_vision` (optional, str, default: "default"): LLM that reads the image when `image_ref` is supplied, the sixth and last task of the pipeline (FASTAPI-TEXT2SQL-114). `"default"` resolves to **`gpt-6.2-sol`** since 2026-11-23 (`gpt-6-astra` before, the model the feature was designed and tried on): the vision campaign on 1.1.20 gave it 53/83 in English and in French, against 50 and 51 for `gpt-6-astra` and 53 and 51 for `gpt-6.2-astra`, at about a fifth of `gpt-6-astra`'s cost. The OpenAI families (`gpt-4o`, the GPT-5.x line, `gpt-6-astra`), Claude and, since 2026-12-14, Gemini (`gemini-*`, paid with `X-Google-Key`) read images; any other name is refused with an explicit error rather than silently ignored.
 - `image_ref` (optional, str): The bare filename returned by `POST /uploads/vision`. This is the picture-based search, and it is a **string**, not bytes: the deposit has its own route, so a search request stays JSON and one endpoint serves both modes. A request may legitimately carry **only** an image, with no `question` and no `question_hashed`. See the vision pre-stage in *Query Processing Pipeline* for what happens then, and `vision_evidence` in the response for what comes back.
 - `ui_language` (optional, str, default: `"en"`): Language code for the user-oriented `answer` field in the response. Only `"en"` (English) and `"fr"` (French) are supported; the value is normalized (case-insensitive, region/script subtags stripped, so `"fr-FR"` → `"fr"`) and any missing, empty, or unsupported value falls back to `"en"`. The answer is a plain-language sentence describing what the query returns, written in the specified language, with no table/column names or SQL details. This value is also used as part of the cache key, so the same question submitted with different `ui_language` values produces separate cache entries.
 - `complex_question_processing` (optional, bool, default: `false`): Controls whether the API is allowed to escalate to the stronger model when the primary pipeline fails. When `false` (the default), the API returns the raw error or empty result set directly to the caller without retrying. When `true`, the three automatic retry triggers are active:
@@ -448,13 +451,9 @@ Content-Type: application/json
     - `claude-haiku-4-5-20251001`
 
 - Google Gemini models
-  - Supported when the value starts with `gemini-`
-  - Examples:
-    - `gemini-2.5-flash`
-    - `gemini-1.5-pro`
-    - `gemini-1.5-flash`
-    - `gemini-1.0-pro`
-  - Gemini requests may also try fallback aliases such as `-latest` and a small set of known Gemini variants when the requested model name is not found.
+  - Supported when the value starts with `gemini-`; the current list and the defaults per task are served by `GET /models` (`model_catalogue.py`). Paid with the request's `X-Google-Key` only.
+  - A model name Google does not know fails like an unknown OpenAI name; there is no substitute model.
+  - **Explicit context cache (2026-12-15, `gemini_cache.py`).** On Gemini 3 models, the system prompt and the text before `<!--CACHE_BOUNDARY-->` are stored once with Google's `caches.create`, per visitor key, model and prompt version, and each call sends only what follows. Why: on the first Gemini campaign (gemini-3.8-flash, 2026-12-15), the implicit cache read 0 tokens on the 60,000-token text2sql prompt, and that prompt was 80 % of the cost of a question. A cache lives `GEMINI_CACHE_TTL_SECONDS` (900) and is extended once half has passed. Gemini 4 has no explicit caching (implicit only), and a prefix under Google's 4,096-token floor is not cached (`result_entity`, probably `vision`). `llm_usage` shows the creation as `cache_write_tokens` and the storage bought as `cache_storage_token_hours`, both priced in `llm_cost`. Check: `uv run --no-project checks/verif-gemini-cache.py`.
 
 - Google Gemma 4 direct
   - Supported when the value is exactly `gemma-4-google`

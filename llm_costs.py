@@ -64,15 +64,23 @@ PRICES = {
     "gemini-4-carbon": {"input": 4.00, "cached": 0.20, "cache_write": 4.00, "output": 20.00},
     "gemini-4-neon": {"input": 3.00, "cached": 0.15, "cache_write": 3.00, "output": 15.00},
     "gemini-4-hydrogen": {"input": 1.50, "cached": 0.075, "cache_write": 1.50, "output": 7.50},
-    "gemini-3.1-pro-preview": {"input": 2.00, "cached": 0.20, "cache_write": 2.00, "output": 12.00},
+    # storage_hour: explicit cache storage, $ per million tokens per hour (gemini_cache.py,
+    # Gemini 3 only). 3.8 and 3.6 Flash read verbatim 2026-12-15; 3.1 Pro and Flash-Lite from
+    # the same summary as above.
+    "gemini-3.1-pro-preview": {"input": 2.00, "cached": 0.20, "cache_write": 2.00, "output": 12.00,
+                               "storage_hour": 4.50},
     "gemini-3.8-flash": {"input": 0.75, "cached": 0.075, "cache_write": 0.75, "output": 3.75,
-                         "until": "2026-12-31",
-                         "after": {"input": 1.50, "cached": 0.15, "cache_write": 1.50, "output": 7.50}},
+                         "storage_hour": 0.50, "until": "2026-12-31",
+                         "after": {"input": 1.50, "cached": 0.15, "cache_write": 1.50, "output": 7.50,
+                                   "storage_hour": 1.00}},
     "gemini-3.6-flash": {"input": 0.75, "cached": 0.075, "cache_write": 0.75, "output": 3.75,
-                         "until": "2026-12-31",
-                         "after": {"input": 1.50, "cached": 0.15, "cache_write": 1.50, "output": 7.50}},
-    "gemini-3.5-flash-lite": {"input": 0.30, "cached": 0.03, "cache_write": 0.30, "output": 2.50},
-    "gemini-3.1-flash-lite": {"input": 0.25, "cached": 0.025, "cache_write": 0.25, "output": 1.50},
+                         "storage_hour": 0.50, "until": "2026-12-31",
+                         "after": {"input": 1.50, "cached": 0.15, "cache_write": 1.50, "output": 7.50,
+                                   "storage_hour": 1.00}},
+    "gemini-3.5-flash-lite": {"input": 0.30, "cached": 0.03, "cache_write": 0.30, "output": 2.50,
+                              "storage_hour": 1.00},
+    "gemini-3.1-flash-lite": {"input": 0.25, "cached": 0.025, "cache_write": 0.25, "output": 1.50,
+                              "storage_hour": 1.00},
     "gemini-embedding-2": {"input": 0.20, "cached": 0.20, "cache_write": 0.20, "output": 0.0},
 }
 
@@ -146,6 +154,8 @@ def task_cost_usd(entry: dict) -> Optional[float]:
             + (write - write_1h) * price["cache_write"]
             + write_1h * price["input"] * CACHE_WRITE_1H_FACTOR
             + output * price["output"]) / 1_000_000
+    # Gemini explicit cache storage bought by this request (gemini_cache.py): token-hours.
+    cost += float(entry.get("cache_storage_token_hours") or 0) * price.get("storage_hour", 0) / 1_000_000
     tiers = str(entry.get("service_tier") or "")
     if "ultrafast" in tiers.split(","):
         cost *= ULTRAFAST_FACTOR

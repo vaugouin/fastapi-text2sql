@@ -12,6 +12,7 @@ import time
 from typing import Optional
 
 import data_watcher
+import gemini_cache
 import json_guardrails
 import llm_costs
 import logs
@@ -325,15 +326,19 @@ def snapshot_llm_usage() -> Optional[dict]:
 
 def _record_llm_usage(label: str, model_norm: str, *, prompt_tokens=0, cached_tokens=0,
                       completion_tokens=0, reasoning_tokens=0, cache_write_tokens=0,
-                      cache_write_1h_tokens=0) -> None:
-    """Add one call's usage to the request accumulator; a no-op outside a request."""
+                      cache_write_1h_tokens=0, cache_storage_token_hours=0.0,
+                      count_call=True) -> None:
+    """Add one call's usage to the request accumulator; a no-op outside a request.
+
+    count_call=False adds tokens without a call: a Gemini cache creation, billed apart from
+    the generate_content call that follows it (gemini_cache.py)."""
     usage = _llm_usage.get()
     if usage is None:
         return
     with _llm_usage_lock:
         _add_llm_usage(usage, label, model_norm, prompt_tokens, cached_tokens,
                        completion_tokens, reasoning_tokens, cache_write_tokens,
-                       cache_write_1h_tokens)
+                       cache_write_1h_tokens, cache_storage_token_hours, count_call)
 
 
 def _new_llm_usage_entry(model_norm: str) -> dict:
@@ -345,13 +350,15 @@ def _new_llm_usage_entry(model_norm: str) -> dict:
 
 def _add_llm_usage(usage, label, model_norm, prompt_tokens, cached_tokens,
                    completion_tokens, reasoning_tokens, cache_write_tokens=0,
-                   cache_write_1h_tokens=0) -> None:
+                   cache_write_1h_tokens=0, cache_storage_token_hours=0.0,
+                   count_call=True) -> None:
     entry = usage.setdefault(label, _new_llm_usage_entry(model_norm))
     if model_norm not in str(entry["model"]).split(","):
         # One label, two models: only the Gemini fallback chain can do that. Say so rather
         # than attribute the second model's tokens to the first.
         entry["model"] = f"{entry['model']},{model_norm}"
-    entry["calls"] += 1
+    if count_call:
+        entry["calls"] += 1
     entry["prompt_tokens"] += int(prompt_tokens or 0)
     entry["cached_tokens"] += int(cached_tokens or 0)
     entry["completion_tokens"] += int(completion_tokens or 0)
@@ -361,6 +368,10 @@ def _add_llm_usage(usage, label, model_norm, prompt_tokens, cached_tokens,
         # Only Anthropic writes to a 1-hour cache; the key stays absent elsewhere.
         entry["cache_write_1h_tokens"] = (entry.get("cache_write_1h_tokens", 0)
                                           + int(cache_write_1h_tokens))
+    if cache_storage_token_hours:
+        # Only a Gemini explicit cache bills storage; the key stays absent elsewhere.
+        entry["cache_storage_token_hours"] = round(
+            entry.get("cache_storage_token_hours", 0.0) + float(cache_storage_token_hours), 3)
 
 
 # TEXT2SQL-EVAL-002 (2026-10-18). OpenAI Flex processing, asked per request by the evaluator
@@ -723,12 +734,11 @@ def _log_anthropic_cache_usage(message, *, model_norm: str, label: str = "text2s
 
 
 def _log_gemini_cache_usage(response, *, model_norm: str, label: str = "text2sql") -> None:
-    """Log Gemini implicit prompt-cache stats for a generate_content call.
+    """Log Gemini prompt-cache stats for a generate_content call.
 
-    Implicit caching is automatic on Gemini 2.x (prefix-based, like OpenAI); the
-    hit shows up as ``usage_metadata.cached_content_token_count > 0``.
-    ``prompt_token_count`` is the full (effective) prompt size including any
-    cached content. Explicit ``CachedContent`` is not used here.
+    A hit, implicit or from the explicit cache of gemini_cache.py, shows up as
+    ``usage_metadata.cached_content_token_count > 0``. ``prompt_token_count`` is the full
+    (effective) prompt size including any cached content.
     """
     try:
         usage = getattr(response, "usage_metadata", None)
@@ -1014,6 +1024,60 @@ def _as_responses_api_kwargs(sampling_kwargs: dict) -> dict:
     return out
 
 
+def _gemini_generate(client, *, model_norm: str, api_key: str, system_prompt: str,
+                     user_prompt: str, cache_label: str, temperature: float,
+                     image_part=None, response_mime_type: Optional[str] = None):
+    """One generate_content call, through the explicit cache when it can serve (gemini_cache.py).
+
+    With a cache, the system prompt and the text before <!--CACHE_BOUNDARY--> live in the cache
+    and the call sends only what follows (and the image, for vision); Google refuses a
+    system_instruction next to cached_content, so it is left out of the config. Without one
+    (Gemini 4, prefix under Google's 4,096-token floor, no boundary, creation refused), the call
+    is the plain one, prefix first so implicit caching can still match. A call refused on its
+    cache (expired or deleted on Google's side) forgets it and is sent once more without it.
+    """
+    strcachename = None
+    if CACHE_BOUNDARY_MARKER in user_prompt:
+        static_prefix, dynamic_suffix = user_prompt.split(CACHE_BOUNDARY_MARKER, 1)
+        dynamic_suffix = dynamic_suffix.replace(CACHE_BOUNDARY_MARKER, "")
+        strcachename, acct = gemini_cache.get(client, genai_types, model=model_norm, api_key=api_key,
+                                              system_prompt=system_prompt, static_prefix=static_prefix,
+                                              label=cache_label)
+        if acct["write_tokens"] or acct["storage_token_hours"]:
+            _record_llm_usage(cache_label, model_norm, prompt_tokens=acct["write_tokens"],
+                              cache_write_tokens=acct["write_tokens"],
+                              cache_storage_token_hours=acct["storage_token_hours"], count_call=False)
+        if acct["event"]:
+            _record_prompt_cache_event(f"Gemini explicit cache ({cache_label}): {acct['event']}, "
+                                       f"model={model_norm}, TTL {gemini_cache.TTL_SECONDS} s.")
+    if strcachename:
+        contents = ([image_part] if image_part is not None else []) + [dynamic_suffix]
+        try:
+            res = client.models.generate_content(
+                model=model_norm, contents=contents,
+                config=genai_types.GenerateContentConfig(
+                    temperature=temperature, cached_content=strcachename,
+                    response_mime_type=response_mime_type))
+            _log_gemini_cache_usage(res, model_norm=model_norm, label=cache_label)
+            return res
+        except Exception as cache_err:
+            strerr = f"{type(cache_err).__name__}: {cache_err}"
+            if not any(s in strerr.lower() for s in ("cachedcontent", "cached_content", "cached content", "not_found", "404", "permission")):
+                raise
+            print(f"[gemini-cache][{cache_label}] call refused on {strcachename} ({strerr}); "
+                  "forgotten, sent without the cache.")
+            gemini_cache.forget(strcachename)
+    user_prompt_plain = user_prompt.replace(CACHE_BOUNDARY_MARKER, "")
+    contents = ([image_part] if image_part is not None else []) + [user_prompt_plain]
+    res = client.models.generate_content(
+        model=model_norm, contents=contents,
+        config=genai_types.GenerateContentConfig(
+            temperature=temperature, system_instruction=system_prompt,
+            response_mime_type=response_mime_type))
+    _log_gemini_cache_usage(res, model_norm=model_norm, label=cache_label)
+    return res
+
+
 def _call_chat_llm(*, model: str, system_prompt: str, user_prompt: str, temperature: float,
                    cache_label: str = "text2sql", reasoning_effort: Optional[str] = None) -> str:
     """Call the selected LLM and return raw text content.
@@ -1170,16 +1234,9 @@ def _call_chat_llm(*, model: str, system_prompt: str, user_prompt: str, temperat
         # "<model>-latest", then gemini-2.5-flash and the 1.5 / 1.0 line, all retired or rerouted
         # by Google; a campaign on one Gemini model could be answered by another without anyone
         # seeing it. A model name that does not exist now fails like it does at OpenAI.
-        config = genai_types.GenerateContentConfig(
-            temperature=temperature,
-            system_instruction=system_prompt,
-        )
-        res = client.models.generate_content(
-            model=model_norm,
-            contents=user_prompt_plain,
-            config=config,
-        )
-        _log_gemini_cache_usage(res, model_norm=model_norm, label=cache_label)
+        res = _gemini_generate(client, model_norm=model_norm, api_key=strgooglekey,
+                               system_prompt=system_prompt, user_prompt=user_prompt,
+                               cache_label=cache_label, temperature=temperature)
         if getattr(res, "text", None):
             return res.text
         raise RuntimeError("No text in Google GenAI API response")
@@ -2692,17 +2749,11 @@ def _call_vision_llm_gemini(*, model_norm: str, system_prompt: str, user_prompt:
     if not strgooglekey:
         raise RuntimeError(f"No Google key on this request (header {openai_key.PROVIDER_HEADERS['google']}).")
     client = genai.Client(api_key=strgooglekey)
-    res = client.models.generate_content(
-        model=model_norm,
-        contents=[genai_types.Part.from_bytes(data=imagebytes, mime_type=media_type),
-                  user_prompt.replace(CACHE_BOUNDARY_MARKER, "")],
-        config=genai_types.GenerateContentConfig(
-            temperature=0,
-            system_instruction=system_prompt,
-            response_mime_type="application/json",
-        ),
-    )
-    _log_gemini_cache_usage(res, model_norm=model_norm, label=cache_label)
+    res = _gemini_generate(client, model_norm=model_norm, api_key=strgooglekey,
+                           system_prompt=system_prompt, user_prompt=user_prompt,
+                           cache_label=cache_label, temperature=0,
+                           image_part=genai_types.Part.from_bytes(data=imagebytes, mime_type=media_type),
+                           response_mime_type="application/json")
     if getattr(res, "text", None):
         return res.text
     raise RuntimeError("No text in Google GenAI API response")
