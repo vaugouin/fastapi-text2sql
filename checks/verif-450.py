@@ -25,7 +25,7 @@ cv._CANONICAL.update({
 cv._LABELS.update({
     "Technical_format": {58: "black_and_white_movie", 57: "color_movie", 4: "technicolor"},
     "Movie_genre": {99: "Documentary", 37: "Western"},
-    "Production_label": {8: "death_during_production"},
+    "Production_label": {8: "death_on_set"},
 })
 
 failures = []
@@ -53,7 +53,7 @@ check("Documentary genre: hint", {"question": "q", "Movie_genre1": "documentary"
       [("{{Movie_genre1}}", "Documentary", True)])
 check("Western genre: note only", {"question": "q", "Movie_genre1": "western"}, [("{{Movie_genre1}}", "Western", False)])
 check("death during production: hint", {"question": "q", "Production_label1": "death during production"},
-      [("{{Production_label1}}", "death_during_production", True)])
+      [("{{Production_label1}}", "death_on_set", True)])
 check("names are never noted", {"question": "q", "Person_name1": "Tom Hanks", "Movie_title1": "Big"}, [])
 
 suffix = cv.notes_cache_suffix(cv.placeholder_notes({"Technical_format1": "black and white movie"}))

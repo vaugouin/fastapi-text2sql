@@ -787,7 +787,7 @@
     },
     "sql_hints": [
       {
-        "value": "death_during_production",
+        "value": "death_on_set",
         "hint": "the label marks films. When the question asks who died while making the films of a collection or of a person, add the people credited on a film of it released in the year of their death or later, the death falling between the first and the last release (see \"Died while filming\"); the label alone is often missing."
       }
     ]
