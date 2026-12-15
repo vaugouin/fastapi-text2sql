@@ -104,6 +104,25 @@ it and with a curly apostrophe, which is the spelling the rescue exists for. The
 printed at the end gives, per type and class, accepted, rejected, rescued and accepted on another
 title: the bar of the ticket is zero more negatives accepted after than before.
 
+EMBEDDINGS MODEL (PROVIDER-INDEP-004)
+Every `min_fuzz_ratio` of an embeddings strategy was measured on the neighbours returned by
+OpenAI's text-embedding-3-large. The ratio itself does not depend on the model, but the neighbour
+it is computed on does: gemini-embedding-2 at 768 dimensions searches the `<name>_gemini768` copies
+and can return another candidate, so the cut has to be measured again rather than assumed.
+`--embedding-model` picks which one the resolver searches with, on the same corpus (the seed is
+fixed), so the two reports compare case by case:
+  uv run checks/bench-entity-resolution.py --embedding-model text-embedding-3-large
+  uv run checks/bench-entity-resolution.py --embedding-model gemini-embedding-2
+The second writes to checks/data/bench-entity-resolution-gemini-embedding-2.json unless --out is given.
+
+Since the API holds no provider key of its own (each request brings it), the bench installs the
+key of the chosen model as the request key: OPENAI_API_KEY or GOOGLE_API_KEY, read from the
+environment or the repository .env. Only that key is installed, so a stray call to the other
+provider fails instead of being paid. A collection with no copy for the chosen model, or a failed
+query, returns no candidate WITHOUT raising (that is the API's behaviour, so a question still gets
+an answer): a bench run that way would report false rejections, so the run counts every failed
+search and prints them, and refuses Gemini outright when no Gemini copy is loaded.
+
 Reads DB_*, CHROMADB_* and the LLM keys from the repository .env, like the rest of the stack.
 """
 import argparse
@@ -966,6 +985,56 @@ def outcomes(cases):
     return {f"{t}|{k}": dict(v) for (t, k), v in table.items()}
 
 
+EMBEDDING_MODELS = ("text-embedding-3-large", "gemini-embedding-2")
+
+
+def install_embedding_model(api, strmodel):
+    """Make the resolver search with strmodel, paid with its key from the environment.
+
+    Returns the collections that have no copy for that model: their embeddings strategy returns
+    no candidate, so their cases measure nothing about the model and the caller must say so.
+    """
+    import gemini_embeddings
+    import openai_key
+    import text2sql as t2s
+
+    strprovider = gemini_embeddings.PROVIDER_BY_MODEL[strmodel]
+    strenv = "OPENAI_API_KEY" if strprovider == "openai" else "GOOGLE_API_KEY"
+    strkey = (os.getenv(strenv) or "").strip()
+    if not openai_key.is_well_formed(strkey):
+        sys.exit(f"{strenv} is missing or malformed: the {strmodel} searches could not be paid, "
+                 f"and every embeddings strategy would silently return no candidate.")
+    # Only the chosen provider's key: a call to the other one then fails instead of being billed.
+    openai_key.set_request_key(strkey if strprovider == "openai" else "")
+    openai_key.set_provider_keys({"google": strkey} if strprovider == "google" else {})
+    gemini_embeddings.set_request_provider(strprovider)
+    # The accumulator records the embeddings calls and, above all, the failed searches, which the
+    # RoutedCollection otherwise only prints.
+    t2s.reset_llm_usage()
+
+    arrnames = sorted(api.CHROMADB_COLLECTIONS_BY_NAME)
+    if strprovider == "openai":
+        return []
+    arrmissing = [n for n in arrnames if n not in set(api.GEMINI_EMBEDDING_COPIES)]
+    if len(arrmissing) == len(arrnames):
+        sys.exit("No <name>_gemini768 copy is loaded (see the [startup] lines above): nothing to measure.")
+    return arrmissing
+
+
+def embedding_summary(strmodel, arrmissing):
+    """Calls, estimated tokens and failed searches of the run, per collection."""
+    import text2sql as t2s
+
+    usage = t2s._embedding_usage.get() or {}
+    failures = collections.Counter(f.get("collection") for f in usage.get("failures") or [])
+    reasons = {}
+    for failure in usage.get("failures") or []:
+        reasons.setdefault(failure.get("collection"), failure.get("reason"))
+    return {"model": strmodel, "calls": usage.get("calls", 0), "prompt_tokens": usage.get("prompt_tokens", 0),
+            "collections_without_copy": arrmissing,
+            "failed_searches": dict(failures), "first_failure_reason": reasons}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--limit-per-type", type=int, default=40,
@@ -980,11 +1049,19 @@ def main():
                         help="values drawn from each resolver's own table (0 = off). The surest "
                              "positives there are, and the only cure for a type nobody asks about: "
                              "Network_name shows 7 distinct values across 24040 archived requests")
-    parser.add_argument("--out", default=os.path.join(REPO, "checks/data/bench-entity-resolution.json"))
+    parser.add_argument("--out", default=None,
+                        help="default checks/data/bench-entity-resolution.json, with -gemini-embedding-2 "
+                             "before .json for that model")
+    parser.add_argument("--embedding-model", choices=EMBEDDING_MODELS, default=EMBEDDING_MODELS[0],
+                        help="the model the embeddings strategies search with (PROVIDER-INDEP-004). "
+                             "Default text-embedding-3-large, the one today's thresholds were measured on")
     parser.add_argument("--no-rescue", action="store_true",
                         help="measure without the typographic rescue (FASTAPI-TEXT2SQL-309): the 'before' "
                              "of a before/after, on the same deployed code and the same corpus")
     args = parser.parse_args()
+    if args.out is None:
+        strsuffix = "" if args.embedding_model == EMBEDDING_MODELS[0] else "-" + args.embedding_model
+        args.out = os.path.join(REPO, "checks/data/bench-entity-resolution%s.json" % strsuffix)
 
     types_filter = [t.strip() for t in args.types.split(",") if t.strip()]
 
@@ -1034,6 +1111,11 @@ def main():
             import main as api  # module-level startup connects ChromaDB and loads the collections
         if connection is None:
             connection = get_db_connection()
+        arrmissing = install_embedding_model(api, args.embedding_model)
+        print("Modele d'embeddings : %s" % args.embedding_model)
+        if arrmissing:
+            print("SANS COPIE pour ce modele, aucun candidat par embeddings (cas a ne pas lire) : "
+                  + ", ".join(arrmissing))
         if args.no_rescue:
             import entity
             for entry in entity.ENTITY_RESOLUTION_CONFIG:
@@ -1047,9 +1129,18 @@ def main():
                 connection.close()
             except Exception:
                 pass
+        embeddings = embedding_summary(args.embedding_model, arrmissing)
         payload = {"cases": cases, "suspects": suspects, "weakly_grounded": weak,
                    "report": report(cases), "outcomes": outcomes(cases),
-                   "rescue": not args.no_rescue}
+                   "rescue": not args.no_rescue, "embedding_model": args.embedding_model,
+                   "embeddings": embeddings}
+        print("\nEmbeddings %s : %d appels, ~%d jetons" % (
+            args.embedding_model, embeddings["calls"], embeddings["prompt_tokens"]))
+        if embeddings["failed_searches"]:
+            # A failed search looks like a rejection in the report: say it loudly, per collection.
+            print("ATTENTION, recherches echouees (comptees comme rejets dans le rapport) :")
+            for strname, intcount in sorted(embeddings["failed_searches"].items()):
+                print("  %-20s %5d  %s" % (strname, intcount, embeddings["first_failure_reason"].get(strname, "")))
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with io.open(args.out, "w", encoding="utf-8", newline="\n") as handle:
