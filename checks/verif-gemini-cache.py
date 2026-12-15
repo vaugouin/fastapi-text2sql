@@ -122,9 +122,15 @@ check(not any(KEY_A in k or KEY_B in k for k in gc._registry), "the registry hol
 gc._registry.clear()
 gc._failed.clear()
 c = client(refuse=ValueError("400 INVALID_ARGUMENT: too few tokens"))
-check(get(c)[0] is None, "a refused creation falls back to the plain call")
+name, acct = get(c)
+check(name is None, "a refused creation falls back to the plain call")
+check("creation refused" in acct["event"] and "too few tokens" in acct["event"],
+      "the refusal and Google's reason reach the request log (event), not only stdout")
 c.caches.refuse = None
-check(get(c)[0] is None and not c.caches.created, "and is not retried within the hour")
+name, acct = get(c)
+check(name is None and not c.caches.created, "and is not retried within the hour")
+check(acct["event"].startswith("paused") and "too few tokens" in acct["event"],
+      "a paused call says why in the request log")
 gc._failed.clear()
 name, _ = get(c)
 gc.forget(name)
@@ -167,6 +173,10 @@ cached_call = body.split("if strcachename:", 1)[1].split("except", 1)[0]
 check("system_instruction" not in cached_call and "cached_content=strcachename" in cached_call,
       "a cached call carries cached_content and no system_instruction")
 check("import gemini_cache" in src, "text2sql imports gemini_cache")
+check(gc.API_VERSION == "v1beta", "the cache path talks to v1beta (v1 has no cachedContents: 404)")
+check("api_version=gemini_cache.API_VERSION" in body and "cache_client.models.generate_content" in body
+      and "gemini_cache.get(cache_client" in body,
+      "creation, extension and the cached call all go through the v1beta client")
 
 print()
 print("All checks passed" if not failures else f"{len(failures)} check(s) FAILED")

@@ -1037,10 +1037,13 @@ def _gemini_generate(client, *, model_norm: str, api_key: str, system_prompt: st
     cache (expired or deleted on Google's side) forgets it and is sent once more without it.
     """
     strcachename = None
-    if CACHE_BOUNDARY_MARKER in user_prompt:
+    if CACHE_BOUNDARY_MARKER in user_prompt and gemini_cache.supports(model_norm):
         static_prefix, dynamic_suffix = user_prompt.split(CACHE_BOUNDARY_MARKER, 1)
         dynamic_suffix = dynamic_suffix.replace(CACHE_BOUNDARY_MARKER, "")
-        strcachename, acct = gemini_cache.get(client, genai_types, model=model_norm, api_key=api_key,
+        # Cache path on v1beta: the SDK's default v1 has no cachedContents (gemini_cache.API_VERSION).
+        cache_client = genai.Client(api_key=api_key,
+                                    http_options=genai_types.HttpOptions(api_version=gemini_cache.API_VERSION))
+        strcachename, acct = gemini_cache.get(cache_client, genai_types, model=model_norm, api_key=api_key,
                                               system_prompt=system_prompt, static_prefix=static_prefix,
                                               label=cache_label)
         if acct["write_tokens"] or acct["storage_token_hours"]:
@@ -1053,7 +1056,7 @@ def _gemini_generate(client, *, model_norm: str, api_key: str, system_prompt: st
     if strcachename:
         contents = ([image_part] if image_part is not None else []) + [dynamic_suffix]
         try:
-            res = client.models.generate_content(
+            res = cache_client.models.generate_content(
                 model=model_norm, contents=contents,
                 config=genai_types.GenerateContentConfig(
                     temperature=temperature, cached_content=strcachename,
