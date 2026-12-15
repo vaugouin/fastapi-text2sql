@@ -1,0 +1,28 @@
+-- cache-census-450.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-15 14:56:42 +0100
+--
++---------------+---------------+-----------------+------------------+----------------------------+-----------+
+| IS_ANONYMIZED | Q_PLACEHOLDER | SQL_PLACEHOLDER | SQL_COLOUR_FLAGS | NAMED_TITLE_CAST_EXCLUSION | LIVE_ROWS |
++---------------+---------------+-----------------+------------------+----------------------------+-----------+
+|             0 |             0 |             224 |                0 |                         63 |      2398 |
+|             1 |           231 |             223 |                0 |                         62 |      1998 |
++---------------+---------------+-----------------+------------------+----------------------------+-----------+
++--------+---------------+--------------------------------------------------------------------------------------------+--------------------------------------------------------------+
+| ID_ROW | IS_ANONYMIZED | QUESTION                                                                                   | SQL_START                                                    |
++--------+---------------+--------------------------------------------------------------------------------------------+--------------------------------------------------------------+
+|  39726 |             1 | Quels films de {{Person_name1}} {{Influence_relation1}} à d'autres films ?                 | SELECT DISTINCT m.ID_MOVIE, m.MOVIE_TITLE, m.DAT_RELEASE, m. |
+|  39725 |             0 | Quels films de Quentin Tarantino font référence à d'autres films ?                         | SELECT DISTINCT m.ID_MOVIE, m.MOVIE_TITLE, m.DAT_RELEASE, m. |
+|  39724 |             1 | Quels films des années 1970 ont des {{Production_label1}} ?                                | SELECT DISTINCT T_WC_T2S_MOVIE.ID_MOVIE, T_WC_T2S_MOVIE.MOVI |
+|  39723 |             0 | Quels films des années 1970 ont des dialogues en grande partie improvisés ?                | SELECT DISTINCT T_WC_T2S_MOVIE.ID_MOVIE, T_WC_T2S_MOVIE.MOVI |
+|  39720 |             1 | Combien de films sont restés {{Production_label1}} ?                                       | SELECT COUNT(DISTINCT mpl.ID_MOVIE) AS MOVIE_COUNT FROM T_WC |
+|  39719 |             0 | Combien de films sont restés bloqués des années en développement ?                         | SELECT COUNT(DISTINCT mpl.ID_MOVIE) AS MOVIE_COUNT FROM T_WC |
+|  39718 |             1 | Quels films ont {{Production_label1}} en cours de production ?                             | SELECT DISTINCT m.ID_MOVIE, m.MOVIE_TITLE, m.DAT_RELEASE, m. |
+|  39717 |             0 | Quels films ont changé de réalisateur en cours de production ?                             | SELECT DISTINCT m.ID_MOVIE, m.MOVIE_TITLE, m.DAT_RELEASE, m. |
+|  39557 |             1 | Show all {{Movie_genre1}} movies produced between 1950 and 1975.                           | SELECT DISTINCT T_WC_T2S_MOVIE.ID_MOVIE, T_WC_T2S_MOVIE.MOVI |
+|  39556 |             0 | Show all Western movies produced between 1950 and 1975.                                    | SELECT DISTINCT T_WC_T2S_MOVIE.ID_MOVIE, T_WC_T2S_MOVIE.MOVI |
+|  39531 |             1 | Which movies from 1975 have a female {{Department_name1}}?                                 | SELECT DISTINCT T_WC_T2S_MOVIE.ID_MOVIE, T_WC_T2S_MOVIE.MOVI |
+|  39530 |             0 | Which movies from 1975 have a female director?                                             | SELECT DISTINCT T_WC_T2S_MOVIE.ID_MOVIE, T_WC_T2S_MOVIE.MOVI |
+|  39329 |             1 | List {{Serie_type1}}                                                                       | SELECT DISTINCT T_WC_T2S_SERIE.ID_SERIE, T_WC_T2S_SERIE.SERI |
+|  39328 |             0 | List miniseries                                                                            | SELECT DISTINCT T_WC_T2S_SERIE.ID_SERIE, T_WC_T2S_SERIE.SERI |
+|  39267 |             0 | What is the gender split of the directors of the films on the Sight &amp; Sound 2022 list? | SELECT DISTINCT T_WC_T2S_PERSON.GENDER, COUNT(DISTINCT T_WC_ |
++--------+---------------+--------------------------------------------------------------------------------------------+--------------------------------------------------------------+
