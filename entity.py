@@ -11,6 +11,7 @@ from rapidfuzz import fuzz
 import rapidfuzz_query
 import title_lexicon
 import text2sql as t2s
+import gemini_embeddings
 import data_watcher
 import json_guardrails
 import closed_vocab
@@ -24,6 +25,26 @@ _YEAR_PREFIX_BY_TITLE_PREFIX = {
     "Movie_title": "Release_year",
     "Serie_title": "First_air_year",
 }
+
+
+def _embedding_min_fuzz_ratio(search_cfg: dict):
+    """Confidence gate of an embeddings strategy, for the model that searched this request.
+
+    `min_fuzz_ratio` scores the label of the returned neighbour, not a vector distance, so the
+    score itself is model-free; but the neighbour is not. On the same 3,550 cases (bench of
+    2026-12-15), gemini-embedding-2 returns short generic labels for topics ("trio" for "Alex
+    trilogy", "film" for "IMDb Top 250") and wants 80 to 85.7 there, where text-embedding-3-large
+    wants 72.7 to 75; for locations the two move in opposite directions (62.5 to 66.7 against
+    73.7 to 80). `min_fuzz_ratio_by_embedding` maps a model name to its own threshold; a model
+    it does not name keeps `min_fuzz_ratio`. The request's model is the one that answered: since
+    2026-12-15 a failed search is never retried with the other model.
+    """
+    by_model = search_cfg.get("min_fuzz_ratio_by_embedding") or {}
+    if by_model:
+        strmodel = gemini_embeddings.MODEL_BY_PROVIDER.get(gemini_embeddings.request_provider())
+        if strmodel in by_model:
+            return by_model[strmodel]
+    return search_cfg.get("min_fuzz_ratio")
 
 
 def _extract_year_context(entity_extraction, placeholder=None):
@@ -2144,7 +2165,7 @@ def plan_entity_resolutions(
                     # unrelated entries through (observed: "Mad Max collection" ->
                     # "Max und die Wilde 7 Collection", WRatio=85 but ratio=62).
                     max_distance = search_cfg.get("max_distance")
-                    min_fuzz_ratio = search_cfg.get("min_fuzz_ratio")
+                    min_fuzz_ratio = _embedding_min_fuzz_ratio(search_cfg)
                     # Measured unconditionally now, where it used to be computed only when a
                     # threshold was configured. Without a threshold there was no gate, so no
                     # reason to score; but that is exactly why no distribution existed to set

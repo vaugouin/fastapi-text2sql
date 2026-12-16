@@ -262,12 +262,12 @@ Midpoint of the measured equivalence interval. "refused" counts legitimate match
 | `Company_name` | 77.50 | 2 / 0 | |
 | `Group_name` | 77.50 | 2 / 0 | |
 | `Award_name` | 74.45 | 3 / 0 | |
-| `Collection_name` | 72 | 1 / 3 | value already in service, kept |
-| `Location_name` | 71.80 | 3 / 0 | |
-| `Topic_name` | 69.10 | 1 / 3 | |
+| `Collection_name` | 80 | | 72 until 2026-12-16, see §7bis |
+| `Location_name` | 64.60, Gemini 76.85 | | 71.80 until 2026-12-16, one value per embeddings model, see §7bis |
+| `Topic_name` | 73.85, Gemini 82.85 | | 69.10 until 2026-12-16, one value per embeddings model, see §7bis |
 | `List_name` | 67.10 | 0 / 0 | wide interval, 46.7 to 87.5 |
-| `Nomination_name` | 57.15 | 1 / 1 | |
-| `Movement_name` | 56.10 | 0 / 0 | |
+| `Nomination_name` | 79 | | 57.15 until 2026-12-16, see §7bis |
+| `Movement_name` | 65 | | 56.10 until 2026-12-16, see §7bis |
 | `Death_name` | 54.05 | 4 / 0 | `score_stopwords` ["décès"] since 2026-12-11 (FASTAPI-TEXT2SQL-439): "sida" against "décès dû au SIDA" scored 40, 57.1 once the word is stripped; `checks/measure-439-death-stopwords.py` |
 
 Titles demand the most, which follows: two films can carry nearly identical names. Causes of death
@@ -277,6 +277,55 @@ and movements settle for low thresholds because their vocabulary is short and di
 positives of a single type, and 72 proved nearly optimal there (one error more than the best
 possible over 89 cases). What that agreement validates is the **method** rather than the number,
 since the bench rediscovers on its own the order of magnitude of a threshold chosen independently.
+
+## 7bis. One threshold per embeddings model (2026-12-16, PROVIDER-INDEP-004)
+
+The API searches its ChromaDB collections with the model the request chose: text-embedding-3-large,
+or gemini-embedding-2 on the `<name>_gemini768` copies. `fuzz_ratio` grades the label of the
+neighbour returned, so the score does not depend on the model, but the neighbour does, and a cut
+measured on one model's neighbours says nothing about the other's.
+
+**The mechanism.** A strategy may declare `min_fuzz_ratio_by_embedding`, a map from model name to
+threshold. `entity._embedding_min_fuzz_ratio` reads it for the model of the current request
+(`gemini_embeddings.request_provider()`); a model the map does not name keeps `min_fuzz_ratio`.
+The request's model is the one that answered, since a failed search is never retried with the
+other model.
+
+**The measurement.** `checks/bench-entity-resolution.py --embedding-model`, both models on the same
+corpus (about 3,550 cases), on green on 2026-12-15. Ranges of equivalent thresholds:
+
+| type | OpenAI | Gemini | retained |
+|---|---|---|---|
+| `Topic_name` | 72.7 to 75.0 | 80.0 to 85.7 | 73.85, Gemini 82.85 |
+| `Location_name` | 62.5 to 66.7 | 73.7 to 80.0 | 64.60, Gemini 76.85 |
+| `Nomination_name` | 64.5 to 91.7 | 66.7 to 91.7 | 79 |
+| `Collection_name` | 78.3 to 80.0 | 80.0 to 83.3 | 80, the edge of both |
+| `Movement_name` | 52.6 to 83.3 | 60.0 to 83.3 | 65, not the midpoint 72 |
+| `Death_name` | 62.1 to 80.0 | 61.5 to 80.0 | 54.05 kept |
+| `Group_name` | 81.2 to 83.3 | 80.0 to 83.3 | 77.50 kept |
+| `Source_work_name` | 76.2 to 84.2 | 52.4 to 52.9 | 79.55 kept |
+
+Gemini returns short generic labels for topics ("trio" for "Alex trilogy", "film" for "IMDb Top
+250"), hence its stricter cut. For locations the two models move in opposite directions, and the
+old 71.8 suited neither.
+
+**Why the bench was overruled three times.** Before writing the values, each proposed cut was
+replayed on the `entity_match_scores` of the 2,652 executions of the 1.1.21 campaign (OpenAI,
+English and French). Four matches accepted today would have been refused, and all four
+evaluations scored 1.0: "Beatles" against "The Beatles" (77.8, group cut 82), "AIDS" against
+"HIV/AIDS" (66.7, death cut 71), "accident de voiture" against "accident de la route concernant
+une seule voiture" (55.9, death cut 71), "New Wave" against "French New Wave" (69.6, movement cut
+72). The bench draws catalogue labels and their typos; real questions drop an article or a
+qualifier, which `fuzz.ratio` punishes and the bench never samples. So groups and deaths keep
+their values and movements stop at 65. The only flip in the other direction, "Cambridge, England"
+accepted as "Cambridge" at the new location cut, belongs to an evaluation that fails today.
+
+Gemini has far fewer recorded executions (16), so its values rest on the bench alone until the
+before-and-after evaluations of the same date.
+
+**`Source_work_name` with Gemini** separates poorly whatever the cut (27 legitimate values refused,
+10 strangers admitted at its best one), mostly on French typos. 79.55 stays, the strict side by
+the rule of §1.
 
 ## 8. What remains open
 
