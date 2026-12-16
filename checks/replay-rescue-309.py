@@ -118,7 +118,12 @@ def main():
                     totals["refusal without its raw-fallback line"] += 1
                     continue
                 totals["refusals"] += 1
-                threshold = float(strategy["min_fuzz_ratio"])
+                # The threshold the gate applied, as the refusal line logged it. The config value is
+                # only a fallback: since 2026-12-16 a strategy may set min_fuzz_ratio_by_embedding,
+                # so a Gemini-served topic was refused at 82.85 while min_fuzz_ratio says 73.85, and
+                # replaying against the config would count rescues the gate never accepted.
+                threshold = (float(m.group("min")) if m.group("min") != "None"
+                             else float(strategy["min_fuzz_ratio"]))
                 items = list(_ITEM_RE.finditer(m.group("shortlist")))
                 chosen = None
                 for item in items:

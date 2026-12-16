@@ -112,7 +112,13 @@ def variants_of(value):
 
 
 def gated_types(config):
-    """Embeddings strategies carrying a gate, by type: the only ones a rescue can act on."""
+    """Embeddings strategies carrying a gate, by type: the only ones a rescue can act on.
+
+    text-embedding-3-large only. The gate is read from `min_fuzz_ratio`; since 2026-12-16 a
+    strategy may also set `min_fuzz_ratio_by_embedding` (Topic_name and Location_name have a
+    stricter gemini-embedding-2 value), which this script ignores. Its results for those types
+    say nothing about Gemini requests.
+    """
     found = {}
     for entry in config:
         for strategy in entry.get("search_list") or []:
