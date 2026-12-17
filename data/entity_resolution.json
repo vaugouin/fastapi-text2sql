@@ -268,7 +268,10 @@
           "saga",
           "collection"
         ],
-        "min_fuzz_ratio": 69.1,
+        "min_fuzz_ratio": 73.85,
+        "min_fuzz_ratio_by_embedding": {
+          "gemini-embedding-2": 82.85
+        },
         "rescue_normalizations": ["apostrophes", "accents", "dashes", "punctuation"]
       }
     ]
@@ -385,7 +388,7 @@
           "*": "NOMINATION_NAME"
         },
         "document_name_separator": ": ",
-        "min_fuzz_ratio": 57.15
+        "min_fuzz_ratio": 79
       }
     ]
   },
@@ -512,7 +515,7 @@
         "collection": "collections",
         "default_field": "COLLECTION_NAME",
         "order_by": null,
-        "min_fuzz_ratio": 73.5,
+        "min_fuzz_ratio": 80,
         "languages": {
           "en": "COLLECTION_NAME",
           "fr": "COLLECTION_NAME_FR",
@@ -578,7 +581,7 @@
           "*": "MOVEMENT_NAME"
         },
         "document_name_separator": ": ",
-        "min_fuzz_ratio": 56.1
+        "min_fuzz_ratio": 65
       }
     ]
   },
@@ -598,7 +601,10 @@
           "*": "LOCATION_NAME"
         },
         "document_name_separator": ": ",
-        "min_fuzz_ratio": 71.8,
+        "min_fuzz_ratio": 64.6,
+        "min_fuzz_ratio_by_embedding": {
+          "gemini-embedding-2": 76.85
+        },
         "rescue_normalizations": ["apostrophes", "accents", "dashes", "punctuation"]
       }
     ]
