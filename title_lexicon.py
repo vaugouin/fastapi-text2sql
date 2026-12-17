@@ -263,13 +263,46 @@ class TitleLexicon:
             toks.pop()
         return " ".join(toks)
 
+    def _brand(self, mention: str, brands: Optional[dict]) -> Optional[dict]:
+        """A brand word alone names the studio people mean by it (FASTAPI-TEXT2SQL-450):
+        ``brands`` maps a folded word to an id ("disney" -> Walt Disney Pictures). Neither the
+        credits nor the stripping can find it: "Walt Disney Pictures" folds to "walt disney", so
+        "disney" matched Disney Television Animation (6 well-known films of the 1990s against
+        44); ranking by credits instead would pick Walt Disney Productions, the studio's name
+        before 1986 (1,029 films, 3 of the 1990s); and letting every company that holds the
+        word compete changed 166 one-word mentions on the 182,890 companies, many for the worse
+        ("france" -> France Televisions). It also beats a company literally named after the
+        word ("Fox", 5 credits; "MGM", 1). Only the whole mention matches: "Fox Searchlight" or
+        "MGM Television" search as usual."""
+        if not brands:
+            return None
+        bid = brands.get(strip_article(fold(mention)))
+        if bid is None:
+            return None
+        if getattr(self, "_index_of_id", None) is None:
+            idx: dict[int, int] = {}
+            for e, i in enumerate(self.ids):
+                idx.setdefault(i, e)
+            self._index_of_id = idx
+        e = self._index_of_id.get(int(bid))
+        if e is None:   # the id left the table: search as usual
+            return None
+        q = fold(mention)
+        out = {"stage": "brand", "score": 100.0, "matches": [], "form": q, "query": q}
+        return self._result(out, "brand", 100.0, [(e, 0)], q)
+
     def lookup(self, mention: str, year: Optional[int] = None, min_ratio: float = 85.85,
-               stages: Optional[Iterable[str]] = None, fuzzy_min_chars: int = 0) -> dict:
+               stages: Optional[Iterable[str]] = None, fuzzy_min_chars: int = 0,
+               brands: Optional[dict] = None) -> dict:
         """``search`` with the descriptors handled: the stripped mention is searched against full
         and stripped forms together, ranked by votes (credits), so "paramount" is Paramount
         Pictures (2,896 credits) and not Paramount+ (3). When the mention itself carried a
         descriptor, its full form wins if stored ("Collection Batman" is "Batman Collection",
-        not "Batman"). Without ``strip_words`` this is ``search``."""
+        not "Batman"). Without ``strip_words`` this is ``search``. A mention listed in
+        ``brands`` resolves to its id before any stage (``_brand``)."""
+        hit = self._brand(mention, brands)
+        if hit is not None:
+            return hit
         if not self.strip_words:
             return self.search(mention, year, min_ratio, stages, fuzzy_min_chars)
         q = fold(mention)

@@ -1947,9 +1947,12 @@ def plan_entity_resolutions(
                             # FASTAPI-TEXT2SQL-446: "lexicon_fuzzy_min_chars" keeps a short mention
                             # out of the fuzzy stage, where one changed letter of four still scores
                             # 75 ("Bond" became "Boon Collection" at the floor of 73.5).
+                            # FASTAPI-TEXT2SQL-450: "lexicon_brands" maps a brand word alone
+                            # ("disney") to the studio it means (title_lexicon._brand).
                             lres = lex.lookup(raw_value, _year_ctx, float(_min) if _min is not None else 85.85,
                                               search_cfg.get("lexicon_stages"),
-                                              int(search_cfg.get("lexicon_fuzzy_min_chars") or 0))
+                                              int(search_cfg.get("lexicon_fuzzy_min_chars") or 0),
+                                              search_cfg.get("lexicon_brands"))
                         except Exception as _exc:
                             planned.note(f"Entity resolution: {placeholder} lexicon search raised {type(_exc).__name__}: {_exc}; falling through")
                             _lexicon_missed = True
@@ -1965,7 +1968,7 @@ def plan_entity_resolutions(
                             "candidate_id": (f"{_lm[0][0]}_{_lm[0][1]}" if _lm else ""),
                             "distance": None,
                             "fuzz_ratio": round(float(lres.get("score") or 0.0), 1),
-                            "exact_match": lres.get("stage") == "exact",
+                            "exact_match": lres.get("stage") in ("exact", "brand"),
                             "lexicon_stage": lres.get("stage"),
                             "lexicon_tier": _tier or "tmdb",
                             "lexicon_candidates": lres.get("n_candidates", 0),

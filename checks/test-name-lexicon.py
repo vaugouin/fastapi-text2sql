@@ -50,7 +50,7 @@ def build(typ, rows):
 
 def pick(lex, cfg, mention):
     res = lex.lookup(mention, None, float(cfg["min_fuzz_ratio"]), cfg.get("lexicon_stages"),
-                     int(cfg.get("lexicon_fuzzy_min_chars") or 0))
+                     int(cfg.get("lexicon_fuzzy_min_chars") or 0), cfg.get("lexicon_brands"))
     return res["matches"][0][0] if res["matches"] else None
 
 
@@ -155,6 +155,22 @@ for typ, want_votes, want_pop in (("Company_name", "COALESCE(m.`MOVIE_COUNT`, 0)
     tl.build_from_db(c, LEX[typ])
     check(f"{typ} build sums its credits", want_votes in c.cur.sql, True)
     check(f"{typ} build reads popularity only where it exists", ("POPULARITY" in c.cur.sql), want_pop is not None)
+
+# 4b. FASTAPI-TEXT2SQL-450: a brand name alone names the studio people mean by it, over the
+#     stripped-exact match ("Disney Television Animation" folds to "disney") and over a company
+#     literally named after the word ("Fox", 5 credits); a full name still searches as usual.
+brand, bcfg = build("Company_name", [
+    (2, 357, 6.4, "Walt Disney Pictures"), (3166, 1042, 1.5, "Walt Disney Productions"),
+    (3475, 261, 3.1, "Disney Television Animation"), (240533, 79, 3.4, "Disney Channel"),
+    (25, 1621, 2.0, "20th Century Fox"), (5488, 1041, 1.0, "Fox Film Corporation"), (5924, 5, 0.1, "Fox"),
+    (1957, 657, 2.0, "Warner Bros. Television"), (174, 3104, 3.0, "Warner Bros. Pictures"),
+    (21, 2859, 2.0, "Metro-Goldwyn-Mayer"), (2230, 203, 1.0, "MGM Television"), (236503, 1, 0.1, "MGM"),
+])
+for mention, want in (("Disney", 2), ("the Disney", 2), ("Walt Disney", 2), ("Fox", 25), ("MGM", 21),
+                      ("Warner", 174), ("Disney Channel", 240533), ("MGM Television", 2230),
+                      ("Fox Film Corporation", 5488)):
+    check(f"brand '{mention}'", pick(brand, bcfg, mention), want)
+check("brand ids exist in the brand list", sorted(set(bcfg.get("lexicon_brands", {}).values())), [2, 21, 25, 174])
 
 # 5. Titles are untouched: no strip words, lookup is search.
 mv = next(s for s in CFG["Movie_title"] if s.get("search_mode") == "lexicon")

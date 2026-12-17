@@ -219,6 +219,8 @@
           "producciones"
         ],
         "lexicon_strip_mode": "tail",
+        "lexicon_brands_comment": "FASTAPI-TEXT2SQL-450: a brand name alone names the studio people mean by it, before any stage: Walt Disney Pictures (2, also for 'walt disney', which folded to Walt Disney Productions, the name before 1986 with 3 films of the 1990s), Warner Bros. Pictures (174), Metro-Goldwyn-Mayer (21), 20th Century Fox (25). Without it, 'disney' was Disney Television Animation, 'warner' Warner Animation Group, 'mgm' MGM Television, 'fox' Fox Film Corporation. Keys are folded (lowercase, no accents).",
+        "lexicon_brands": {"disney": 2, "walt disney": 2, "warner": 174, "mgm": 21, "fox": 25},
         "lexicon_refresh_hours": 24,
         "min_fuzz_ratio": 85
       }

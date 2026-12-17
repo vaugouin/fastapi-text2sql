@@ -1,0 +1,87 @@
+-- check-450-movies-like-topic-overlap.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-17 09:23:27 +0100
+--
++----------+-------------------------+------------+-------------+-------+
+| ID_TOPIC | TOPIC_NAME              | TOPIC_TYPE | MOVIE_COUNT | IDF   |
++----------+-------------------------+------------+-------------+-------+
+|    18799 | kidnapping              | keyword    |        1198 |  6.25 |
+|    19690 | paris, france           | keyword    |         891 |  6.55 |
+|    19079 | death                   | keyword    |         801 |  6.65 |
+|    19864 | spy                     | keyword    |         763 |  6.70 |
+|    22620 | los angeles, california | keyword    |         737 |  6.73 |
+|    32221 | bold                    | keyword    |         464 |  7.20 |
+|    19028 | car accident            | keyword    |         459 |  7.21 |
+|    18957 | heist                   | keyword    |         438 |  7.26 |
+|    32218 | awestruck               | keyword    |         426 |  7.28 |
+|    32252 | excited                 | keyword    |         399 |  7.35 |
+|    18786 | dreams                  | keyword    |         380 |  7.40 |
+|    32277 | powerful                | keyword    |         326 |  7.55 |
+|    18862 | airplane                | keyword    |         308 |  7.61 |
+|    18958 | rescue                  | keyword    |         284 |  7.69 |
+|    32228 | complicated             | keyword    |         284 |  7.69 |
+|    30585 | introspective           | keyword    |         176 |  8.17 |
+|    18989 | memory                  | keyword    |         172 |  8.19 |
+|    29406 | wonder                  | keyword    |         165 |  8.23 |
+|    26453 | curious                 | keyword    |         134 |  8.44 |
+|    19321 | manipulation            | keyword    |         122 |  8.53 |
+|    18722 | philosophy              | keyword    |         118 |  8.57 |
+|    18871 | virtual reality         | keyword    |         118 |  8.57 |
+|    19012 | architecture            | keyword    |          96 |  8.77 |
+|    19441 | mission                 | keyword    |          90 |  8.84 |
+|    30814 | serious                 | keyword    |          89 |  8.85 |
+|    26018 | speculative             | keyword    |          83 |  8.92 |
+|    22976 | family reunion          | keyword    |          77 |  8.99 |
+|    26874 | insecure                | keyword    |          54 |  9.35 |
+|    20046 | allegory                | keyword    |          53 |  9.37 |
+|    25680 | dream world             | keyword    |          20 | 10.34 |
+|    28983 | subconscious            | keyword    |          20 | 10.34 |
++----------+-------------------------+------------+-------------+-------+
++--------------+---------------------+------------------+
+| POSTINGS_ALL | POSTINGS_UNDER_5000 | TOPICS_OVER_5000 |
++--------------+---------------------+------------------+
+|         9745 |                9745 |                0 |
++--------------+---------------------+------------------+
++----------------------------+
+| T_START                    |
++----------------------------+
+| 2026-12-17 09:23:28.107293 |
++----------------------------+
++----------+---------------------------------------------------+--------------+-------------+------------+-------+--------+
+| ID_MOVIE | MOVIE_TITLE                                       | RELEASE_YEAR | IMDB_RATING | IMDB_VOTES | SCORE | SHARED |
++----------+---------------------------------------------------+--------------+-------------+------------+-------+--------+
+|      603 | The Matrix                                        |         1999 |         8.7 |    2300263 | 66.95 |      8 |
+|   166428 | How to Train Your Dragon: The Hidden World        |         2019 |         7.4 |     185709 | 64.39 |      8 |
+|   157336 | Interstellar                                      |         2014 |         8.7 |    2646195 | 61.91 |      8 |
+|      122 | The Lord of the Rings: The Return of the King     |         2003 |           9 |    2213855 | 54.67 |      7 |
+|       77 | Memento                                           |         2000 |         8.4 |    1471029 | 53.79 |      7 |
+|   687163 | Project Hail Mary                                 |         2026 |         8.2 |     625901 | 53.74 |      7 |
+|      604 | The Matrix Reloaded                               |         2003 |         7.2 |     681214 | 48.66 |      6 |
+|  1218925 | Chainsaw Man - The Movie: Reze Arc                |         2025 |         8.3 |      75157 | 47.87 |      6 |
+|     1018 | Mulholland Drive                                  |         2001 |         7.9 |     438884 | 44.14 |      6 |
+|   929590 | Civil War                                         |         2024 |           7 |     277869 | 41.95 |      5 |
+|   273481 | Sicario                                           |         2015 |         7.7 |     557177 | 41.05 |      5 |
+|      121 | The Lord of the Rings: The Two Towers             |         2002 |         8.8 |    2002592 | 40.37 |      5 |
+|      120 | The Lord of the Rings: The Fellowship of the Ring |         2001 |         8.9 |    2259316 | 39.92 |      5 |
+|      238 | The Godfather                                     |         1972 |         9.2 |    2278291 | 39.67 |      5 |
+|      630 | The Wizard of Oz                                  |         1939 |         8.1 |     476216 | 39.23 |      5 |
+|   575264 | Mission: Impossible - Dead Reckoning Part One     |         2023 |         7.6 |     336300 | 38.93 |      5 |
+|  1184918 | The Wild Robot                                    |         2024 |         8.1 |     244904 | 38.85 |      5 |
+|   933260 | The Substance                                     |         2024 |         7.2 |     479584 | 38.77 |      5 |
+|  1233413 | Sinners                                           |         2025 |         7.5 |     549863 | 38.64 |      5 |
+|   438631 | Dune                                              |         2021 |           8 |    1114426 | 37.95 |      5 |
+|   545611 | Everything Everywhere All at Once                 |         2022 |         7.7 |     668694 | 37.95 |      5 |
+|    76600 | Avatar: The Way of Water                          |         2022 |         7.5 |     654413 | 37.75 |      5 |
+|   792307 | Poor Things                                       |         2023 |         7.7 |     429534 | 37.70 |      5 |
+|   402431 | Wicked                                            |         2024 |         7.3 |     261386 | 37.61 |      5 |
+|  1061474 | Superman                                          |         2025 |           7 |     458234 | 37.61 |      5 |
+|      954 | Mission: Impossible                               |         1996 |         7.2 |     527328 | 36.69 |      5 |
+|      300 | The Science of Sleep                              |         2006 |         7.2 |      72596 | 33.63 |      4 |
+|      840 | Close Encounters of the Third Kind                |         1977 |         7.6 |     240606 | 32.87 |      4 |
+|   823219 | Flow                                              |         2024 |         7.8 |     157054 | 32.55 |      4 |
+|   974576 | Conclave                                          |         2024 |         7.4 |     292701 | 31.90 |      4 |
++----------+---------------------------------------------------+--------------+-------------+------------+-------+--------+
++----------------------------+
+| T_END                      |
++----------------------------+
+| 2026-12-17 09:23:28.191949 |
++----------------------------+
