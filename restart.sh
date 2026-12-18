@@ -104,9 +104,12 @@ if ! docker build -t "$NAME-app" .; then
 fi
 
 docker stop "$NAME" 2>/dev/null
-# docker stop returns before the daemon has removed a --rm container: run right after it fails
-# with "container name already in use". The long build used to hide that race; since the build
-# comes first (2026-11-24) it bit on the first run. Wait for the removal, 30 s at most.
+# Since 2026-12-18 the container runs with --restart unless-stopped instead of --rm (see the
+# docker run below), so a stopped container keeps its name until it is removed: remove it here,
+# or the docker run fails with "container name already in use". The wait below stays for a
+# container still started with --rm by an older copy of this script: docker stop returns
+# before the daemon has removed it, and the removal must be waited for, 30 s at most.
+docker rm "$NAME" >/dev/null 2>&1
 for _ in $(seq 60); do
     docker container inspect "$NAME" >/dev/null 2>&1 || break
     sleep 0.5
@@ -126,8 +129,16 @@ fi
 # Secrets are injected at runtime via --env-file from a host-managed env file
 # kept outside the app source tree (never baked into the image). INSTANCE_NAME is passed
 # explicitly so a folder-derived name reaches the logs and GET / too.
+# --restart unless-stopped (2026-12-18, was --rm): an instance running when the host reboots or
+# when an apt upgrade of docker-ce restarts the daemon comes back by itself. With --rm none came
+# back, and the patch of 2026-12-18 cut every client until the serving instance was restarted
+# by hand. An instance stopped on purpose (docker stop, the pv8 refresh retiring the old one)
+# stays stopped. If the API starts before ChromaDB it exits, and Docker retries with a growing
+# delay until ChromaDB answers. Catch: the checkout is mounted as /app and the image is not
+# rebuilt on that automatic start, so a reboot loads whatever code the folder holds; never
+# git pull into the serving instance's folder.
 #docker run -it --rm --network="host" --env-file "$ENV_FILE" -e INSTANCE_NAME="$INSTANCE" -v "$STACK_DIR":/app -v "$LOGS_DIR":/app/logs -v "$UPLOADS_DIR":/app/uploads -v "$MCP_OAUTH_DIR":/app/mcp-oauth --name "$NAME" "$NAME-app"
-docker run -d --rm --network="host" --env-file "$ENV_FILE" -e INSTANCE_NAME="$INSTANCE" -v "$STACK_DIR":/app -v "$LOGS_DIR":/app/logs -v "$UPLOADS_DIR":/app/uploads -v "$MCP_OAUTH_DIR":/app/mcp-oauth --name "$NAME" "$NAME-app"
+docker run -d --restart unless-stopped --network="host" --env-file "$ENV_FILE" -e INSTANCE_NAME="$INSTANCE" -v "$STACK_DIR":/app -v "$LOGS_DIR":/app/logs -v "$UPLOADS_DIR":/app/uploads -v "$MCP_OAUTH_DIR":/app/mcp-oauth --name "$NAME" "$NAME-app"
 
 docker ps --filter "name=^${NAME}\$"
 echo "=== $(date '+%Y-%m-%d %H:%M:%S %Z') === $NAME (port $API_PORT)"

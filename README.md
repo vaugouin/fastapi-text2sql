@@ -1763,13 +1763,15 @@ The build excludes `.env` from the build context (see `.dockerignore`), and the 
 Keep the env file outside the image, e.g. `/home/debian/docker/fastapi-text2sql-<instance>/.env`, and pass it via `--env-file`:
 
 ```bash
-docker run -d --rm --network="host" \
+docker run -d --restart unless-stopped --network="host" \
   --env-file /home/debian/docker/fastapi-text2sql-blue/.env \
   -v $(pwd):/app \
   -v /home/debian/docker/shared_data/fastapi-text2sql/logs:/app/logs \
   --name fastapi-text2sql-blue \
   fastapi-text2sql-blue-app
 ```
+
+Since 2026-12-18 the container runs with `--restart unless-stopped` instead of `--rm`: an instance that was running when the host rebooted, or when an `apt upgrade` of `docker-ce` restarted the daemon, comes back by itself, while one stopped on purpose (`docker stop`) stays stopped. A stopped container then keeps its name, so `restart.sh` removes it (`docker rm`) before `docker run`. The automatic start does not rebuild the image and loads whatever code the mounted folder holds: never `git pull` into the folder of the serving instance.
 
 The provided helper script ([restart.sh](restart.sh)) already uses this pattern: the instance name is `INSTANCE_NAME` from the `.env` of the folder it runs from, else the folder suffix, and the port is that `.env`'s `API_PORT` (FASTAPI-TEXT2SQL-412). See *Instances* below and [doc/instances.md](doc/instances.md).
 
