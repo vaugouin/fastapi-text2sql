@@ -3354,6 +3354,41 @@ def _refuse_without_openai_key(connection, strwhat: str, arrmodels, strembedding
     raise HTTPException(status_code=401, detail=dictdetail)
 
 
+# FASTAPI-TEXT2SQL-451: a provider that refuses a key because it has expired says so in its error
+# text, and that is all the API gets back ("Error code: 401 - Your API key has expired. Create a
+# new API key to continue." from OpenAI, "API key expired. Please renew the API key." from Google).
+_EXPIRED_KEY_PATTERN = re.compile(r"api[ _-]?key\s+(?:has\s+)?expired", re.IGNORECASE)
+
+
+def _refuse_on_expired_key(connection, strerror, strmodel: str) -> None:
+    """Answer 401 `openai_key_expired` (or `provider_key_expired`) when a model call was refused
+    because the request's key has expired. Returns without raising for any other error.
+
+    FASTAPI-TEXT2SQL-451. On 2026-12-18 a demo visitor's expired OpenAI key failed the entity
+    extraction, and the pipeline went on as for any failure: SQL generation, then the stronger
+    model's retry, then the no-results retry, each one refused the same way, and the page printed
+    the raw provider error inside a trace. A key does not come back to life between two calls of
+    the same request, so the first refusal ends it, before any further call, with a code a client
+    can turn into "your key has expired, replace it". Keys are always the caller's (no provider is
+    paid with a key of the server, see openai_key.REQUEST_ONLY_PROVIDERS and has_key("openai")),
+    so "your key" is always right.
+    """
+    if not strerror or not _EXPIRED_KEY_PATTERN.search(str(strerror)):
+        return
+    strprovider = model_catalogue.provider_of(strmodel) or "openai"
+    try:
+        connection.close()
+    except Exception:
+        pass
+    dictheaders = {"openai": openai_key.HEADER_NAME, **openai_key.PROVIDER_HEADERS}
+    raise HTTPException(status_code=401, detail={
+        "error_code": "openai_key_expired" if strprovider == "openai" else "provider_key_expired",
+        "expired_providers": [strprovider],
+        "error": (f"The {strprovider} key sent in {dictheaders.get(strprovider, strprovider)} has expired: "
+                  "create a new key with the provider and send it instead."),
+    })
+
+
 @app.post("/search/text2sql", response_model=Text2SQLResponse)
 async def search_text2sql(
     request: Text2SQLRequest,
@@ -4680,6 +4715,7 @@ async def search_text2sql(
         
         if isinstance(entity_extraction, dict) and 'error' in entity_extraction:
             print(f"Entity extraction failed: {entity_extraction['error']}")
+            _refuse_on_expired_key(connection, entity_extraction['error'], strentityextractionmodel)  # -451
             print("Falling back to original question without entity extraction")
             messages.append(TextMessage(
                 position=position_counter, 
@@ -5061,6 +5097,7 @@ async def search_text2sql(
                 dropped_clause = (json_content.get('dropped_clause') or "").strip()
                 error_text2sql = json_content.get('error') or 'Text2SQL failed to return sql_query'
                 strtext2sqlrefusal = question_decline.model_refusal(json_content)  # -295
+                _refuse_on_expired_key(connection, error_text2sql, strtext2sqlmodel)  # -451
                 messages.append(TextMessage(
                     position=position_counter,
                     text=f"Text2SQL failed using LLM model '{strtext2sqlmodel}': {error_text2sql}"
