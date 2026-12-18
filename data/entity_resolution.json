@@ -271,9 +271,6 @@
           "collection"
         ],
         "min_fuzz_ratio": 73.85,
-        "min_fuzz_ratio_by_embedding": {
-          "gemini-embedding-2": 82.85
-        },
         "rescue_normalizations": ["apostrophes", "accents", "dashes", "punctuation"]
       }
     ]
@@ -603,7 +600,7 @@
           "*": "LOCATION_NAME"
         },
         "document_name_separator": ": ",
-        "min_fuzz_ratio": 64.6,
+        "min_fuzz_ratio": 71.8,
         "min_fuzz_ratio_by_embedding": {
           "gemini-embedding-2": 76.85
         },

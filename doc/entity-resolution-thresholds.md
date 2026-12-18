@@ -263,8 +263,8 @@ Midpoint of the measured equivalence interval. "refused" counts legitimate match
 | `Group_name` | 77.50 | 2 / 0 | |
 | `Award_name` | 74.45 | 3 / 0 | |
 | `Collection_name` | 80 | | 72 until 2026-12-16, see §7bis |
-| `Location_name` | 64.60, Gemini 76.85 | | 71.80 until 2026-12-16, one value per embeddings model, see §7bis |
-| `Topic_name` | 73.85, Gemini 82.85 | | 69.10 until 2026-12-16, one value per embeddings model, see §7bis |
+| `Location_name` | 71.80, Gemini 76.85 | | 64.60 for OpenAI from 2026-12-16 to 2026-12-18, one value per embeddings model, see §7bis |
+| `Topic_name` | 73.85 | | 69.10 until 2026-12-16; Gemini 82.85 from 2026-12-16 to 2026-12-18, see §7bis |
 | `List_name` | 67.10 | 0 / 0 | wide interval, 46.7 to 87.5 |
 | `Nomination_name` | 79 | | 57.15 until 2026-12-16, see §7bis |
 | `Movement_name` | 65 | | 56.10 until 2026-12-16, see §7bis |
@@ -296,8 +296,8 @@ corpus (about 3,550 cases), on green on 2026-12-15. Ranges of equivalent thresho
 
 | type | OpenAI | Gemini | retained |
 |---|---|---|---|
-| `Topic_name` | 72.7 to 75.0 | 80.0 to 85.7 | 73.85, Gemini 82.85 |
-| `Location_name` | 62.5 to 66.7 | 73.7 to 80.0 | 64.60, Gemini 76.85 |
+| `Topic_name` | 72.7 to 75.0 | 80.0 to 85.7 | 73.85 for both (Gemini 82.85 withdrawn) |
+| `Location_name` | 62.5 to 66.7 | 73.7 to 80.0 | 71.80 (64.60 withdrawn), Gemini 76.85 |
 | `Nomination_name` | 64.5 to 91.7 | 66.7 to 91.7 | 79 |
 | `Collection_name` | 78.3 to 80.0 | 80.0 to 83.3 | 80, the edge of both |
 | `Movement_name` | 52.6 to 83.3 | 60.0 to 83.3 | 65, not the midpoint 72 |
@@ -322,6 +322,27 @@ accepted as "Cambridge" at the new location cut, belongs to an evaluation that f
 
 Gemini has far fewer recorded executions (16), so its values rest on the bench alone until the
 before-and-after evaluations of the same date.
+
+**The before-and-after evaluations, and two values withdrawn (2026-12-18).** 62 evaluations that
+go through an embeddings gate, run on green (1.1.21) in English and French with each model, before
+and after the new values (`text2sql-eval/report-embedding-thresholds-provider-indep-004.sql`).
+Passes went from 52, 48 (OpenAI EN, FR) and 51, 49 (Gemini EN, FR) to 49, 49 and 50, 46. Only
+three cells changed because of a threshold, all for the worse:
+
+- "Movies filmed in Cambridge, England", OpenAI, English: the location cut 64.6 accepted
+  "Cambridge" at 66.7, a wrong place; at 71.8 the match was refused and the fallback on the raw
+  name answered correctly. The replay above had counted this acceptance as a gain. OpenAI goes
+  back to 71.80; Gemini keeps 76.85, which passed the question in both runs.
+- "Movies based on a true story", Gemini, English and French: Gemini's nearest topic is "based on
+  true story" at 69.0, a correct match, refused by the cut 82.85. The Gemini override is withdrawn
+  and both models share 73.85. That still refuses this match at 69.0: lowering the cut further
+  would let the "trio" and "film" intruders back in, so the open question is why Gemini ranks
+  "based on true story" above the exact topic "true story", if that topic exists in its copy of
+  the collection.
+
+The six other cells that moved either matched at 100 or extracted no entity, so no threshold was
+involved: about 5% of cells change between two identical runs, as much as the effect measured.
+Nominations 79, collections 80 and movements 65 changed nothing on these 62 evaluations.
 
 **`Source_work_name` with Gemini** separates poorly whatever the cut (27 legitimate values refused,
 10 strangers admitted at its best one), mostly on French typos. 79.55 stays, the strict side by
