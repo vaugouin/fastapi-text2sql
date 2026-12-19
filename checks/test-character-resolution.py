@@ -234,7 +234,7 @@ check("a miss is declared generic", CHARACTER.get("miss_is_generic"), True)
 check("the lexicon is the resolvable names only", (searches[0]["rapidfuzz_col_norm"], searches[0]["rapidfuzz_col_key"]),
       ("RESOLVE_NAME_NORM", "RESOLVE_NAME_KEY"))
 check("the English name of the character is substituted", searches[0]["resolve_to_canonical"]["value_column"], "CHARACTER_NAME")
-check("the embeddings strategy ships switched off", [s.get("enabled") for s in searches if s["search_mode"] == "embeddings"], [False])
+check("the embeddings strategy is switched on", [s.get("enabled") for s in searches if s["search_mode"] == "embeddings"], [True])
 check("the embeddings strategy tests the credits like the lexical one",
       [s.get("no_fuzzy_when_value_in") for s in searches if s["search_mode"] == "embeddings"], [searches[0]["no_fuzzy_when_value_in"]])
 check("the configuration passes the load check", entity._validate_entity_resolution_config(CONFIG) is CONFIG, True)
