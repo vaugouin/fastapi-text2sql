@@ -2416,6 +2416,37 @@ def plan_entity_resolutions(
                         )
                         continue
 
+                    # The guard of the RapidFuzz branch, carried over (FASTAPI-TEXT2SQL-453). A
+                    # strategy that declares `no_fuzzy_when_value_in` refuses to CORRECT a value
+                    # the base already holds as typed: "Anna" is the credited name of thousands of
+                    # roles, and the character "Hanna" scores 88.9 against it, above the gate of
+                    # 88. The RapidFuzz strategy refuses that correction and falls through, so
+                    # without this test the embeddings strategy after it (t2scharacters, switched
+                    # on 2026-12-19) would make it anyway. Only the same name passes untested: an
+                    # exact document, or a name equal once spaces, punctuation and accents are
+                    # folded ("Cleopatre" must still reach "Cléopâtre"). If the test cannot run,
+                    # the correction is refused: the raw value is what the question said.
+                    _known_sources = search_cfg.get("no_fuzzy_when_value_in")
+                    if _known_sources and not found_match:
+                        _sought_key = rapidfuzz_query.to_key_unaccented(raw_value) if isinstance(raw_value, str) else ""
+                        _chosen_key = rapidfuzz_query.to_key_unaccented(chosen_doc) if isinstance(chosen_doc, str) else ""
+                        if not _sought_key or _sought_key != _chosen_key:
+                            try:
+                                _known_table = _known_spelling_table(cursor, _known_sources, raw_value)
+                            except Exception as _exc:
+                                planned.note(f"Entity resolution: {placeholder} could not check whether '{raw_value}' exists as typed ({type(_exc).__name__}: {_exc}); the embeddings match '{chosen_doc}' is refused")
+                                _known_table = "(check failed)"
+                            if _known_table:
+                                if match_scores and match_scores[-1].get("search_mode") == "embeddings":
+                                    match_scores[-1]["rejected"] = True
+                                    match_scores[-1]["blocked_by_known_value"] = _known_table
+                                planned.note(
+                                    f"Entity resolution: {placeholder} -> embeddings match '{chosen_doc}' "
+                                    f"(fuzz_ratio={chosen_ratio:.0f}) refused: '{raw_value}' exists as typed "
+                                    f"in {_known_table}, so it is a name and not a misspelling"
+                                )
+                                continue
+
                     first_record_id = ids[matched_result_position]
                     parts = str(first_record_id).split("_")
                     docid = parts[1] if len(parts) > 1 else None

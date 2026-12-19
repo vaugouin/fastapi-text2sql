@@ -694,7 +694,7 @@
       {
         "search_mode": "embeddings",
         "enabled": false,
-        "comment": "Switched off until measured. The collection t2scharacters (process 218 of embedding-update) holds one English and one French document per resolvable character, '<name>: <kind>, <description>'. It would only add what the alias table misses, and it has no test of the value against the cast credits, so 'Anna' could reach 'Hanna'. Enable it (hot reload) only once a bench shows what it resolves that the strategy above does not, and at which gate; an instance started before the collection existed must be restarted first, the collection being opened at startup.",
+        "comment": "To be switched on (FASTAPI-TEXT2SQL-453, Philippe's request of 2026-12-19) by a separate commit, only once every running instance has restarted on the entity.py that applies no_fuzzy_when_value_in to an embeddings match: this file hot-reloads, so switched on under an older entity.py it would run without the test below. The collection t2scharacters (process 218 of embedding-update) holds one English and one French document per resolvable character, '<name>: <kind>, <description>', and has a gemini-embedding-2 copy. It runs only when the alias table above did not resolve the value, so it can only add what that table misses. no_fuzzy_when_value_in is the same test as above: a value that exists as typed in the cast credits is a name, never corrected, so 'Anna' does not reach 'Hanna' (ratio 88.9) by this route either; min_fuzz_ratio 88 is the alias table's, not yet measured on this collection: the bench of 2026-12-19 with the strategy off is the baseline to compare against. An instance started before the collection existed must be restarted first, the collection being opened at startup.",
         "strtablename": "T_WC_T2S_CHARACTER",
         "strtableid": "ID_CHARACTER",
         "collection": "t2scharacters",
@@ -704,6 +704,10 @@
           "*": "CHARACTER_NAME"
         },
         "document_name_separator": ": ",
+        "no_fuzzy_when_value_in": [
+          {"table": "T_WC_T2S_PERSON_MOVIE", "column": "CAST_CHARACTER", "equals": {"CREDIT_TYPE": "cast"}},
+          {"table": "T_WC_T2S_PERSON_SERIE", "column": "CAST_CHARACTER", "equals": {"CREDIT_TYPE": "cast"}}
+        ],
         "min_fuzz_ratio": 88,
         "rescue_normalizations": ["apostrophes", "accents", "dashes", "punctuation"]
       }
