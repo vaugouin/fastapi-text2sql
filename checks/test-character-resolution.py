@@ -227,13 +227,14 @@ def probes(log):
 
 
 # 1. The configuration: one lexical strategy on the resolvable names, then the embeddings one,
-#    switched on 2026-12-19 (FASTAPI-TEXT2SQL-453) with the same test against the cast credits.
+#    which declares the same test against the cast credits (FASTAPI-TEXT2SQL-453). It ships
+#    switched off and is switched on by a separate commit once every instance runs this entity.py.
 searches = CHARACTER["search_list"]
 check("a miss is declared generic", CHARACTER.get("miss_is_generic"), True)
 check("the lexicon is the resolvable names only", (searches[0]["rapidfuzz_col_norm"], searches[0]["rapidfuzz_col_key"]),
       ("RESOLVE_NAME_NORM", "RESOLVE_NAME_KEY"))
 check("the English name of the character is substituted", searches[0]["resolve_to_canonical"]["value_column"], "CHARACTER_NAME")
-check("the embeddings strategy is switched on", [s.get("enabled") for s in searches if s["search_mode"] == "embeddings"], [True])
+check("the embeddings strategy ships switched off", [s.get("enabled") for s in searches if s["search_mode"] == "embeddings"], [False])
 check("the embeddings strategy tests the credits like the lexical one",
       [s.get("no_fuzzy_when_value_in") for s in searches if s["search_mode"] == "embeddings"], [searches[0]["no_fuzzy_when_value_in"]])
 check("the configuration passes the load check", entity._validate_entity_resolution_config(CONFIG) is CONFIG, True)
@@ -380,9 +381,21 @@ check("the UNION inside the roles of a character is not a top-level one", top_le
 check("a movies-and-series UNION still is", top_level_union(MOVIES + " UNION " + SERIES), True)
 check("the guard of main.py reads the masked SQL", 're.search(r"\\bunion\\b", _mask_nested(sql_query), re.IGNORECASE)' in MAIN_SOURCE, True)
 
-# 16. The embeddings strategy after a lexicon miss (FASTAPI-TEXT2SQL-453). A fake t2scharacters
-#     collection returns the documents of the collection, '<name>: <kind>, <description>'.
+# 16. The embeddings strategy after a lexicon miss (FASTAPI-TEXT2SQL-453), switched on in memory
+#     here as the separate commit will switch it on in the file. A fake t2scharacters collection
+#     returns the documents of the collection, '<name>: <kind>, <description>'.
 CHARACTERS[140] = "Indiana Jones"   # a character the alias table above does not hold
+_ON = json.loads(json.dumps(CONFIG))
+for _s in next(e for e in _ON if e.get("placeholder_prefix") == "Character_name")["search_list"]:
+    if _s["search_mode"] == "embeddings":
+        _s["enabled"] = True
+_CONFIG_BEFORE = entity.ENTITY_RESOLUTION_CONFIG
+entity.ENTITY_RESOLUTION_CONFIG = entity._validate_entity_resolution_config(_ON)
+
+
+def refused_as_typed(planned, name):
+    return any(f"embeddings match '{name}'" in m and "exists as typed" in m for m in planned.messages)
+
 
 
 class Collection:
@@ -405,12 +418,28 @@ INDY = {"t2scharacters": Collection([
 planned, out, log = resolve("Anna", T2SCHARACTERS)
 check("embeddings on: 'Anna' is still not turned into 'Hanna'", both_branches(out, "Anna"), True)
 check("embeddings on: 'Anna' stays generic", (planned.is_generic, planned.is_raw_fallback), (True, False))
-check("embeddings on: the embeddings match was refused because 'Anna' exists as typed",
-      any("embeddings match 'Hanna'" in m and "exists as typed" in m for m in planned.messages), True)
+check("embeddings on: the embeddings match was refused because 'Anna' exists as typed", refused_as_typed(planned, "Hanna"), True)
+
+# The candidate is picked at rank 2 by the rerank: the test reads that candidate, not rank 1.
+planned, out, log = resolve("Anna", {"t2scharacters": Collection([
+    ("characterid_140_en", "Indiana Jones: character, archaeologist and adventurer", 0.10),
+    ("characterid_50_en", "Hanna: character, a teenage assassin raised in the wilderness", 0.30),
+])})
+check("rank 2: 'Anna' is not turned into 'Hanna'", (both_branches(out, "Anna"), refused_as_typed(planned, "Hanna")), (True, True))
+check("rank 2: the rerank did pick rank 2", any("picked rank 2 'hanna'" in m for m in planned.messages), True)
+
+# The candidate passes only after the typographic rescue ("anna!" scores 80 against "hanna", 88.9
+# once the punctuation is dropped): the test still refuses it, "Anna!" being credited as typed.
+CREDITS.add("Anna!")
+planned, out, log = resolve("Anna!", T2SCHARACTERS)
+CREDITS.discard("Anna!")
+check("rescue: 'Anna!' is not turned into 'Hanna'", (both_branches(out, "Anna!"), refused_as_typed(planned, "Hanna")), (True, True))
+check("rescue: the candidate did come through the typographic rescue", any("typographic rescue" in m for m in planned.messages), True)
 
 planned, out, log = resolve("Indiana Jone", INDY)
 check("a misspelling the alias table misses is corrected by embeddings", both_branches(out, "Indiana Jones"), True)
-check("the credits were probed before that correction", probes(log) >= 2, True)
+check("the embeddings branch probed the credits before that correction",
+      any("Indiana Jones" in m and "RapidFuzz" not in m for m in planned.messages) and probes(log) == 2, True)
 
 planned, out, log = resolve("Indiana Jones", INDY)
 check("the same name found only by embeddings passes without a probe", (both_branches(out, "Indiana Jones"), probes(log)), (True, 0))
@@ -419,6 +448,7 @@ entity._known_spelling_table = _raise
 planned, out, log = resolve("Indiana Jone", INDY)
 entity._known_spelling_table = _real
 check("embeddings: no correction when the probe fails", both_branches(out, "Indiana Jone"), True)
+entity.ENTITY_RESOLUTION_CONFIG = _CONFIG_BEFORE
 
 print("\nOK" if FAILED == 0 else f"\n{FAILED} FAILURE(S)")
 sys.exit(1 if FAILED else 0)
