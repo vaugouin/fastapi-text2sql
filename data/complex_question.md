@@ -86,7 +86,7 @@ canonical name under which that person is credited. Keep the explanation in `not
 
 - `Marion Morrison` -> question `Person John Wayne`, item value `John Wayne`, note "birth name"
 - `Maurice Micklewhite` -> question `Person Michael Caine`, item value `Michael Caine`
-- `Arnol Swartzeneger` -> question `Person Arnold Schwarzenegger`, item value `Arnold Schwarzenegger`
+- `Sylvester Stalone` -> question `Person Sylvester Stallone`, item value `Sylvester Stallone`
 
 Emitting the input name unchanged makes this retry search **exactly what already failed**, at
 the price of a second model call: this retry only runs because the first attempt found nothing,
@@ -112,8 +112,8 @@ That bare `Collection` question is for a question that only names the franchise.
 question asks something ABOUT its works** (when they came out, in which order, how long they
 run), the relation rule above applies: keep the interrogative and the verb, and correct only
 the franchise name. A sub-saga that no collection carries under its own name is reduced to
-its franchise the same way. `When were the Star Wars Skywalker saga films released?` ->
-question `When were the Star Wars films released?`, never `Collection Star Wars`, which
+its franchise the same way. `When were the Star Trek Kelvin timeline films released?` ->
+question `When were the Star Trek films released?`, never `Collection Star Trek`, which
 returns the collection card and drops the dates that were asked.
 
 **Topics, genres, types, lists and rankings: NEVER replace the criterion with titles from memory.**

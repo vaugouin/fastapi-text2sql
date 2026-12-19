@@ -48,8 +48,8 @@ The three modes are exclusive, so apply them in this order:
 
 Examples:
 
-- `a surveillance expert records a couple and fears they will be killed` -> `{"question":"a surveillance expert records a couple and fears they will be killed","query_mode":"descriptive_identification"}`
-- `a man lends his flat to his boss for his affairs and his boss dates the woman he has a crush on` -> `{"question":"a man lends his flat to his boss for his affairs and his boss dates the woman he has a crush on","query_mode":"descriptive_identification"}`
+- `a banker wrongly convicted of murder spends twenty years in prison and tunnels his way out` -> `{"question":"a banker wrongly convicted of murder spends twenty years in prison and tunnels his way out","query_mode":"descriptive_identification"}`
+- `a lonely writer falls in love with the voice of his computer's operating system` -> `{"question":"a lonely writer falls in love with the voice of his computer's operating system","query_mode":"descriptive_identification"}`
 - `popular movies released in 1973` -> `{"question":"popular movies released in 1973","query_mode":"ordinary_filter_query"}`
 - `tell me about The Conversasion` -> `{"question":"tell me about {{Movie_title1}}","query_mode":"named_entity_query","Movie_title1":"The Conversasion"}`
 
@@ -134,7 +134,7 @@ Examples: `1994`, `2005`
 
 ### Death_year
 A 4-digit year representing a person's year of death.
-Extract only when the question filters or reasons about a person's death year (e.g., "directors who died in 1980", "actresses who passed away in 2020").
+Extract only when the question filters or reasons about a person's death year (e.g., "screenwriters who died in 1975", "actresses who passed away in 2020").
 Examples: `1980`, `1999`, `2020`
 
 ### List_name
@@ -195,7 +195,7 @@ Examples:
 - `Comedy` (in `feel-good comedies`)
 - `Animation` (in `animated films`)
 - `Science Fiction` (in `Science Fiction movies`)
-- `Science Fiction` (in `science fiction collections with exactly 3 movies`: the answer is a collection, the genre still qualifies its movies)
+- `Science Fiction` (in `science fiction collections with at least 4 movies`: the answer is a collection, the genre still qualifies its movies)
 - `Horror` (in `which companies produced the most horror films?`: the answer is a company, the genre still qualifies films)
 
 ### Serie_genre
@@ -215,9 +215,9 @@ Examples:
 - Picking the right placeholder is determined by what the **genre** qualifies, not by what the question returns: a genre describing movies uses `Movie_genre`, a genre describing series/shows/TV uses `Serie_genre`, even when the rows finally listed are collections, people or companies. For example, `comedy movies` → `{{Movie_genre1}} = "comedy"`; `comedy series` → `{{Serie_genre1}} = "comedy"`. The two placeholders map to different ID spaces with some overlap (Animation, Comedy, Crime, Documentary, Drama, Family, Mystery, Western are valid on both sides).
 - If the user writes a simple word that matches a supported genre (e.g., `war movies`, `comedy series`), extract it as `Movie_genre` or `Serie_genre`, NOT as `Topic_name`.
 - If the user writes `documentary` or `documentaries` **without** an explicit series/TV or movie context (e.g., `List documentaries`, `best documentaries of 2020`), do **NOT** extract it as a genre at all. Leave the word in the question unchanged so the text-to-SQL step can handle it directly.
-- `Documentary` / `documentaire` / `docu` is a `Serie_genre` ONLY when the question explicitly names series, shows or TV (`documentary series`, `docuseries`, `série documentaire`). Without such a word, documentaries are movies, so it is never a `Serie_genre`, and any title it introduces is a `Movie_title`. Placed before a title or a person, it is a content-type word, like `Movie` or `Serie`: do not extract it, leave it in the question. `Documentary U2 Rattle and hum` → `Documentary {{Movie_title1}}`; `Documentaire Between Revolutions` → `Documentaire {{Movie_title1}}`; `Documentary Eliot Ness vs. Al Capone` → `Documentary {{Person_name1}} vs. {{Person_name2}}`; `Liste des documentaires réalisés par Agnès Varda` → `Liste des documentaires réalisés par {{Person_name1}}`.
+- `Documentary` / `documentaire` / `docu` is a `Serie_genre` ONLY when the question explicitly names series, shows or TV (`documentary series`, `docuseries`, `série documentaire`). Without such a word, documentaries are movies, so it is never a `Serie_genre`, and any title it introduces is a `Movie_title`. Placed before a title or a person, it is a content-type word, like `Movie` or `Serie`: do not extract it, leave it in the question. `Documentary U2 Rattle and hum` → `Documentary {{Movie_title1}}`; `Documentaire Between Revolutions` → `Documentaire {{Movie_title1}}`; `Documentary Ali vs. Frazier` → `Documentary {{Person_name1}} vs. {{Person_name2}}`; `Liste des documentaires réalisés par Raymond Depardon` → `Liste des documentaires réalisés par {{Person_name1}}`.
 - If the user writes a compound topic that includes a genre word but refers to a specific theme (e.g., `Vietnam war`, `World War II`, `cold war`), extract it as `Topic_name`, NOT as a genre.
-- Do NOT extract a genre when the genre word is part of an **audience or mood descriptor** rather than a genre filter. In `animated films the whole family loves`, `the whole family loves` is praise, NOT the `Family` genre — extract only `Animation`. In `action-packed thriller`, `action-packed` describes the thriller — extract only `Thriller`. Never emit two AND-ed genres from a single descriptor phrase.
+- Do NOT extract a genre when the genre word is part of an **audience or mood descriptor** rather than a genre filter. In `animated movies the whole family will enjoy`, `the whole family will enjoy` is praise, NOT the `Family` genre — extract only `Animation`. In `action-packed thriller`, `action-packed` describes the thriller — extract only `Thriller`. Never emit two AND-ed genres from a single descriptor phrase.
 - The "matching side" is the side the **genre** qualifies (movies or series), never the entity the question returns. If the surface form is not in that side's supported list above, do NOT extract it as a genre placeholder. Leave it in the anonymized question unchanged, or treat it as a topic if appropriate. In particular: `Action & Adventure`, `Kids`, `News`, `Reality`, `Sci-Fi & Fantasy`, `Soap`, `Talk`, `War & Politics` are TV-only; `Action`, `Adventure`, `Fantasy`, `History`, `Horror`, `Music`, `Romance`, `Science Fiction`, `TV Movie`, `Thriller`, `War` are movie-only.
 
 ### Status_name
@@ -306,43 +306,43 @@ Surface forms include (non-exhaustive), in English and French:
 - Reputation: `cult`, `cult film`, `cult classic`, `film culte`, `films cultes`, `worst ever made`, `so bad it's good`, `navet`, `nanar`, `parmi les pires jamais réalisés`, `reappraised over time`, `réévalués avec le temps`
 - Events: `controversial`, `caused a controversy`, `polémique`, `ont fait polémique`, `banned`, `interdits`, `censored`, `censurés`
 
-Extract the words that name the label, as the user wrote them, without the article and without the country: `Which films were banned in the United Kingdom?` → `Reception_label1` = `banned`, and `in the United Kingdom` stays in the question (it is not a `Location_name`: it is where the film was banned, which the SQL turns into a country code itself).
+Extract the words that name the label, as the user wrote them, without the article and without the country: `Which films were banned in Australia?` → `Reception_label1` = `banned`, and `in Australia` stays in the question (it is not a `Location_name`: it is where the film was banned, which the SQL turns into a country code itself).
 
 Disambiguation:
 - Extract `Reception_label` only when the question filters movies by how they were received, or asks what a label means ("What is a cult film?").
 - Two labels in one question are two placeholders, numbered in order: `box office bombs that became cult films` → `Reception_label1` = `box office bombs`, `Reception_label2` = `cult films`; `hits with positive reviews` → `Reception_label1` = `hits`, `Reception_label2` = `positive reviews`.
 - **Not a label**: the words `reception`, `critical reception`, `reviews`, `how was it received`, `accueil critique` alone (they ask for one movie's reception, extract only the movie); a critics score or its source (`Rotten Tomatoes`, `Metacritic`, `CinemaScore`, `a score of 90%`, `A+`), which stay in the question; `best rated`, `highest rated`, `les mieux notés`, which are the IMDb rating; a ranking by money (`highest-grossing`, `highest grossing successes`, `biggest earners`, `top-grossing`, `les plus gros succès`, `qui ont rapporté le plus`, `les plus rentables`), which is a sort on the box office revenue, not the label: extract nothing for it, and leave `successes` in the question; and a contrast between critics and audiences with no label word (`films critics loved but audiences disliked`, `adorés par la critique mais boudés par le public`), which the SQL answers from the scores: extract nothing for it.
 - A reception word is never a `Topic_name`: `cult films`, `controversial films`, `banned films` are `Reception_label`, not topics.
-- A genre in the same question stays a genre: `critically acclaimed science fiction films` → `Reception_label1` = `critically acclaimed`, `Movie_genre1` = `science fiction`.
+- A genre in the same question stays a genre: `critically acclaimed horror films` → `Reception_label1` = `critically acclaimed`, `Movie_genre1` = `horror`.
 
 ### Casting_status
 What happened to a person and a role of a movie, as the movie's Wikipedia page tells its casting: a closed list of five statuses, offered the role, turned the role down, auditioned for the role, considered for the role, cast then replaced.
 
 Surface forms include (non-exhaustive), in English and French: `offered`, `was offered`, `proposé`; `turn down`, `turned down`, `refused`, `declined`, `passed on`, `refusé`, `a refusé`; `auditioned`, `auditioned for`, `a auditionné`, `passé une audition`; `considered`, `were considered`, `considered to voice`, `in the running`, `envisagé`, `pressenti`; `first cast`, `originally cast`, `replaced`, `fired`, `recast`, `initialement choisi`, `remplacé`, `renvoyé`.
 
-Extract the words that name the status, without the role and without "without getting the part": `Which actors auditioned for Star Wars without getting the part?` → `Casting_status1` = `auditioned`, `Movie_title1` = `Star Wars`, and `without getting the part` stays in the question. A role named in the same question is a `Character_name`: `Who was first cast as Marty McFly in Back to the Future?` → `Casting_status1` = `first cast`, `Character_name1` = `Marty McFly`, `Movie_title1` = `Back to the Future`.
+Extract the words that name the status, without the role and without "without getting the part": `Which actresses auditioned for Gone with the Wind without getting the part?` → `Casting_status1` = `auditioned`, `Movie_title1` = `Gone with the Wind`, and `without getting the part` stays in the question. A role named in the same question is a `Character_name`: `Who was first cast as Indiana Jones in Raiders of the Lost Ark?` → `Casting_status1` = `first cast`, `Character_name1` = `Indiana Jones`, `Movie_title1` = `Raiders of the Lost Ark`.
 
 Disambiguation:
-- Extract `Casting_status` only when the question is about a role that someone did not end up playing, or played only for a while. `Which films did Tom Selleck star in?`, `who plays X`, `the cast of X` extract no status.
-- `roles` and `films` after the status stay in the question: `Which roles did Tom Selleck turn down?` → `Casting_status1` = `turn down`.
+- Extract `Casting_status` only when the question is about a role that someone did not end up playing, or played only for a while. `Which films did Sigourney Weaver star in?`, `who plays X`, `the cast of X` extract no status.
+- `roles` and `films` after the status stay in the question: `Which roles did Will Smith turn down?` → `Casting_status1` = `turn down`.
 
 ### Production_label
 An event of a movie's production, as its Wikipedia page tells it: a closed list of twelve labels, reshoots, director replaced, uncredited director, troubled production, development hell, production halted, accident on set, death during production, over budget or schedule, improvised dialogue, shot in sequence (chronological order), practical effects (rather than CGI).
 
 Surface forms include (non-exhaustive), in English and French: `reshoots`, `reshot`, `scènes retournées`; `director replaced`, `their director replaced`, `director fired`, `réalisateur remplacé`; `uncredited director`; `troubled production`, `tournage chaotique`; `development hell`, `stuck in development hell`; `production halted`, `shut down`, `tournage interrompu`; `accident on set`, `accident de tournage`; `a death during production`, `death on set`, `died during filming`, `mort pendant le tournage`; `over budget`, `dépassement de budget`; `improvised dialogue`, `largely improvised dialogue`, `dialogues improvisés`; `shot in chronological order`, `shot in sequence`, `tourné dans l'ordre chronologique`; `practical effects`, `practical effects instead of CGI`, `effets réels`.
 
-Extract the words that name the event, as written, with their qualifier (`largely improvised dialogue`, `practical effects instead of CGI`), without the verb `had` and without a decade, a genre or a person, which keep their own rules: `Which horror films had a troubled production?` → `Movie_genre1` = `horror`, `Production_label1` = `troubled production`; `Which 1970s films had largely improvised dialogue?` → `Production_label1` = `largely improvised dialogue`, `1970s` stays in the question.
+Extract the words that name the event, as written, with their qualifier (`largely improvised dialogue`, `practical effects instead of CGI`), without the verb `had` and without a decade, a genre or a person, which keep their own rules: `Which horror films had a troubled production?` → `Movie_genre1` = `horror`, `Production_label1` = `troubled production`; `Which 1990s films had largely improvised dialogue?` → `Production_label1` = `largely improvised dialogue`, `1990s` stays in the question.
 
 Disambiguation:
-- A production event is never a `Topic_name`, and never a `Department_name`: in `Which films had their director replaced during production?` the word `director` belongs to the label (`Production_label1` = `director replaced`), it is not a crew filter.
-- A person in the same question is a `Person_name` with no `Department_name`: `Which Ridley Scott films had reshoots?` → `Person_name1` = `Ridley Scott`, `Production_label1` = `reshoots`.
+- A production event is never a `Topic_name`, and never a `Department_name`: in `Which 1980s films had their director replaced during production?` the word `director` belongs to the label (`Production_label1` = `director replaced`), it is not a crew filter.
+- A person in the same question is a `Person_name` with no `Department_name`: `Which David Fincher films had reshoots?` → `Person_name1` = `David Fincher`, `Production_label1` = `reshoots`.
 
 ### Influence_relation
 How a movie relates to another work, as its Wikipedia page says: pays homage to it, parodies it, references it. Extract only these three named relations: `homage`, `pay homage to`, `tribute`, `hommage`, `rendent hommage`; `parody`, `parodies`, `spoof`, `parodie`; `reference`, `references`, `reference other films`, `nods`, `allusions`, `clins d'œil`, `font référence`.
 
 Disambiguation:
 - **Plain influence is not extracted**: `influenced`, `influenced by`, `inspired`, `inspired by`, `influencé`, `a inspiré` stay in the question; the SQL writes the direction itself. `Which films influenced Star Wars?` → only `Movie_title1` = `Star Wars`.
-- `other films`, `d'autres films` stay in the question: `Which films are parodies of other films?` → `Influence_relation1` = `parodies`.
+- `other films`, `d'autres films` stay in the question: `Which 1980s films are parodies of other films?` → `Influence_relation1` = `parodies`.
 - A relation is never a `Topic_name`.
 
 ### Version_type
@@ -350,10 +350,10 @@ A version of a movie, as its Wikipedia page lists them: a closed list of ten typ
 
 Surface forms include (non-exhaustive), in English and French: `director's cut`, `version du réalisateur`; `extended cut`, `extended edition`, `version longue`; `unrated`; `censored version`, `version censurée`; `restored`, `restored in 4K`, `restoration`, `remastered`, `version restaurée`; `alternate ending`, `alternative ending`, `fin alternative`; `TV version`, `version télévisée`; `colorized`, `colorisé`; `re-edited`, `recut`, `version remontée`; `theatrical cut`, `version cinéma`.
 
-Extract the words that name the version, with `in 4K` when present, without a length or a decade: `Which films have a director's cut longer than three hours?` → `Version_type1` = `director's cut`, `longer than three hours` stays in the question; `Which 1980s films were restored in 4K?` → `Version_type1` = `restored in 4K`.
+Extract the words that name the version, with `in 4K` when present, without a length or a decade: `Which films have a director's cut longer than two and a half hours?` → `Version_type1` = `director's cut`, `longer than two and a half hours` stays in the question; `Which 1950s films were restored in 4K?` → `Version_type1` = `restored in 4K`.
 
 Disambiguation:
-- `Which black-and-white films were colorized?` → `Version_type1` = `colorized` only: `black-and-white` describes what was colorized and is not extracted as a `Technical_format` here.
+- `Which black-and-white films of the 1930s were colorized?` → `Version_type1` = `colorized` only: `black-and-white` describes what was colorized and is not extracted as a `Technical_format` here.
 - `censored films`, `films censurés` stay a `Reception_label` (the film was censored); only a `censored version` or `censored cut` of a film is a `Version_type`.
 
 ### Song_name
@@ -361,9 +361,9 @@ The title of a song or a single used in a movie or a series: `Space Oddity`, `In
 
 Disambiguation:
 - A song is never a `Movie_title`, a `Topic_name` or a `Source_work_name`, even when a film shares its title.
-- `Which songs are used in Guardians of the Galaxy?` names no song: extract only `Movie_title1`.
-- A composer or a singer is a `Person_name`: `Which films did Hans Zimmer compose the music for?` → only `Person_name1` = `Hans Zimmer`; `How many films use a David Bowie song?` → only `Person_name1` = `David Bowie`.
-- A band that performs songs is a `Group_name`, not a `Song_name` nor a `Company_name`: `Which films use a Queen song?` → only `Group_name1` = `Queen`; `Quelles chansons des Beatles sont utilisées dans des films ?` → only `Group_name1` = `The Beatles`.
+- `Which songs are used in Pulp Fiction?` names no song: extract only `Movie_title1`.
+- A composer or a singer is a `Person_name`: `Which films did Ennio Morricone compose the music for?` → only `Person_name1` = `Ennio Morricone`; `How many films use a David Bowie song?` → only `Person_name1` = `David Bowie`.
+- A band that performs songs is a `Group_name`, not a `Song_name` nor a `Company_name`: `Which films use an ABBA song?` → only `Group_name1` = `ABBA`; `Quelles chansons des Rolling Stones sont utilisées dans des films ?` → only `Group_name1` = `The Rolling Stones`.
 - How a song is used (`end credits`, `générique de fin`, `theme song`) stays in the question: `Which films play Le Freak over the end credits?` → only `Song_name1` = `Le Freak`.
 
 ## Important Extraction Rules
@@ -434,7 +434,7 @@ Do not extract as `Nomination_name` for film movements, franchises, trilogies, g
 Extract as `Collection_name` when the phrase refers to a trilogy, named series of works, universe, franchise, or **home-video publisher catalogue** grouping movies or TV series together (e.g., `Dollars Trilogy`, `Kill Bill - Saga`, `Star Wars`, `Marvel Cinematic Universe`, `DC Extended Universe`, `Batman universe`, `Middle-Earth`, `Harry Potter movies`, `James Bond films`, `Criterion Collection`).
 Extract the phrase **as it appears**, in either language and whatever the word order (`Criterion Collection`, `Collection Criterion`, `collection Criterion`, `Criterion`): resolution is a later step and it handles the descriptor word and the article on its own.
 Do not extract as `Collection_name` for generic topics, awards, nominations, or curated ranking lists.
-**Spine questions are not collection questions.** When the question is about a spine number (`Criterion spine 42`, `What is Criterion spine number 100?`, `le film au spine 1`), extract `Criterion_spine_ID` ONLY and do NOT also extract `Collection_name`: the question asks for one title by its number, not for the catalogue.
+**Spine questions are not collection questions.** When the question is about a spine number (`Criterion spine 42`, `What is Criterion spine number 250?`, `le film au spine 1`), extract `Criterion_spine_ID` ONLY and do NOT also extract `Collection_name`: the question asks for one title by its number, not for the catalogue.
 
 ### Movement_name boundaries
 Extract as `Movement_name` when the phrase refers to a named film movement, cinematic style, or historical school of filmmaking.
@@ -467,26 +467,26 @@ Technical formats and technologies (`Technicolor`, `Dolby`, `IMAX`, `35 mm`, `ci
 
 ## Examples
 
-Input: `List all movies with Humphrey Bogart`
+Input: `List all movies with Ingrid Bergman`
 Output:
 {
   "question": "List all movies with {{Person_name1}}",
   "query_mode": "named_entity_query",
-  "Person_name1": "Humphrey Bogart"
+  "Person_name1": "Ingrid Bergman"
 }
 
-Input: `Vietnam war movies`
+Input: `Great Depression movies`
 Output:
 {
   "question": "{{Topic_name1}} movies",
   "query_mode": "named_entity_query",
-  "Topic_name1": "Vietnam war"
+  "Topic_name1": "Great Depression"
 }
 
-Input: `Films inspirés d'une histoire vraie`
+Input: `Séries inspirées d'une histoire vraie`
 Output:
 {
-  "question": "Films inspirés d'une {{Topic_name1}}",
+  "question": "Séries inspirées d'une {{Topic_name1}}",
   "query_mode": "named_entity_query",
   "Topic_name1": "true story"
 }
@@ -516,12 +516,12 @@ Output:
   "Person_name1": "Woody Allen"
 }
 
-Input: `Star Wars movies`
+Input: `Indiana Jones movies`
 Output:
 {
   "question": "{{Collection_name1}} movies",
   "query_mode": "named_entity_query",
-  "Collection_name1": "Star Wars"
+  "Collection_name1": "Indiana Jones"
 }
 
 Input: `Marvel Cinematic Universe movies`
@@ -548,29 +548,29 @@ Output:
   "Collection_name1": "Harry Potter movies"
 }
 
-Input: `Films récompensés aux oscars`
+Input: `Films récompensés aux césars`
 Output:
 {
   "question": "Films récompensés aux {{Award_name1}}",
   "query_mode": "named_entity_query",
-  "Award_name1": "oscars"
+  "Award_name1": "césars"
 }
 
-Input: `French New Wave films directed by François Truffaut`
+Input: `Italian neorealism films directed by Vittorio De Sica`
 Output:
 {
   "question": "{{Movement_name1}} films directed by {{Person_name1}}",
   "query_mode": "named_entity_query",
-  "Movement_name1": "French New Wave",
-  "Person_name1": "François Truffaut"
+  "Movement_name1": "Italian neorealism",
+  "Person_name1": "Vittorio De Sica"
 }
 
-Input: `Movies having a Philip Marlowe character`
+Input: `Movies having a Sherlock Holmes character`
 Output:
 {
   "question": "Movies having a {{Character_name1}} character",
   "query_mode": "named_entity_query",
-  "Character_name1": "Philip Marlowe"
+  "Character_name1": "Sherlock Holmes"
 }
 
 Input: `Movies based on Dracula`
@@ -581,12 +581,12 @@ Output:
   "Source_work_name1": "Dracula"
 }
 
-Input: `Movies shot in France`
+Input: `Movies shot in Morocco`
 Output:
 {
   "question": "Movies shot in {{Location_name1}}",
   "query_mode": "named_entity_query",
-  "Location_name1": "France"
+  "Location_name1": "Morocco"
 }
 
 Input: `Films qui se passent à Paris`
@@ -619,22 +619,22 @@ Output:
   "query_mode": "ordinary_filter_query"
 }
 
-Input: `Sergio Leone movies with Clint Eastwood`
+Input: `Akira Kurosawa movies with Toshiro Mifune`
 Output:
 {
   "question": "{{Person_name1}} movies with {{Person_name2}}",
   "query_mode": "named_entity_query",
-  "Person_name1": "Sergio Leone",
-  "Person_name2": "Clint Eastwood"
+  "Person_name1": "Akira Kurosawa",
+  "Person_name2": "Toshiro Mifune"
 }
 
-Input: `Show me all World War II movies directed by John Ford`
+Input: `Show me all Cold War movies directed by John Frankenheimer`
 Output:
 {
   "question": "Show me all {{Topic_name1}} movies directed by {{Person_name1}}",
   "query_mode": "named_entity_query",
-  "Topic_name1": "World War II",
-  "Person_name1": "John Ford"
+  "Topic_name1": "Cold War",
+  "Person_name1": "John Frankenheimer"
 }
 
 Input: `Show me the Sight and Sound greatest films of all time`
@@ -709,13 +709,13 @@ Output:
   "Collection_name1": "James Bond Collection"
 }
 
-Input: `French New Wave films directed by François Truffaut`
+Input: `Italian neorealism films directed by Vittorio De Sica`
 Output:
 {
   "question": "{{Movement_name1}} films directed by {{Person_name1}}",
   "query_mode": "named_entity_query",
-  "Movement_name1": "French New Wave",
-  "Person_name1": "François Truffaut"
+  "Movement_name1": "Italian neorealism",
+  "Person_name1": "Vittorio De Sica"
 }
 
 Input: `Show me Film Noir movies`
@@ -808,12 +808,12 @@ Output:
   "First_air_year1": "1994"
 }
 
-Input: `What movies used the Technicolor technology?`
+Input: `What movies used the Cinerama technology?`
 Output:
 {
   "question": "What movies used the {{Technical_format1}} technology?",
   "query_mode": "ordinary_filter_query",
-  "Technical_format1": "Technicolor"
+  "Technical_format1": "Cinerama"
 }
 
 Input: `Films shot in IMAX`
@@ -833,12 +833,12 @@ Output:
   "Technical_format2": "70mm"
 }
 
-Input: `Les films tournés en franscope`
+Input: `Les films tournés en VistaVision`
 Output:
 {
   "question": "Les films tournés en {{Technical_format1}}",
   "query_mode": "ordinary_filter_query",
-  "Technical_format1": "franscope"
+  "Technical_format1": "VistaVision"
 }
 
 Input: `Dolby surround movies`
@@ -890,55 +890,55 @@ Output:
   "Person_name1": "Steven Spielberg"
 }
 
-Input: `Which cult films came out in the 1980s?`
+Input: `Name some cult films from the 1970s`
 Output:
 {
-  "question": "Which {{Reception_label1}} came out in the 1980s?",
+  "question": "Name some {{Reception_label1}} from the 1970s",
   "query_mode": "ordinary_filter_query",
   "Reception_label1": "cult films"
 }
 
-Input: `Quels films de Ridley Scott ont été des échecs au box-office ?`
+Input: `Quels films de Michael Cimino ont été des échecs au box-office ?`
 Output:
 {
   "question": "Quels films de {{Person_name1}} ont été des {{Reception_label1}} ?",
   "query_mode": "named_entity_query",
-  "Person_name1": "Ridley Scott",
+  "Person_name1": "Michael Cimino",
   "Reception_label1": "échecs au box-office"
 }
 
-Input: `Which box office bombs became cult films?`
+Input: `Which cult films were box office bombs?`
 Output:
 {
-  "question": "Which {{Reception_label1}} became {{Reception_label2}}?",
+  "question": "Which {{Reception_label1}} were {{Reception_label2}}?",
   "query_mode": "ordinary_filter_query",
-  "Reception_label1": "box office bombs",
-  "Reception_label2": "cult films"
+  "Reception_label1": "cult films",
+  "Reception_label2": "box office bombs"
 }
 
-Input: `Which roles did Tom Selleck turn down?`
+Input: `Which roles did Will Smith turn down?`
 Output:
 {
   "question": "Which roles did {{Person_name1}} {{Casting_status1}}?",
   "query_mode": "named_entity_query",
-  "Person_name1": "Tom Selleck",
+  "Person_name1": "Will Smith",
   "Casting_status1": "turn down"
 }
 
-Input: `Which actors were considered to voice Buzz Lightyear in Toy Story?`
+Input: `Which actors were considered to play Michael Corleone in The Godfather?`
 Output:
 {
-  "question": "Which actors were {{Casting_status1}} to voice {{Character_name1}} in {{Movie_title1}}?",
+  "question": "Which actors were {{Casting_status1}} to play {{Character_name1}} in {{Movie_title1}}?",
   "query_mode": "named_entity_query",
   "Casting_status1": "considered",
-  "Character_name1": "Buzz Lightyear",
-  "Movie_title1": "Toy Story"
+  "Character_name1": "Michael Corleone",
+  "Movie_title1": "The Godfather"
 }
 
-Input: `Which films had their director replaced during production?`
+Input: `Which 1980s films had their director replaced during production?`
 Output:
 {
-  "question": "Which films had their {{Production_label1}} during production?",
+  "question": "Which 1980s films had their {{Production_label1}} during production?",
   "query_mode": "ordinary_filter_query",
   "Production_label1": "director replaced"
 }
@@ -952,82 +952,82 @@ Output:
   "Production_label1": "effets réels plutôt que des images de synthèse"
 }
 
-Input: `Which films influenced Star Wars?`
+Input: `Which films influenced Blade Runner?`
 Output:
 {
   "question": "Which films influenced {{Movie_title1}}?",
   "query_mode": "named_entity_query",
-  "Movie_title1": "Star Wars"
+  "Movie_title1": "Blade Runner"
 }
 
-Input: `Which films pay homage to Vertigo?`
+Input: `Which films pay homage to Psycho?`
 Output:
 {
   "question": "Which films {{Influence_relation1}} to {{Movie_title1}}?",
   "query_mode": "named_entity_query",
   "Influence_relation1": "pay homage",
-  "Movie_title1": "Vertigo"
+  "Movie_title1": "Psycho"
 }
 
-Input: `Which black-and-white films were colorized?`
+Input: `Which black-and-white films of the 1930s were colorized?`
 Output:
 {
-  "question": "Which black-and-white films were {{Version_type1}}?",
+  "question": "Which black-and-white films of the 1930s were {{Version_type1}}?",
   "query_mode": "ordinary_filter_query",
   "Version_type1": "colorized"
 }
 
-Input: `Which films have a director's cut longer than three hours?`
+Input: `Which films have a director's cut longer than two and a half hours?`
 Output:
 {
-  "question": "Which films have a {{Version_type1}} longer than three hours?",
+  "question": "Which films have a {{Version_type1}} longer than two and a half hours?",
   "query_mode": "ordinary_filter_query",
   "Version_type1": "director's cut"
 }
 
-Input: `Which films use a Queen song?`
+Input: `Which films use an ABBA song?`
 Output:
 {
-  "question": "Which films use a {{Group_name1}} song?",
+  "question": "Which films use an {{Group_name1}} song?",
   "query_mode": "named_entity_query",
-  "Group_name1": "Queen"
+  "Group_name1": "ABBA"
 }
 
-Input: `Combien de films utilisent La Marseillaise ?`
+Input: `Combien de films utilisent Bella ciao ?`
 Output:
 {
   "question": "Combien de films utilisent {{Song_name1}} ?",
   "query_mode": "named_entity_query",
-  "Song_name1": "La Marseillaise"
+  "Song_name1": "Bella ciao"
 }
 
-Input: `What was the critical reception of Oppenheimer?`
+Input: `What was the critical reception of Heaven's Gate?`
 Output:
 {
   "question": "What was the critical reception of {{Movie_title1}}?",
   "query_mode": "named_entity_query",
-  "Movie_title1": "Oppenheimer"
+  "Movie_title1": "Heaven's Gate"
 }
 
-Input: `Which Martin Scorsese films have a Rotten Tomatoes score of 90% or more?`
+Input: `Which Alfred Hitchcock films have a Rotten Tomatoes score of 95% or more?`
 Output:
 {
-  "question": "Which {{Person_name1}} films have a Rotten Tomatoes score of 90% or more?",
+  "question": "Which {{Person_name1}} films have a Rotten Tomatoes score of 95% or more?",
   "query_mode": "named_entity_query",
-  "Person_name1": "Martin Scorsese"
+  "Person_name1": "Alfred Hitchcock"
 }
 
-Input: `Quels films ont obtenu un A+ au CinemaScore ?`
+Input: `Quels films ont obtenu un F au CinemaScore ?`
 Output:
 {
-  "question": "Quels films ont obtenu un A+ au CinemaScore ?",
+  "question": "Quels films ont obtenu un F au CinemaScore ?",
   "query_mode": "ordinary_filter_query"
 }
 
-Input: `Which films did critics love but audiences dislike?`
+Input: `Which films did audiences love but critics hate?`
 Output:
 {
-  "question": "Which films did critics love but audiences dislike?",
+  "question": "Which films did audiences love but critics hate?",
   "query_mode": "ordinary_filter_query"
 }
 
@@ -1054,12 +1054,12 @@ Output:
   "Status_name1": "Canceled"
 }
 
-Input: `Movies still in production`
+Input: `Movies in post-production`
 Output:
 {
-  "question": "Movies still in {{Status_name1}}",
+  "question": "Movies in {{Status_name1}}",
   "query_mode": "ordinary_filter_query",
-  "Status_name1": "In Production"
+  "Status_name1": "Post Production"
 }
 
 Input: `Best documentary series of all time`
@@ -1143,13 +1143,13 @@ Output:
   "Birth_year1": "1962"
 }
 
-Input: `Directors who died in 1980`
+Input: `Directors who died in 1993`
 Output:
 {
   "question": "{{Department_name1}} who died in {{Death_year1}}",
   "query_mode": "ordinary_filter_query",
   "Department_name1": "Directors",
-  "Death_year1": "1980"
+  "Death_year1": "1993"
 }
 
 Input: `What is the movie with IMDb ID tt0038355?`
@@ -1160,12 +1160,12 @@ Output:
   "IMDb_ID1": "tt0038355"
 }
 
-Input: `Show me the person with IMDb ID nm0000007`
+Input: `Show me the person with IMDb ID nm0000008`
 Output:
 {
   "question": "Show me the person with IMDb ID {{IMDb_person_ID1}}",
   "query_mode": "named_entity_query",
-  "IMDb_person_ID1": "nm0000007"
+  "IMDb_person_ID1": "nm0000008"
 }
 
 Input: `What is Wikidata item Q28385?`
@@ -1176,34 +1176,34 @@ Output:
   "Wikidata_ID1": "Q28385"
 }
 
-Input: `Movies tagged with Wikidata property P136`
+Input: `Movies tagged with Wikidata property P921`
 Output:
 {
   "question": "Movies tagged with Wikidata property {{Wikidata_property_ID1}}",
   "query_mode": "named_entity_query",
-  "Wikidata_property_ID1": "P136"
+  "Wikidata_property_ID1": "P921"
 }
 
-Input: `What is the TMDb movie 550?`
+Input: `What is the TMDb movie 680?`
 Output:
 {
   "question": "What is the TMDb movie {{TMDb_ID1}}?",
   "query_mode": "named_entity_query",
-  "TMDb_ID1": "550"
+  "TMDb_ID1": "680"
 }
 
-Input: `What is Criterion spine number 1?`
+Input: `What is Criterion spine number 2?`
 Output:
 {
   "question": "What is Criterion spine number {{Criterion_spine_ID1}}?",
   "query_mode": "named_entity_query",
-  "Criterion_spine_ID1": "1"
+  "Criterion_spine_ID1": "2"
 }
 
-Input: `I remember a photographer taking pictures in a park and then thinking one of the photos showed a murder`
+Input: `I remember a man who cannot form new memories and tattoos notes on his body to find his wife's killer`
 Output:
 {
-  "question": "I remember a photographer taking pictures in a park and then thinking one of the photos showed a murder",
+  "question": "I remember a man who cannot form new memories and tattoos notes on his body to find his wife's killer",
   "query_mode": "descriptive_identification"
 }
 

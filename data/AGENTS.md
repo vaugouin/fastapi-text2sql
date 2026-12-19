@@ -67,6 +67,12 @@ the step does not guess: a counter-example that illustrates a rule (`Movie Pulp 
 in the relation rule), or an INPUT example of `entity_extraction.md`, which parses a title
 already named.
 
+## An example never quotes a bench question
+
+No example in these files may be a question of the evaluation bank (`text2sql-eval`, judge campaigns included), nor state the expected answer of one. A prompt that quotes the bench question, or its answer, makes that question pass by recall: the bench then measures the prompt, not the API, and the score stops telling whether a fix generalizes. On 2026-12-18 and 2026-12-19, about 80 such quotes were removed from `text_to_sql.md`, `entity_extraction.md` and `complex_question.md` (bench questions used as worked examples or extraction inputs, often `IS_SAMPLE` ones, and answers such as *The Artist* as the last black-and-white Best Picture).
+
+When a new rule needs an example, write it on another value of the same axis (another person, film, country, decade, label) or with placeholders, then check the bank for it. A rule written while fixing an evaluation states the general case; the evaluation itself stays out of the prompt. A story of a past failure ("answered House Hunters") belongs in this file or in `doc/`, not in the prompt, where the model reads it on every call.
+
 ## Three things that bite when editing anything here
 
 **A change is live in about 5 seconds, and a cache row can hide it.** No restart is needed, but
