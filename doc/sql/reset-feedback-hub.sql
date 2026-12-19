@@ -3,7 +3,7 @@
 --
 -- Why, 2026-12-19: the first collection (17:58) parsed the servers' JSON with JSON_TABLE PATH
 -- columns, which on pv7's MariaDB 11.2.3 keep JSON escapes: a comment holding "Result" was stored
--- with backslashes, line breaks as a literal \n. Since the tools commit that follows f081ab7,
+-- with backslashes, line breaks as a literal backslash-n. Since the tools commit that follows f081ab7,
 -- values are read with JSON_VALUE. The next pull rewrites the rating columns but not a verdict whose
 -- TIM_ANALYSED has not changed, so the notes would stay escaped: emptying is the clean repair.
 -- Safe while the analysis still writes each server's own table (DEPLOYMENT-027 step 5 not done):
