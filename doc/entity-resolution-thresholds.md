@@ -348,6 +348,31 @@ Nominations 79, collections 80 and movements 65 changed nothing on these 62 eval
 10 strangers admitted at its best one), mostly on French typos. 79.55 stays, the strict side by
 the rule of §1.
 
+**`Character_name` embeddings, switched on (2026-12-19, FASTAPI-TEXT2SQL-453).** The strategy on
+`t2scharacters` (Gemini copy `t2scharacters_gemini768`) runs only when the alias table did not
+resolve the value, and it now applies the same cast-credit test (`no_fuzzy_when_value_in`): a name
+that exists as typed in the cast credits is never corrected to a neighbour, so "Anna" does not
+become "Hanna". Bench on violet, strategy off then on, same seed, both models. The gate outcomes
+are identical under the two models, so the strategy keeps one threshold, 88, with no override.
+
+| class | admitted, off | admitted, on |
+|---|---|---|
+| negative-cross | 9/40 | 4/40 |
+| negative-invent | 8/10 | 1/10 |
+| observed-unscored-typo | 37/39 | 30/39 |
+| positive-catalogue | 35/40 | 37/40 |
+| positive-catalogue-typo | 34/38 | 31/38 |
+
+The drop in admitted typos and negatives is a counting artefact: in the off run those cases had
+no score at all (the name substituted as typed, which the bench counts as admitted); in the on run
+the embeddings propose a candidate that is refused, so the name is still used as typed. What
+actually changed: 12 names now resolve correctly, none wrongly. Two exact names the alias table
+missed ("Raphael", "Viktor", found at 100) and ten typos corrected at 88.9 or more ("Swerlock
+Holmes", "Michlangelo", "Matatma Gandhi"...). The only new admitted negative, "Hollywood", is an
+existing character of that name. Why not lower the cut: every case just below it sits at 85.7 and
+mixes right corrections ("Rapahel" to Raphael, "Gumobld" to Gumbold) with wrong ones ("John H.
+aWtson" to John H. Newton, "Drc" to Durc).
+
 ## 8. What remains open
 
 **The alias table has never been measured.** `Person_name` declares two rapidfuzz strategies,
