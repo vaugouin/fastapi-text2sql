@@ -26,6 +26,12 @@
 # clients then reach new data and new code together. --wait waits in the foreground instead. If the
 # refresh already moved the clients to the target, the queued switch finds nothing on the old port and
 # says so. The lock file exists only on pv8 (the refresh creates it), so pv7 never waits.
+# All the clients stay on one instance. Two instances that report the same version can still run
+# different code (a pull in one clone only) or a different .env, and the logs then split. A split
+# appeared on 2026-12-19 on pv7: t2s-front on brown, every other client on green, because a switch
+# moves only the clients on <from-port> and skips the others. Since then `check` warns about a
+# split, and `switch` refuses to run when a client is on a third port (neither <from> nor <to>):
+# `switch <from> <to>` from a split onto the instance the others use is the way to repair it.
 # pv8's clients also differ: t2s-front .env carries TEXT2SQL_API_GREEN_URL too, and the voice demo reads
 # runtime/text2sql-url-demo and .env.demo. Those three are switched on pv8 only: the refresh refuses to
 # run when the four disagree.
@@ -73,6 +79,15 @@ fi
 # voice demo runs on the demo server since 2026-12-08), t2s-web and listening-companion. Do not add
 # them back: listening-companion was restarted by every switch, which would bring it back to life.
 
+client_ports() {  # the distinct ports the configured clients point at, one per line
+    local entry label f v def p
+    for entry in "${CLIENTS[@]}"; do
+        IFS='|' read -r label f v def <<< "$entry"
+        p=$(port_of "$(read_url "$f" "$v" "$def")")
+        [ -n "$p" ] && echo "$p"
+    done | sort -u
+}
+
 read_url() {  # read_url <file> <var> <default>
     local f=$1 v=$2 def=$3
     [ -f "$f" ] || { echo "(absent)"; return; }
@@ -94,10 +109,14 @@ do_check() {
         url=$(read_url "$f" "$v" "$def"); p=$(port_of "$url")
         printf '  %-38s %-40s -> %s\n' "$label" "$url" "${p:+$(instance_on "$p")}"
     done
+    local ports; ports=$(client_ports | tr '\n' ' ')
+    if [ "$(client_ports | wc -l)" -gt 1 ]; then
+        echo "  WARNING clients split across ports: $ports"
+        echo "          every client must use one instance: switch <minority port> <port of the others>"
+    fi
     echo "== What the running containers really use"
     local fpm; fpm=$(docker ps --format '{{.Names}}' | grep -m1 php-fpm)
     [ -n "$fpm" ] && printf '  %-38s %s\n' "php-fpm process env" "$(docker exec "$fpm" printenv TEXT2SQL_API_BLUE_URL 2>/dev/null || echo '(unset: t2s-front/.env and t2s-back/.env decide, the seamless state)')"
-    printf '  %-38s %s\n' "t2s-front colour line" "$(grep -m1 '^\$strtext2sqlapicolor' "$D/t2s-front/lib/global-light.inc.php" 2>/dev/null)"
     local c
     for c in voice-agent; do
         docker ps --format '{{.Names}}' | grep -qx "$c" || { printf '  %-38s %s\n' "$c" "not running"; continue; }
@@ -132,6 +151,16 @@ swap_port() {  # swap_port <file> <var> <from> <to> <default>
 
 do_switch() {
     local from=$1 to=$2
+    local p stray=""
+    for p in $(client_ports); do
+        [ "$p" = "$from" ] || [ "$p" = "$to" ] || stray="$stray :$p"
+    done
+    if [ -n "$stray" ]; then
+        echo "STOP: clients also point at$stray, neither :$from nor :$to. A switch would leave them split."
+        echo "      Bring every client onto one instance first (switch <that port> <port of the others>):"
+        do_check
+        exit 1
+    fi
     case "$(instance_on "$to")" in
         *" ready"*) echo "== Target :$to is $(instance_on "$to")" ;;
         *) echo "STOP: :$to is $(instance_on "$to"), wait for bktrees_ready: true"; exit 1 ;;

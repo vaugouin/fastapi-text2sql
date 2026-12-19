@@ -121,7 +121,7 @@ Dry run, harmless: `~/docker/fastapi-text2sql-ops/purge-uploads.sh --dry-run`. U
 Example: 1.1.20 with new code, from blue to violet, no version bump.
 
 1. `git pull --ff-only` in violet, `bash restart.sh`, wait for `bktrees_ready: true` (section 3 command).
-2. Switch each client (`README.md` § *Instances*, client table): t2s-front (`TEXT2SQL_API_BLUE_URL` to `:8188`, or its colour line), voice-agent (`TEXT2SQL_BASE_URL`, then its `restart.sh`), the MCP server (the port in `reverseproxy/includes/t2s-api-live.conf`, then `reload.sh`; `switch-clients.sh switch` does both, and restores the file if NGINX refuses the reload), agent-runner (`T2S_BASE_URL` on Hostinger), and the other clients of the table. The evaluator reaches only blue and green until TEXT2SQL-EVAL-011.
+2. Switch each client (`README.md` § *Instances*, client table): t2s-front (`TEXT2SQL_API_BLUE_URL` to `:8188`), voice-agent (`TEXT2SQL_BASE_URL`, then its `restart.sh`), the MCP server (the port in `reverseproxy/includes/t2s-api-live.conf`, then `reload.sh`; `switch-clients.sh switch` does both, and restores the file if NGINX refuses the reload), agent-runner (`T2S_BASE_URL` on Hostinger), and the other clients of the table. The evaluator reaches only blue and green until TEXT2SQL-EVAL-011.
 3. Check each client reports `instance: violet` where it exposes it (`/voice-agent/tool/health` exposes `api_version` only until its next version; `GET /` of the instance always does).
 4. Leave blue running a couple of minutes (in-flight requests, up to about 90 s), then `docker stop fastapi-text2sql-blue` if the memory is needed. Since 2026-12-18 (`--restart unless-stopped`) the stopped container stays `Exited` under its name, and does not come back at the next reboot; its next `bash restart.sh` removes it before starting it again. An instance left running, on the other hand, restarts by itself after a reboot or a `docker-ce` upgrade.
 
@@ -133,5 +133,6 @@ Example: 1.1.20 with new code, from blue to violet, no version bump.
 
 - data-monitoring knows the container names `fastapi-text2sql-blue`, `-green`, `fastapi-text2sql` only: violet and brown are not watched (DATA-MONITORING-007).
 - The evaluator still derives its port from the version parity (TEXT2SQL-EVAL-011).
-- t2s-front holds two URLs and one colour line (T2S-FRONT-022).
+- t2s-front holds two URLs, the live one and a private-mode one (T2S-FRONT-022); its colour line was removed on 2026-12-19.
+- Every client uses one instance: `switch-clients.sh check` warns when they are split, and `switch` refuses when a client is on a third port (2026-12-19, after t2s-front stayed on brown while the others were on green).
 - voice-agent needs a recreate to change `TEXT2SQL_BASE_URL` (VOICE-AGENT-278).
