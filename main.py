@@ -2125,6 +2125,46 @@ def apply_localized_related_images(conn, grouped_rows: dict, ui_language: str) -
                     row[path_key] = image_path
 
 
+_MOVIE_LIKE_TABLE_SEEN = False
+
+
+def _movie_like_collection(cursor, id):
+    """The ``like`` registry entry of /movies/{id}: the movies sharing the most topics with it.
+
+    T_WC_T2S_MOVIE_LIKE is rebuilt daily by process 87 of tmdb-movie-preprocess: one row per
+    pair, 50 at most per movie, DISPLAY_ORDER by score. The three topic names come from
+    TOP_TOPIC_IDS, which always holds three ids (a pair needs at least three shared topics),
+    through three joins on the primary key: FIND_IN_SET over T_WC_T2S_TOPIC would scan the
+    whole topic table once per row. Rows flagged IS_SAME_COLLECTION (a sequel or prequel of
+    the same TMDb saga) are left out, the saga is already on the page through collection_movies.
+
+    The table appeared on 2026-12-19 and reaches the demo server only with its next data
+    refresh. Until a server's base holds it, the list is empty instead of a failed movie page,
+    so the same code runs on both servers. Once seen, the table is not looked up again.
+    """
+    global _MOVIE_LIKE_TABLE_SEEN
+    if not _MOVIE_LIKE_TABLE_SEEN:
+        cursor.execute("SHOW TABLES LIKE 'T_WC_T2S_MOVIE_LIKE'")
+        if not cursor.fetchall():
+            return ("SELECT 0 AS ID_MOVIE, 0 AS _TOTAL_COUNT FROM DUAL WHERE 1 = 0", (), "movie")
+        _MOVIE_LIKE_TABLE_SEEN = True
+    topic_id = "CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(ml.TOP_TOPIC_IDS, ',', {n}), ',', -1) AS UNSIGNED)"
+    return ("""
+        SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH, ml.DISPLAY_ORDER,
+               ml.SCORE AS LIKE_SCORE, ml.SHARED_TOPIC_COUNT,
+               CONCAT_WS(', ', t1.TOPIC_NAME, t2.TOPIC_NAME, t3.TOPIC_NAME) AS LIKE_TOPICS,
+               CONCAT_WS(', ', COALESCE(t1.TOPIC_NAME_FR, t1.TOPIC_NAME), COALESCE(t2.TOPIC_NAME_FR, t2.TOPIC_NAME), COALESCE(t3.TOPIC_NAME_FR, t3.TOPIC_NAME)) AS LIKE_TOPICS_FR,
+               COUNT(*) OVER() AS _TOTAL_COUNT
+        FROM T_WC_T2S_MOVIE_LIKE ml
+        JOIN T_WC_T2S_MOVIE m ON ml.ID_MOVIE_LIKE = m.ID_MOVIE
+        LEFT JOIN T_WC_T2S_TOPIC t1 ON t1.ID_TOPIC = """ + topic_id.format(n=1) + """
+        LEFT JOIN T_WC_T2S_TOPIC t2 ON t2.ID_TOPIC = """ + topic_id.format(n=2) + """
+        LEFT JOIN T_WC_T2S_TOPIC t3 ON t3.ID_TOPIC = """ + topic_id.format(n=3) + """
+        WHERE ml.ID_MOVIE = %s AND COALESCE(ml.IS_SAME_COLLECTION, 0) = 0
+        ORDER BY ml.DISPLAY_ORDER ASC, m.ID_MOVIE ASC
+    """, (id,), "movie")
+
+
 def localize_response(obj, ui_language: str):
     """Recursively localize an entity response, collapsing ``_FR`` columns everywhere.
 
@@ -8542,6 +8582,13 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
     rank). similar is content-based (genres + keywords), recommendations is
     behaviour-based; only neighbours present in the read-model are returned.
 
+    like lists the movies that share the most topics with this one (T_WC_T2S_MOVIE_LIKE,
+    rebuilt daily by tmdb-movie-preprocess from T_WC_T2S_MOVIE_TOPIC): same row fields as
+    similar, plus LIKE_SCORE, SHARED_TOPIC_COUNT and LIKE_TOPICS (the names of the three
+    heaviest shared topics, localized), ordered by DISPLAY_ORDER. Sequels and prequels of
+    the same TMDb saga are left out: the collection fields already show them. Only movies
+    with at least 10,000 IMDb votes have a list. See _movie_like_collection.
+
     collection_name and collection_movies describe the movie's T2S collection: the
     localized collection name, and every member of the collection in chronological
     (release-date) order. A T2S collection is cross-type — it can hold both movies AND
@@ -8822,6 +8869,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
         }
         with conn.cursor() as cursor:
             pcollections["songs"] = _work_songs_collection(cursor, "movie", id)
+            pcollections["like"] = _movie_like_collection(cursor, id)
             data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(movie.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
             _attach_award_wins(cursor, data.get("awards"), "ID_MOVIE", entity_id=id)
             _attach_card_fields(cursor, data, kinds, row_detail)
@@ -8889,6 +8937,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
             "crew": data["crew"],
             "similar": data["similar"],
             "recommendations": data["recommendations"],
+            "like": data["like"],
             "songs": data["songs"],
             "collection_name": collection_name,
             "collection_movies": collection_movies,
@@ -13529,7 +13578,9 @@ async def _mcp_get_movie(id: int, ui_language: str = "en", collection: Optional[
     its narrative and filming locations (locations), plus similar
     and recommendations (grounded TMDb neighbour movies, each with ID_MOVIE, localized
     MOVIE_TITLE, DAT_RELEASE, IMDB_RATING_WEIGHTED, and POSTER_PATH, ordered by
-    DISPLAY_ORDER; similar is content-based, recommendations is behaviour-based).
+    DISPLAY_ORDER; similar is content-based, recommendations is behaviour-based), and like
+    (the movies sharing the most topics with this one, same fields plus SHARED_TOPIC_COUNT
+    and LIKE_TOPICS, the three heaviest shared topics, sequels of the same saga left out).
     collection_name and collection_movies give the movie's T2S collection name and all its
     members in chronological order. A T2S collection is cross-type (holds both movies AND
     series, e.g. Star Trek): each item carries ENTITY_TYPE ('movie' | 'serie') with
@@ -13561,7 +13612,7 @@ async def _mcp_get_movie(id: int, ui_language: str = "en", collection: Optional[
     id = TMDb ID_MOVIE.
 
     Embedded related lists (cast, crew, companies, topics, lists, collections,
-    movements, based_on, locations, technicals, awards, nominations, similar, recommendations) are paginated: by default each is
+    movements, based_on, locations, technicals, awards, nominations, similar, recommendations, like) are paginated: by default each is
     capped to its first 50 rows and a top-level `pagination` block reports each
     list's total. To fetch more of one list, set `collection` to its name (e.g.
     'cast') with `page` / `rows_per_page`; the response then contains just that
