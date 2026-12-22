@@ -71,8 +71,11 @@ OPENAI_TEXT_MODELS = ["gpt-6-sol", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.2-astr
 GEMINI_TEXT_MODELS = ["gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.1-pro-preview",
                       "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
-# The current Claude line on 2026-12-15, strongest first.
-CLAUDE_TEXT_MODELS = ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+# The current Claude line, strongest first. Opus 5.6 and Sonnet 5.6 (released 2026-12-21) added
+# on 2026-12-22 beside their 5.5 predecessors, which stay so the two generations can be compared;
+# the defaults below stay on 5.5 until a Cinephile Bench run on 5.6 decides.
+CLAUDE_TEXT_MODELS = ["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5",
+                      "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"]
 
 # task key -> request field, models per provider, Gemini and Claude defaults. The OpenAI default is
 # read below (openai_default). No Claude entry for the embeddings: Anthropic has no such model.
