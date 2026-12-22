@@ -976,8 +976,9 @@ def _anthropic_text(message, *, model_norm: str, label: str) -> str:
     """Return the answer text of a Messages API response, or raise on a non-answer.
 
     Joins every `text` block and skips the `thinking` ones. A refusal comes back as HTTP 200
-    with `stop_reason == "refusal"`, and a cut-off answer with `stop_reason == "max_tokens"`;
-    both raise, so the evaluator records a failure with its cause instead of parsing a
+    with `stop_reason == "refusal"`, a cut-off answer with `stop_reason == "max_tokens"`, and
+    an answer that breaks the forced schema with `stop_reason == "schema_enforcement_failed"`;
+    all three raise, so the evaluator records a failure with its cause instead of parsing a
     fragment. No server-side fallback to another model on purpose: in an evaluation campaign
     the row would be scored under a model that did not answer it.
     """
@@ -993,6 +994,13 @@ def _anthropic_text(message, *, model_norm: str, label: str) -> str:
     )
     if stop_reason == "max_tokens":
         raise RuntimeError(f"Anthropic response truncated at max_tokens ({label}, {model_norm})")
+    # From the 5.6 models on (Sonnet 5.6 documents it, 2026-12-21), a call with a forced format
+    # (`output_config.format`, the vision task) can end with this stop reason and a text that does
+    # not match the schema. Parsed as an answer, it would surface as a vague JSON error, or worse
+    # as a partial object that passes; raising names the cause in the evaluator's export.
+    if stop_reason == "schema_enforcement_failed":
+        raise RuntimeError(f"Anthropic response does not match the output schema "
+                           f"(schema_enforcement_failed, {label}, {model_norm})")
     if not text:
         raise RuntimeError(f"No text in Anthropic API response ({label}, {model_norm})")
     return text
