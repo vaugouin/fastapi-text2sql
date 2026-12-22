@@ -854,6 +854,7 @@ CREATE TABLE `T_WC_T2S_EVALUATION_EXECUTION` (
   `ANSWER_SINGLE_VALUE_MODEL` varchar(50) DEFAULT NULL COMMENT 'Modele de la tache answer_single_value pour ce passage. NULL = ligne ecrite avant que la colonne existe, pas gpt-4o.',
   `VISION_MODEL` varchar(50) DEFAULT NULL COMMENT 'Modele de vision du passage. NULL = evaluation texte ou ligne anterieure a la colonne.',
   `CACHE_PASS` tinyint(1) DEFAULT NULL COMMENT '1 = reponse servie par le cache apres un appel de chauffe (--cache-pass). NULL ou 0 = passage normal.',
+  `EMBEDDING_MODEL` varchar(50) DEFAULT NULL COMMENT 'PROVIDER-INDEP-004 : modele d''embeddings des recherches ChromaDB (text-embedding-3-large ou gemini-embedding-2). NULL = text-embedding-3-large.',
   `FLEX_PROCESSING` tinyint(1) DEFAULT NULL COMMENT 'Campagne lancee en OpenAI Flex processing. 1 = Flex ; NULL ou 0 = tarif standard.',
   `FLEX_FALLBACK_COUNT` smallint(6) DEFAULT NULL COMMENT 'Appels LLM de la requete passes au tarif standard apres echec des essais Flex. NULL = pas de Flex.',
   `JSON_RESULT` mediumtext DEFAULT NULL,
@@ -1820,6 +1821,30 @@ CREATE TABLE `T_WC_T2S_MOVIE_LANG` (
   `TIM_UPDATED` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`ID_MOVIE`,`LANG`),
   KEY `LANG` (`LANG`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_MOVIE_LIKE` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_MOVIE` int(11) NOT NULL COMMENT 'The film asked about (10,000 IMDb votes or more)',
+  `ID_MOVIE_LIKE` int(11) NOT NULL COMMENT 'A film like it (5,000 IMDb votes or more)',
+  `SCORE` double NOT NULL COMMENT 'Shared topic weights / (weight sum of the candidate) ^ 0.25; order of the answer',
+  `TOPIC_SCORE` double NOT NULL COMMENT 'Raw sum of the weights of the shared topics',
+  `SHARED_TOPIC_COUNT` smallint(6) NOT NULL,
+  `TOP_TOPIC_IDS` varchar(100) DEFAULT NULL COMMENT 'ID_TOPIC of the 3 shared topics that weigh most, comma separated',
+  `IS_SAME_COLLECTION` tinyint(4) NOT NULL DEFAULT 0 COMMENT '1: same TMDb saga (sequel, prequel)',
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL COMMENT 'Rank 1 to 50 by SCORE',
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UK_MOVIE_LIKE` (`ID_MOVIE`,`ID_MOVIE_LIKE`),
+  KEY `ID_MOVIE_LIKE` (`ID_MOVIE_LIKE`),
+  KEY `DISPLAY_ORDER` (`DISPLAY_ORDER`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

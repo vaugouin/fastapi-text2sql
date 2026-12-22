@@ -92,6 +92,7 @@ CREATE TABLE `T_WC_T2S_EVALUATION_EXECUTION` (
   `ANSWER_SINGLE_VALUE_MODEL` varchar(50) DEFAULT NULL COMMENT 'Modele de la tache answer_single_value pour ce passage. NULL = ligne ecrite avant que la colonne existe, pas gpt-4o.',
   `VISION_MODEL` varchar(50) DEFAULT NULL COMMENT 'Modele de vision du passage. NULL = evaluation texte ou ligne anterieure a la colonne.',
   `CACHE_PASS` tinyint(1) DEFAULT NULL COMMENT '1 = reponse servie par le cache apres un appel de chauffe (--cache-pass). NULL ou 0 = passage normal.',
+  `EMBEDDING_MODEL` varchar(50) DEFAULT NULL COMMENT 'PROVIDER-INDEP-004 : modele d''embeddings des recherches ChromaDB (text-embedding-3-large ou gemini-embedding-2). NULL = text-embedding-3-large.',
   `FLEX_PROCESSING` tinyint(1) DEFAULT NULL COMMENT 'Campagne lancee en OpenAI Flex processing. 1 = Flex ; NULL ou 0 = tarif standard.',
   `FLEX_FALLBACK_COUNT` smallint(6) DEFAULT NULL COMMENT 'Appels LLM de la requete passes au tarif standard apres echec des essais Flex. NULL = pas de Flex.',
   `JSON_RESULT` mediumtext DEFAULT NULL,
