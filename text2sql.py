@@ -879,6 +879,48 @@ def _is_openai_reasoning_model(model_norm: str) -> bool:
     return str(model_norm).strip().lower().startswith(_REASONING_MODEL_PREFIXES)
 
 
+# --- Gemini thinking levels (2026-12-22, PROVIDER-INDEP-004) ----------------------------
+# Gemini 3.x and 4 think by default, at `medium` on gemini-3.8-flash and Gemini 4, and until
+# this table the API sent no level at all. The first all-Gemini campaign on 1.1.21 (2026-12-21,
+# EN and FR) therefore ran extraction and text-to-SQL at `medium` while OpenAI ran them at
+# `low`: 2.76 M reasoning tokens against 79 K in English, 2.5 times the cost, a median of 9.3 s
+# against 3.1 s, for the same accuracy. The same per-task tiers as OpenAI now apply.
+#
+# The vocabularies differ per model, and a refused level is a 400 on every call. Read on
+# ai.google.dev (thinking guide) on 2026-12-22: `minimal` ("matches no thinking for most
+# queries", not a guarantee) exists on gemini-3.6-flash and the 3.5 and 3.1 Flash-Lite, and is
+# an ERROR on gemini-3.8-flash and Gemini 4, whose floor is `low`. Thinking cannot be turned
+# off on any of them. So "cheapest" is `minimal` only on the models listed below and `low`
+# everywhere else, a value every Gemini text model of model_catalogue.py accepts. Gemma models
+# get no thinking_config.
+_GEMINI_EFFORT_BY_TIER = {"cheapest": "low", "medium": "medium"}
+_GEMINI_MINIMAL_PREFIXES = ("gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+_GEMINI_THINKING_LEVELS = ("minimal", "low", "medium", "high")
+
+
+def _gemini_thinking_level(model_norm: str, cache_label: str,
+                           reasoning_effort: Optional[str] = None) -> Optional[str]:
+    """Return the thinking_level to send to a Gemini model for this task, or None to send none.
+
+    An explicit `reasoning_effort` is honoured when it is a Gemini level (`minimal` falls back to
+    `low` on a model that refuses it), "default" sends nothing (the model's own default), and
+    anything else, such as OpenAI's "none", falls back to the per-task tier.
+    """
+    m = str(model_norm).strip().lower()
+    if not m.startswith("gemini-"):
+        return None
+    supports_minimal = m.startswith(_GEMINI_MINIMAL_PREFIXES)
+    effort = str(reasoning_effort or "").strip().lower()
+    if effort == "default":
+        return None
+    if effort in _GEMINI_THINKING_LEVELS:
+        return "low" if effort == "minimal" and not supports_minimal else effort
+    tier = _DEFAULT_EFFORT_TIER.get(cache_label, "cheapest")
+    if tier == "cheapest" and supports_minimal:
+        return "minimal"
+    return _GEMINI_EFFORT_BY_TIER.get(tier) or _GEMINI_EFFORT_BY_TIER["cheapest"]
+
+
 # --- Anthropic adaptive-thinking models -----------------------------------------------
 # The Claude branch of _call_chat_llm was written for the 4.x line, which took temperature=0
 # and answered with a single text block. The current models break both assumptions:
@@ -1007,7 +1049,8 @@ def _as_responses_api_kwargs(sampling_kwargs: dict) -> dict:
 
 def _gemini_generate(client, *, model_norm: str, api_key: str, system_prompt: str,
                      user_prompt: str, cache_label: str, temperature: float,
-                     image_part=None, response_mime_type: Optional[str] = None):
+                     image_part=None, response_mime_type: Optional[str] = None,
+                     reasoning_effort: Optional[str] = None):
     """One generate_content call, through the explicit cache when it can serve (gemini_cache.py).
 
     With a cache, the system prompt and the text before <!--CACHE_BOUNDARY--> live in the cache
@@ -1016,7 +1059,11 @@ def _gemini_generate(client, *, model_norm: str, api_key: str, system_prompt: st
     (Gemini 4, prefix under Google's 4,096-token floor, no boundary, creation refused), the call
     is the plain one, prefix first so implicit caching can still match. A call refused on its
     cache (expired or deleted on Google's side) forgets it and is sent once more without it.
+    Both calls carry the task's thinking level (_gemini_thinking_level).
     """
+    strthinkinglevel = _gemini_thinking_level(model_norm, cache_label, reasoning_effort)
+    thinking_config = (genai_types.ThinkingConfig(thinking_level=strthinkinglevel)
+                       if strthinkinglevel else None)
     strcachename = None
     if CACHE_BOUNDARY_MARKER in user_prompt and gemini_cache.supports(model_norm):
         static_prefix, dynamic_suffix = user_prompt.split(CACHE_BOUNDARY_MARKER, 1)
@@ -1041,7 +1088,7 @@ def _gemini_generate(client, *, model_norm: str, api_key: str, system_prompt: st
                 model=model_norm, contents=contents,
                 config=genai_types.GenerateContentConfig(
                     temperature=temperature, cached_content=strcachename,
-                    response_mime_type=response_mime_type))
+                    response_mime_type=response_mime_type, thinking_config=thinking_config))
             _log_gemini_cache_usage(res, model_norm=model_norm, label=cache_label)
             return res
         except Exception as cache_err:
@@ -1057,7 +1104,7 @@ def _gemini_generate(client, *, model_norm: str, api_key: str, system_prompt: st
         model=model_norm, contents=contents,
         config=genai_types.GenerateContentConfig(
             temperature=temperature, system_instruction=system_prompt,
-            response_mime_type=response_mime_type))
+            response_mime_type=response_mime_type, thinking_config=thinking_config))
     _log_gemini_cache_usage(res, model_norm=model_norm, label=cache_label)
     return res
 
@@ -1220,7 +1267,8 @@ def _call_chat_llm(*, model: str, system_prompt: str, user_prompt: str, temperat
         # seeing it. A model name that does not exist now fails like it does at OpenAI.
         res = _gemini_generate(client, model_norm=model_norm, api_key=strgooglekey,
                                system_prompt=system_prompt, user_prompt=user_prompt,
-                               cache_label=cache_label, temperature=temperature)
+                               cache_label=cache_label, temperature=temperature,
+                               reasoning_effort=reasoning_effort)
         if getattr(res, "text", None):
             return res.text
         raise RuntimeError("No text in Google GenAI API response")
