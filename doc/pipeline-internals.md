@@ -578,9 +578,20 @@ mount is really shared, `OTHER_BASE_URL=...`.
   [sql_cache.py](../sql_cache.py) with **graceful degradation**: when the column is absent
   (pre-migration), reads and writes fall back to the legacy column set and treat it as empty
   rather than failing.
-- `TEXT2SQL_MODEL`, `ENTITY_EXTRACTION_MODEL`, `COMPLEX_MODEL` (FASTAPI-TEXT2SQL-454): the models
-  behind the row, NULL when unknown or not involved. `TEXT2SQL_MODEL` is the author of the SQL,
-  copied from the anonymized row when that row supplied it, and returned as `sql_query_model`.
-  They are **not** part of the lookup key: a question cached by one model is still served to a
-  request that names another. Same graceful degradation, read once per process: an instance
-  started before `doc/sql/alter-cache-models.sql` ran must be restarted to fill them.
+- Provenance columns (FASTAPI-TEXT2SQL-454, `cache_provenance.py`), NULL when unknown or not
+  involved. They are **not** part of the lookup key: a question cached by one model is still
+  served to a request that names another.
+  - `TEXT2SQL_MODEL`, `ENTITY_EXTRACTION_MODEL`, `COMPLEX_MODEL`: the models. The first is the
+    author of the SQL, copied from the anonymized row when that row supplied it, and returned as
+    `sql_query_model`.
+  - `PROMPT_FINGERPRINT`: `text2sql=<id>;entity_extraction=<id>`, git blob ids cut to 12
+    characters (`git log --find-object=<id>` gives the commit). The text2sql part follows the
+    author of the SQL.
+  - `LLM_COST_USD`: the whole request at list prices, NULL when a model has no price. The rows of
+    one request carry the same figure: never sum the column, take one value per `REQUEST_ID`.
+  - `REQUEST_ID`: the JSON journal of the request that wrote the row.
+  - `REQUEST_SOURCE`: the client, as it names itself in the `X-T2S-Client` header (`t2s-front`,
+    `t2s-front-private`, `t2s-front-demo`, `t2s-back`, `voice-agent`, `voice-agent-demo`,
+    `text2sql-eval`, `mcp`...). A label, not an authorization.
+  Same graceful degradation, read once per process: an instance started before
+  `doc/sql/alter-cache-provenance.sql` ran must be restarted to fill them.

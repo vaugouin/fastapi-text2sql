@@ -19,7 +19,7 @@ _RESULT_ENTITY_COLUMN_AVAILABLE = True
 # dropped first, and RESULT_ENTITY only if the error persists without it.
 _RESULT_INTENT_COLUMN_AVAILABLE = True
 
-# Which model produced the row (FASTAPI-TEXT2SQL-454). The same question gets a different SQL
+# Where the row comes from (FASTAPI-TEXT2SQL-454). The same question gets a different SQL
 # from another model, and a row outlives the request by weeks: without these columns nothing in
 # the database tells an OpenAI row from a Gemini one (an evaluation campaign writes here too).
 # NULL means unknown or not involved, never a guess:
@@ -27,11 +27,18 @@ _RESULT_INTENT_COLUMN_AVAILABLE = True
 #   ENTITY_EXTRACTION_MODEL  extracted the entities; NULL when the extraction failed or was seeded
 #   COMPLEX_MODEL            rewrote the question; only on the row stored under the ORIGINAL
 #                            wording after a stronger-model retry, so it also marks those rows
-# The three come from one migration (doc/sql/alter-cache-models.sql), hence one flag. They are
+#   PROMPT_FINGERPRINT       git blob ids of the prompts (cache_provenance.py); the text2sql part
+#                            follows the SQL's author, like TEXT2SQL_MODEL
+#   LLM_COST_USD             cost of the whole request at list prices. The two or three rows of one
+#                            request carry the SAME figure: count it once per REQUEST_ID
+#   REQUEST_ID               id of the request's JSON journal
+#   REQUEST_SOURCE           the client that asked, as it named itself
+# They come from one migration (doc/sql/alter-cache-provenance.sql), hence one flag. They are
 # the newest columns, so an "Unknown column" error drops them first. The flag is only read again
 # at start-up: an instance started before the migration needs a restart to fill them.
-_MODEL_COLUMNS = ("TEXT2SQL_MODEL", "ENTITY_EXTRACTION_MODEL", "COMPLEX_MODEL")
-_MODEL_COLUMNS_AVAILABLE = True
+_PROVENANCE_COLUMNS = ("TEXT2SQL_MODEL", "ENTITY_EXTRACTION_MODEL", "COMPLEX_MODEL",
+                       "PROMPT_FINGERPRINT", "LLM_COST_USD", "REQUEST_ID", "REQUEST_SOURCE")
+_PROVENANCE_COLUMNS_AVAILABLE = True
 
 
 def _optional_columns() -> list[str]:
@@ -41,16 +48,16 @@ def _optional_columns() -> list[str]:
         columns.append("RESULT_ENTITY")
     if _RESULT_INTENT_COLUMN_AVAILABLE:
         columns.append("RESULT_INTENT")
-    if _MODEL_COLUMNS_AVAILABLE:
-        columns.extend(_MODEL_COLUMNS)
+    if _PROVENANCE_COLUMNS_AVAILABLE:
+        columns.extend(_PROVENANCE_COLUMNS)
     return columns
 
 
 def _drop_newest_optional_column() -> bool:
     """Forget the newest optional column (or group) after an "Unknown column" error; False when none is left."""
-    global _RESULT_ENTITY_COLUMN_AVAILABLE, _RESULT_INTENT_COLUMN_AVAILABLE, _MODEL_COLUMNS_AVAILABLE
-    if _MODEL_COLUMNS_AVAILABLE:
-        _MODEL_COLUMNS_AVAILABLE = False
+    global _RESULT_ENTITY_COLUMN_AVAILABLE, _RESULT_INTENT_COLUMN_AVAILABLE, _PROVENANCE_COLUMNS_AVAILABLE
+    if _PROVENANCE_COLUMNS_AVAILABLE:
+        _PROVENANCE_COLUMNS_AVAILABLE = False
         return True
     if _RESULT_INTENT_COLUMN_AVAILABLE:
         _RESULT_INTENT_COLUMN_AVAILABLE = False
@@ -144,6 +151,7 @@ def _normalize_cache_row(row: Optional[dict[str, Any]]) -> dict[str, Any]:
             "result_entity": "",
             "result_intent": "",
             "text2sql_model": "",
+            "prompt_fingerprint": "",
             "used_raw_query_to_preserve_limit": False,
             "row": None,
         }
@@ -181,6 +189,7 @@ def _normalize_cache_row(row: Optional[dict[str, Any]]) -> dict[str, Any]:
         "result_entity": row.get("RESULT_ENTITY") or "",
         "result_intent": row.get("RESULT_INTENT") or "",
         "text2sql_model": row.get("TEXT2SQL_MODEL") or "",
+        "prompt_fingerprint": row.get("PROMPT_FINGERPRINT") or "",
         "used_raw_query_to_preserve_limit": used_raw_query_to_preserve_limit,
         "row": row,
     }
@@ -189,7 +198,7 @@ def _normalize_cache_row(row: Optional[dict[str, Any]]) -> dict[str, Any]:
 def _fetch_latest_cache_entry(connection, *, where_clause: str, where_params: tuple[Any, ...], api_version: str) -> dict[str, Any]:
     """Fetch the most recent non-deleted cache entry matching the supplied condition.
 
-    Includes RESULT_ENTITY, RESULT_INTENT and the model columns when the columns are available, falling back
+    Includes RESULT_ENTITY, RESULT_INTENT and the provenance columns when the columns are available, falling back
     transparently to the legacy column set when they are not (see ``_optional_columns``).
     """
     params = (*where_params, api_version)
@@ -281,12 +290,16 @@ def write_sql_cache_entry(
     text2sql_model: str = "",
     entity_extraction_model: str = "",
     complex_model: str = "",
+    prompt_fingerprint: str = "",
+    llm_cost_usd: Optional[float] = None,
+    request_id: str = "",
+    request_source: str = "",
 ) -> dict[str, Any]:
     """Insert a cache entry into ``T_WC_T2S_CACHE`` and return a summary payload.
 
-    Persists RESULT_ENTITY, RESULT_INTENT and the model columns when they are available, falling
+    Persists RESULT_ENTITY, RESULT_INTENT and the provenance columns when they are available, falling
     back transparently to the legacy column set when they are not (see ``_optional_columns``).
-    An empty model is stored as NULL: unknown, or no model involved.
+    An empty provenance value is stored as NULL: unknown, or not involved. A cost of 0 is kept.
     """
     base_values = (
         question,
@@ -309,7 +322,11 @@ def write_sql_cache_entry(
     optional_values = {"RESULT_ENTITY": result_entity or "", "RESULT_INTENT": result_intent_json or None,
                        "TEXT2SQL_MODEL": text2sql_model or None,
                        "ENTITY_EXTRACTION_MODEL": entity_extraction_model or None,
-                       "COMPLEX_MODEL": complex_model or None}
+                       "COMPLEX_MODEL": complex_model or None,
+                       "PROMPT_FINGERPRINT": prompt_fingerprint or None,
+                       "LLM_COST_USD": llm_cost_usd,
+                       "REQUEST_ID": request_id or None,
+                       "REQUEST_SOURCE": request_source or None}
     while True:
         optional = _optional_columns()
         query = INSERT_CACHE_QUERY.format(

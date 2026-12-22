@@ -41,6 +41,7 @@ import result_shape
 import result_intent
 import result_chain
 import result_places
+import cache_provenance
 import closed_vocab
 import samples_assertions as sa
 import feedback
@@ -3082,6 +3083,8 @@ class Text2SQLResponse(BaseModel):
     # model this request would have used; on a cache hit another one may have written the row.
     # "" when unknown (a row older than the column) or when no model wrote it (fast path).
     sql_query_model: str = ""
+    # Same rule for the prompt it was written under: git blob id of data/text_to_sql.md, cut to 12.
+    sql_query_prompt_id: str = ""
     # FASTAPI-TEXT2SQL-232. Which model actually served the other two tasks. Defaulted
     # rather than required so a client reading an older cached payload still validates.
     llm_model_result_entity: str = ""
@@ -3441,6 +3444,7 @@ async def search_text2sql(
     x_anthropic_key: Optional[str] = Header(default=None, alias=openai_key.PROVIDER_HEADERS["anthropic"]),
     x_google_key: Optional[str] = Header(default=None, alias=openai_key.PROVIDER_HEADERS["google"]),
     x_openrouter_key: Optional[str] = Header(default=None, alias=openai_key.PROVIDER_HEADERS["openrouter"]),
+    x_t2s_client: Optional[str] = Header(default=None, alias=cache_provenance.HEADER_NAME),
 ):
     """Convert a natural language question about cinema or TV into SQL, execute it, and return the result set.
 
@@ -3579,6 +3583,8 @@ async def search_text2sql(
             - sql_query_model: the model that wrote the SQL served, which on a cache hit may
               differ from llm_model_text2sql. "" when unknown or when no model wrote it.
               FASTAPI-TEXT2SQL-454.
+            - sql_query_prompt_id: git blob id (12 characters) of the text-to-SQL prompt that
+              SQL was written under, same rule. FASTAPI-TEXT2SQL-454.
             - sql_regeneration_outcome: When the query was refused by the engine (an
               unknown column) or by the SQL guard, the API regenerates the SQL ONCE for
               the SAME question, handing the model its own error back, before any
@@ -3631,6 +3637,7 @@ async def search_text2sql(
         # FASTAPI-TEXT2SQL-061: a fresh request id and no feedback bypass yet; the entity
         # identification retry's inner pass inherits both from this context.
         feedback.f_start_request()
+        cache_provenance.set_client(x_t2s_client)  # FASTAPI-TEXT2SQL-454
         # FASTAPI-TEXT2SQL-409: the OpenAI key of this request. The retry's inner pass calls
         # this function directly, where x_openai_key is the Header() default, not a string:
         # it inherits the outer pass's key from the context instead.
@@ -3702,6 +3709,9 @@ async def search_text2sql(
     # extraction succeeded in this request.
     strsqlquerymodel = ""
     strextractionmodelused = ""
+    # The prompts of the same two steps, read when the step starts: a prompt hot-reloads.
+    strsqlpromptid = ""
+    strextractionpromptid = ""
     dropped_clause = ""  # FASTAPI-TEXT2SQL-220
     error_text2sql = None
     llm_defined_limit = None
@@ -4626,6 +4636,7 @@ async def search_text2sql(
             answer = cache_result_exact.get("answer", "")
             result_entity = cache_result_exact.get("result_entity", "")
             strsqlquerymodel = cache_result_exact.get("text2sql_model", "")
+            strsqlpromptid = cache_provenance.text2sql_prompt_id(cache_result_exact.get("prompt_fingerprint"))
             cached_intent = result_intent.loads_from_cache(cache_result_exact.get("result_intent"))  # -353
     else:
         messages.append(TextMessage(
@@ -4731,6 +4742,7 @@ async def search_text2sql(
         # does not block the event loop, which is what lets the fork-join below overlap the
         # entity resolution with SQL generation (FASTAPI-TEXT2SQL-201).
         entity_extraction_start_time = time.time()
+        _extractionpromptid = cache_provenance.prompt_id(entity.entity_extraction_prompt_template)
         if dctidentityseed:
             # FASTAPI-TEXT2SQL-300. The entity identification step already typed the entity; a second LLM
             # extraction on `Serie Sherlock` read "Sherlock" as a character name.
@@ -4744,6 +4756,7 @@ async def search_text2sql(
         entity_extraction_processing_time = entity_extraction_end_time - entity_extraction_start_time
         if not dctidentityseed and isinstance(entity_extraction, dict) and "error" not in entity_extraction:
             strextractionmodelused = strentityextractionmodel
+            strextractionpromptid = _extractionpromptid
 
         messages.append(TextMessage(
             position=position_counter,
@@ -4851,6 +4864,7 @@ async def search_text2sql(
                 answer = cache_result_anonymized.get("answer", "")
                 result_entity = cache_result_anonymized.get("result_entity", "")
                 strsqlquerymodel = cache_result_anonymized.get("text2sql_model", "")
+                strsqlpromptid = cache_provenance.text2sql_prompt_id(cache_result_anonymized.get("prompt_fingerprint"))
                 cached_intent = result_intent.loads_from_cache(cache_result_anonymized.get("result_intent"))  # -353
                 sql_query_anonymized = sql_query
                 justification_anonymized = justification
@@ -5044,11 +5058,12 @@ async def search_text2sql(
                 text=f"Generating SQL using LLM model '{strtext2sqlmodel}'."
             ))
             position_counter += 1
+            strsqlquerymodel = strtext2sqlmodel
+            strsqlpromptid = cache_provenance.prompt_id(t2s.text2sql_prompt_template)
             json_content = await asyncio.to_thread(
                 t2s.f_text2sql, input_text_anonymized, strtext2sqlmodel, ui_language=request.ui_language,
                 placeholder_notes=placeholder_notes_block,
             )
-            strsqlquerymodel = strtext2sqlmodel
             if not isinstance(json_content, dict):
                 json_content = {"error": str(json_content)}
 
@@ -5784,6 +5799,11 @@ async def search_text2sql(
                             text2sql_model=getattr(retry_response, "sql_query_model", "") or "",
                             entity_extraction_model=strextractionmodelused,
                             complex_model=strcomplexquestionmodel,
+                            prompt_fingerprint=cache_provenance.prompt_fingerprint(
+                                getattr(retry_response, "sql_query_prompt_id", "") or "", strextractionpromptid),
+                            llm_cost_usd=cache_provenance.request_cost_usd(t2s.snapshot_usage_fields()["llm_cost"]),
+                            request_id=feedback.current_request_id(),
+                            request_source=cache_provenance.current_client(),
                         )
                         messages.append(TextMessage(
                             position=position_counter,
@@ -6633,6 +6653,7 @@ async def search_text2sql(
                     text=f"SQL regeneration (FASTAPI-TEXT2SQL-262): the query was refused [{sql_execution_failure_code}]; regenerating the SQL once for the same question, before any question rewrite."
                 ))
                 position_counter += 1
+                _regen_promptid = cache_provenance.prompt_id(t2s.text2sql_prompt_template)
                 _regen_json = await asyncio.to_thread(
                     t2s.f_text2sql,
                     input_text_anonymized, strtext2sqlmodel,
@@ -6736,6 +6757,7 @@ async def search_text2sql(
                         sql_query = _regen_exec
                         sql_query_processed_base = _regen_base
                         strsqlquerymodel = strtext2sqlmodel
+                        strsqlpromptid = _regen_promptid
                         sql_query_anonymized = _regen_sql
                         sql_query_anonymized_base = _regen_sql
                         justification = _regen_justification
@@ -7017,6 +7039,14 @@ async def search_text2sql(
             ))
             position_counter += 1
 
+        # FASTAPI-TEXT2SQL-454: the same for the exact and the anonymized row of this request.
+        dctprovenance = {
+            "prompt_fingerprint": cache_provenance.prompt_fingerprint(strsqlpromptid, strextractionpromptid),
+            "llm_cost_usd": cache_provenance.request_cost_usd(t2s.snapshot_usage_fields()["llm_cost"]),
+            "request_id": feedback.current_request_id(),
+            "request_source": cache_provenance.current_client(),
+        }
+
         # Store to SQL cache if requested and not already stored as exact question or anonymized question
         if store_to_cache_allowed and not cached_exact_question and not sql_execution_failed and request.question:
             messages.append(TextMessage(position=position_counter, text="Storing exact question and SQL query to cache."))
@@ -7042,6 +7072,7 @@ async def search_text2sql(
                     result_intent.core_intent(request.question or input_text, llm_intent, cached_intent)),
                 text2sql_model=strsqlquerymodel,
                 entity_extraction_model=strextractionmodelused,
+                **dctprovenance,
             )
 
         # Store to SQL cache if requested and not already stored as exact question or anonymized question.
@@ -7086,6 +7117,7 @@ async def search_text2sql(
                     result_intent.core_intent(request.question or input_text, llm_intent, cached_intent)),
                 text2sql_model=strsqlquerymodel,
                 entity_extraction_model=strextractionmodelused,
+                **dctprovenance,
             )
         elif (
             store_to_cache_allowed
@@ -7427,6 +7459,7 @@ async def search_text2sql(
         llm_model_entity_extraction=strentityextractionmodel,
         llm_model_text2sql=strtext2sqlmodel,
         sql_query_model=strsqlquerymodel if sql_query else "",
+        sql_query_prompt_id=strsqlpromptid if sql_query else "",
         llm_model_complex=strcomplexquestionmodel,
         llm_model_result_entity=strresultentitymodel,
         llm_model_answer_single_value=stranswersinglevaluemodel,
@@ -13534,7 +13567,7 @@ async def _mcp_sql_search(
 def _mcp_search_headers() -> dict:
     """Headers of sql_search's internal call. The API holds no OpenAI key: without one in
     X-OpenAI-Key it answers 401 to every question the cache does not hold."""
-    headers = {"X-API-Key": MCP_INTERNAL_API_KEY}
+    headers = {"X-API-Key": MCP_INTERNAL_API_KEY, cache_provenance.HEADER_NAME: "mcp"}
     if mcp_auth.MCP_OWNER_OPENAI_KEY:
         headers["X-OpenAI-Key"] = mcp_auth.MCP_OWNER_OPENAI_KEY
     if mcp_auth.MCP_OWNER_GOOGLE_KEY:

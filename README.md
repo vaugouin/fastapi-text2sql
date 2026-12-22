@@ -703,6 +703,7 @@ curl -X POST "http://localhost:8187/search/text2sql" \
 - `llm_model_entity_extraction` (str): LLM model actually used for entity extraction (resolved value, never `"default"`)
 - `llm_model_text2sql` (str): LLM model this request uses for text-to-SQL conversion
 - `sql_query_model` (str, default `""`): the model that **wrote the SQL being served** (FASTAPI-TEXT2SQL-454). On a cache hit it is the model recorded with the cached row, which may differ from `llm_model_text2sql`. `""` when unknown (row older than the column) or when no model wrote the SQL (identifier fast path)
+- `sql_query_prompt_id` (str, default `""`): git blob id, cut to 12 characters, of the `data/text_to_sql.md` that SQL was written under (same rule on a cache hit). `git log --find-object=<id>` gives the commit
 - `llm_model_complex` (str): LLM model **configured** for entity identification (stronger-model retry), exposed even when the retry path was not taken
 - `llm_model_result_entity` (str): LLM model actually used for the answer-entity classifier (FASTAPI-TEXT2SQL-232)
 - `llm_model_answer_single_value` (str): always `""` since FASTAPI-TEXT2SQL-331 (2026-10-15): no model serves the removed direct scalar answer
