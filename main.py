@@ -12875,7 +12875,8 @@ async def get_wikidata_statements(qid: str, ui_language: Optional[str] = "en", e
 
     source says where the statements come from: "v2" (the statement store, with qualifiers),
     "v1" (the older item-to-item view, for the items the statement store does not import:
-    item values only, no qualifier) or "none".
+    item values only, no qualifier) or "none". A server that does not hold the Wikidata tables
+    answers "none" too, not an error.
 
     media_resources lists the videos, audio files, images and documents resolved for the item
     (YouTube, Wikimedia Commons, Internet Archive): id, platform, kind, identifier, title,

@@ -23,6 +23,12 @@ Rules kept from the front, because a visitor sees them:
 - ``updated_min`` / ``updated_max`` span every statement read, including those whose value
   turned out empty.
 
+A server may hold the read model without the statement store, which is far larger: the public
+demo copies the media resources only. A missing table (MariaDB error 1146) then reads as
+nothing recorded, so the block is empty and the page stands. Any other database error is
+raised, because an empty block would hide a real failure. (2026-12-22: about 17,000 errors 500
+a day on that server before this rule.)
+
 No LLM call, no cache, no write.
 """
 
@@ -102,6 +108,27 @@ def _stamp(value) -> str:
     if hasattr(value, "strftime"):
         return value.strftime("%Y-%m-%d %H:%M:%S")
     return str(value).strip()
+
+
+_MISSING_TABLE_LOGGED = set()
+
+
+def _or_if_table_missing(read, default):
+    """What ``read()`` returns, or ``default`` when a table it reads does not exist (error 1146).
+
+    Any other error is raised. The absence is printed once per table, not once per request,
+    and is not remembered: the block fills up by itself, with no restart, once the table is there.
+    """
+    try:
+        return read()
+    except Exception as exc:
+        if not exc.args or exc.args[0] != 1146:
+            raise
+        message = str(exc.args[1]) if len(exc.args) > 1 else str(exc)
+        if message not in _MISSING_TABLE_LOGGED:
+            _MISSING_TABLE_LOGGED.add(message)
+            print(f"/wikidata: {message}; served as nothing recorded")
+        return default
 
 
 def _chunks(values):
@@ -473,22 +500,29 @@ def fetch_statements(cursor, qid, ui_language="en", excluded_properties=None) ->
         "id_wikidata": qid,
         "ui_language": lang,
         "source": "none",
-        "instance_of": fetch_instance_of(cursor, qid, lang),
+        "instance_of": _or_if_table_missing(lambda: fetch_instance_of(cursor, qid, lang), None),
         "properties": [],
         "updated_min": "",
         "updated_max": "",
     }
-    # The probe ignores the exclusion list on purpose: an entity whose only V2 statements are
-    # excluded is still a V2 entity, and must not fall back to the V1 view.
-    cursor.execute(
-        "SELECT 1 AS HAS_V2 FROM T_WC_WIKIDATA_STATEMENT WHERE ID_WIKIDATA = %s AND DELETED = 0 LIMIT 1",
-        (qid,),
-    )
-    if cursor.fetchone():
+
+    def _read_v2():
+        # The probe ignores the exclusion list on purpose: an entity whose only V2 statements are
+        # excluded is still a V2 entity, and must not fall back to the V1 view.
+        cursor.execute(
+            "SELECT 1 AS HAS_V2 FROM T_WC_WIKIDATA_STATEMENT WHERE ID_WIKIDATA = %s AND DELETED = 0 LIMIT 1",
+            (qid,),
+        )
+        return _fetch_v2(cursor, qid, lang, excluded) if cursor.fetchone() else None
+
+    # The two sources degrade apart: a server without the statement store may hold the V1 view.
+    v2 = _or_if_table_missing(_read_v2, None)
+    if v2 is not None:
         result["source"] = "v2"
-        result["properties"], result["updated_min"], result["updated_max"] = _fetch_v2(cursor, qid, lang, excluded)
+        result["properties"], result["updated_min"], result["updated_max"] = v2
     else:
-        properties, updated_min, updated_max = _fetch_v1(cursor, qid, lang, excluded)
+        properties, updated_min, updated_max = _or_if_table_missing(
+            lambda: _fetch_v1(cursor, qid, lang, excluded), ([], "", ""))
         if properties:
             result["source"] = "v1"
             result["properties"], result["updated_min"], result["updated_max"] = properties, updated_min, updated_max
@@ -506,22 +540,29 @@ def fetch_media_resources(cursor, qid) -> list:
     and documents, YouTube before Commons before the Internet Archive.
 
     A missing table (the resources are loaded by another project) is an empty list, never an
-    error of the block.
+    error of the block. The property metadata only gives a label: where that table alone is
+    missing (the public demo), the resources are served with an empty ``property_label``.
     """
-    try:
-        cursor.execute("""
+    def _read(label_column, label_join):
+        cursor.execute(f"""
             SELECT mr.ID_MEDIA_RESOURCE, mr.ID_PROPERTY, mr.SOURCE_PLATFORM, mr.SOURCE_IDENTIFIER,
                    mr.RESOURCE_KIND, mr.RESOURCE_TITLE, mr.FILE_EXTENSION_PRIMARY,
-                   pm.PROPERTY_LABEL, u.URL_TYPE, u.URL
+                   {label_column} AS PROPERTY_LABEL, u.URL_TYPE, u.URL
             FROM T_WC_WIKIDATA_MEDIA_RESOURCE mr
             LEFT JOIN T_WC_WIKIDATA_MEDIA_RESOURCE_URL u ON u.ID_MEDIA_RESOURCE = mr.ID_MEDIA_RESOURCE AND u.DELETED = 0 AND u.IS_ACTIVE = 1
-            LEFT JOIN T_WC_WIKIDATA_PROPERTY_METADATA pm ON pm.ID_PROPERTY = mr.ID_PROPERTY
+            {label_join}
             WHERE mr.ID_WIKIDATA = %s AND mr.DELETED = 0 AND mr.IS_ACTIVE = 1
             ORDER BY FIELD(mr.SOURCE_PLATFORM, 'youtube', 'commons', 'internet_archive'),
                      FIELD(mr.RESOURCE_KIND, 'video', 'audio', 'image', 'document'),
                      mr.ID_MEDIA_RESOURCE, u.DISPLAY_ORDER
         """, (qid,))
-        rows = cursor.fetchall()
+        return cursor.fetchall()
+
+    try:
+        rows = _or_if_table_missing(
+            lambda: _read("pm.PROPERTY_LABEL", "LEFT JOIN T_WC_WIKIDATA_PROPERTY_METADATA pm ON pm.ID_PROPERTY = mr.ID_PROPERTY"), None)
+        if rows is None:
+            rows = _read("NULL", "")
     except Exception:
         return []
     resources = {}

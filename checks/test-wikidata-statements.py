@@ -11,6 +11,7 @@ What is checked is what a visitor sees through the front that draws the block:
   attached, items resolved to a read-model page (person before movie before series) or to a
   Wikidata label, a quantity amount served as stored, units resolved
 - V1 fallback when the entity has no V2 statement, and "none" when it has nothing
+- a server without the statement tables: an empty block, any other database error raised
 - the route in main.py validates the QID and runs off the event loop
 """
 import datetime
@@ -233,5 +234,42 @@ class NoTable(FakeCursor):
 
 ok(ws.fetch_media_resources(NoTable([]), "Q1") == [] and ws.fetch_media_resources(FakeCursor([]), "Q1") == [], "no table, or no resource: empty list")
 ok('result["media_resources"] = wikidata_statements.fetch_media_resources(cursor, qid)' in SRC, "the route adds the media resources")
+
+# --- a server that does not hold the statement tables ----------------------------------------
+class Missing(FakeCursor):
+    """Raises, like pymysql, when a query reads one of the absent tables."""
+
+    def __init__(self, absent, fixtures=(), code=1146):
+        super().__init__(list(fixtures))
+        self.absent, self.code = absent, code
+
+    def execute(self, sql, params=()):
+        for table in self.absent:
+            if table in sql:
+                raise RuntimeError(self.code, f"Table 'db.{table}' doesn't exist")
+        super().execute(sql, params)
+
+
+DEMO = ("T_WC_WIKIDATA_STATEMENT", "T_WC_WIKIDATA_ITEM", "V_WIKIDATA_ITEM_PROPERTY", "T_WC_WIKIDATA_PROPERTY")
+out = ws.fetch_statements(Missing(DEMO), "Q42", "fr")
+ok(out == {"id_wikidata": "Q42", "ui_language": "fr", "source": "none", "instance_of": None, "properties": [],
+           "updated_min": "", "updated_max": ""}, "no statement table: an empty block")
+v1only = Missing(("T_WC_WIKIDATA_STATEMENT",), v1.fixtures)
+out = ws.fetch_statements(v1only, "Q5", "en")
+ok(out["source"] == "v1" and out["properties"], "no statement store, but the V1 view: the V1 block")
+for code in (1142, 1064, 2013):
+    try:
+        ws.fetch_statements(Missing(DEMO, code=code), "Q42", "en")
+        raised = False
+    except RuntimeError:
+        raised = True
+    ok(raised, f"error {code} is raised, not hidden")
+nolabel = Missing(DEMO, [("FROM T_WC_WIKIDATA_MEDIA_RESOURCE mr", [
+    {"ID_MEDIA_RESOURCE": 7, "ID_PROPERTY": "P1651", "SOURCE_PLATFORM": "youtube", "SOURCE_IDENTIFIER": "abc", "RESOURCE_KIND": "video",
+     "RESOURCE_TITLE": None, "FILE_EXTENSION_PRIMARY": None, "PROPERTY_LABEL": None, "URL_TYPE": "embed", "URL": "https://e/abc"}])])
+out = ws.fetch_media_resources(nolabel, "Q1")
+ok(len(out) == 1 and out[0]["property_label"] == "" and out[0]["property"] == "P1651" and out[0]["urls"], "media served without the property labels")
+ok(ws.fetch_media_resources(Missing(("T_WC_WIKIDATA_MEDIA_RESOURCE",)), "Q1") == [], "no media table: empty list")
+ok(len(ws._MISSING_TABLE_LOGGED) <= 5, "one line per missing table")
 
 print(f"OK: {checks} checks")
