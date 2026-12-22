@@ -19,6 +19,20 @@ _RESULT_ENTITY_COLUMN_AVAILABLE = True
 # dropped first, and RESULT_ENTITY only if the error persists without it.
 _RESULT_INTENT_COLUMN_AVAILABLE = True
 
+# Which model produced the row (FASTAPI-TEXT2SQL-454). The same question gets a different SQL
+# from another model, and a row outlives the request by weeks: without these columns nothing in
+# the database tells an OpenAI row from a Gemini one (an evaluation campaign writes here too).
+# NULL means unknown or not involved, never a guess:
+#   TEXT2SQL_MODEL           wrote the SQL; copied from the anonymized row when that row served it
+#   ENTITY_EXTRACTION_MODEL  extracted the entities; NULL when the extraction failed or was seeded
+#   COMPLEX_MODEL            rewrote the question; only on the row stored under the ORIGINAL
+#                            wording after a stronger-model retry, so it also marks those rows
+# The three come from one migration (doc/sql/alter-cache-models.sql), hence one flag. They are
+# the newest columns, so an "Unknown column" error drops them first. The flag is only read again
+# at start-up: an instance started before the migration needs a restart to fill them.
+_MODEL_COLUMNS = ("TEXT2SQL_MODEL", "ENTITY_EXTRACTION_MODEL", "COMPLEX_MODEL")
+_MODEL_COLUMNS_AVAILABLE = True
+
 
 def _optional_columns() -> list[str]:
     """The optional columns the database is believed to have, in INSERT order."""
@@ -27,12 +41,17 @@ def _optional_columns() -> list[str]:
         columns.append("RESULT_ENTITY")
     if _RESULT_INTENT_COLUMN_AVAILABLE:
         columns.append("RESULT_INTENT")
+    if _MODEL_COLUMNS_AVAILABLE:
+        columns.extend(_MODEL_COLUMNS)
     return columns
 
 
 def _drop_newest_optional_column() -> bool:
-    """Forget the newest optional column after an "Unknown column" error; False when none is left."""
-    global _RESULT_ENTITY_COLUMN_AVAILABLE, _RESULT_INTENT_COLUMN_AVAILABLE
+    """Forget the newest optional column (or group) after an "Unknown column" error; False when none is left."""
+    global _RESULT_ENTITY_COLUMN_AVAILABLE, _RESULT_INTENT_COLUMN_AVAILABLE, _MODEL_COLUMNS_AVAILABLE
+    if _MODEL_COLUMNS_AVAILABLE:
+        _MODEL_COLUMNS_AVAILABLE = False
+        return True
     if _RESULT_INTENT_COLUMN_AVAILABLE:
         _RESULT_INTENT_COLUMN_AVAILABLE = False
         return True
@@ -124,6 +143,7 @@ def _normalize_cache_row(row: Optional[dict[str, Any]]) -> dict[str, Any]:
             "is_anonymized": False,
             "result_entity": "",
             "result_intent": "",
+            "text2sql_model": "",
             "used_raw_query_to_preserve_limit": False,
             "row": None,
         }
@@ -160,6 +180,7 @@ def _normalize_cache_row(row: Optional[dict[str, Any]]) -> dict[str, Any]:
         "is_anonymized": bool(row.get("IS_ANONYMIZED") or 0),
         "result_entity": row.get("RESULT_ENTITY") or "",
         "result_intent": row.get("RESULT_INTENT") or "",
+        "text2sql_model": row.get("TEXT2SQL_MODEL") or "",
         "used_raw_query_to_preserve_limit": used_raw_query_to_preserve_limit,
         "row": row,
     }
@@ -168,7 +189,7 @@ def _normalize_cache_row(row: Optional[dict[str, Any]]) -> dict[str, Any]:
 def _fetch_latest_cache_entry(connection, *, where_clause: str, where_params: tuple[Any, ...], api_version: str) -> dict[str, Any]:
     """Fetch the most recent non-deleted cache entry matching the supplied condition.
 
-    Includes RESULT_ENTITY and RESULT_INTENT when the columns are available, falling back
+    Includes RESULT_ENTITY, RESULT_INTENT and the model columns when the columns are available, falling back
     transparently to the legacy column set when they are not (see ``_optional_columns``).
     """
     params = (*where_params, api_version)
@@ -257,11 +278,15 @@ def write_sql_cache_entry(
     ui_language: str = "en",
     result_entity: str = "",
     result_intent_json: str = "",
+    text2sql_model: str = "",
+    entity_extraction_model: str = "",
+    complex_model: str = "",
 ) -> dict[str, Any]:
     """Insert a cache entry into ``T_WC_T2S_CACHE`` and return a summary payload.
 
-    Persists RESULT_ENTITY and RESULT_INTENT when the columns are available, falling back
-    transparently to the legacy column set when they are not (see ``_optional_columns``).
+    Persists RESULT_ENTITY, RESULT_INTENT and the model columns when they are available, falling
+    back transparently to the legacy column set when they are not (see ``_optional_columns``).
+    An empty model is stored as NULL: unknown, or no model involved.
     """
     base_values = (
         question,
@@ -281,7 +306,10 @@ def write_sql_cache_entry(
         ui_language,
     )
 
-    optional_values = {"RESULT_ENTITY": result_entity or "", "RESULT_INTENT": result_intent_json or None}
+    optional_values = {"RESULT_ENTITY": result_entity or "", "RESULT_INTENT": result_intent_json or None,
+                       "TEXT2SQL_MODEL": text2sql_model or None,
+                       "ENTITY_EXTRACTION_MODEL": entity_extraction_model or None,
+                       "COMPLEX_MODEL": complex_model or None}
     while True:
         optional = _optional_columns()
         query = INSERT_CACHE_QUERY.format(

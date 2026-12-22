@@ -3078,6 +3078,10 @@ class Text2SQLResponse(BaseModel):
     llm_model_entity_extraction: str
     llm_model_text2sql: str
     llm_model_complex: str
+    # FASTAPI-TEXT2SQL-454. The model that wrote the SQL being served. llm_model_text2sql is the
+    # model this request would have used; on a cache hit another one may have written the row.
+    # "" when unknown (a row older than the column) or when no model wrote it (fast path).
+    sql_query_model: str = ""
     # FASTAPI-TEXT2SQL-232. Which model actually served the other two tasks. Defaulted
     # rather than required so a client reading an older cached payload still validates.
     llm_model_result_entity: str = ""
@@ -3572,6 +3576,9 @@ async def search_text2sql(
               llm_model_result_entity: the model that actually served each of these LLM
               tasks, resolved (never "default"). llm_model_answer_single_value is always
               "" since FASTAPI-TEXT2SQL-331.
+            - sql_query_model: the model that wrote the SQL served, which on a cache hit may
+              differ from llm_model_text2sql. "" when unknown or when no model wrote it.
+              FASTAPI-TEXT2SQL-454.
             - sql_regeneration_outcome: When the query was refused by the engine (an
               unknown column) or by the SQL guard, the API regenerates the SQL ONCE for
               the SAME question, handing the model its own error back, before any
@@ -3690,6 +3697,11 @@ async def search_text2sql(
     answer = None
     answer_anonymized = None
     result_entity = ""
+    # FASTAPI-TEXT2SQL-454: provenance of the cache row. The author of the SQL in hand (the
+    # cached row's own author on a hit, never this request's model), and the model whose
+    # extraction succeeded in this request.
+    strsqlquerymodel = ""
+    strextractionmodelused = ""
     dropped_clause = ""  # FASTAPI-TEXT2SQL-220
     error_text2sql = None
     llm_defined_limit = None
@@ -4613,6 +4625,7 @@ async def search_text2sql(
             justification = cache_result_exact.get("justification", "")
             answer = cache_result_exact.get("answer", "")
             result_entity = cache_result_exact.get("result_entity", "")
+            strsqlquerymodel = cache_result_exact.get("text2sql_model", "")
             cached_intent = result_intent.loads_from_cache(cache_result_exact.get("result_intent"))  # -353
     else:
         messages.append(TextMessage(
@@ -4729,6 +4742,8 @@ async def search_text2sql(
         print("Entity extraction:", entity_extraction)
         entity_extraction_end_time = time.time()
         entity_extraction_processing_time = entity_extraction_end_time - entity_extraction_start_time
+        if not dctidentityseed and isinstance(entity_extraction, dict) and "error" not in entity_extraction:
+            strextractionmodelused = strentityextractionmodel
 
         messages.append(TextMessage(
             position=position_counter,
@@ -4835,6 +4850,7 @@ async def search_text2sql(
                 justification = cache_result_anonymized.get("justification", "")
                 answer = cache_result_anonymized.get("answer", "")
                 result_entity = cache_result_anonymized.get("result_entity", "")
+                strsqlquerymodel = cache_result_anonymized.get("text2sql_model", "")
                 cached_intent = result_intent.loads_from_cache(cache_result_anonymized.get("result_intent"))  # -353
                 sql_query_anonymized = sql_query
                 justification_anonymized = justification
@@ -5032,6 +5048,7 @@ async def search_text2sql(
                 t2s.f_text2sql, input_text_anonymized, strtext2sqlmodel, ui_language=request.ui_language,
                 placeholder_notes=placeholder_notes_block,
             )
+            strsqlquerymodel = strtext2sqlmodel
             if not isinstance(json_content, dict):
                 json_content = {"error": str(json_content)}
 
@@ -5761,6 +5778,12 @@ async def search_text2sql(
                             ui_language=request.ui_language,
                             result_entity=getattr(retry_response, "result_entity", "") or "",
                             result_intent_json=result_intent.dumps_for_cache(getattr(retry_response, "intent", None)),
+                            # The SQL's author comes from the inner pass, which may itself have
+                            # been served by the cache. The extraction model is the one that read
+                            # the ORIGINAL question; the rewrite is what COMPLEX_MODEL records.
+                            text2sql_model=getattr(retry_response, "sql_query_model", "") or "",
+                            entity_extraction_model=strextractionmodelused,
+                            complex_model=strcomplexquestionmodel,
                         )
                         messages.append(TextMessage(
                             position=position_counter,
@@ -6712,6 +6735,7 @@ async def search_text2sql(
                         # it answers what was asked, where the refused one answered nothing.
                         sql_query = _regen_exec
                         sql_query_processed_base = _regen_base
+                        strsqlquerymodel = strtext2sqlmodel
                         sql_query_anonymized = _regen_sql
                         sql_query_anonymized_base = _regen_sql
                         justification = _regen_justification
@@ -7016,6 +7040,8 @@ async def search_text2sql(
                 result_entity=result_entity or "",
                 result_intent_json=result_intent.dumps_for_cache(
                     result_intent.core_intent(request.question or input_text, llm_intent, cached_intent)),
+                text2sql_model=strsqlquerymodel,
+                entity_extraction_model=strextractionmodelused,
             )
 
         # Store to SQL cache if requested and not already stored as exact question or anonymized question.
@@ -7058,6 +7084,8 @@ async def search_text2sql(
                 result_entity=result_entity or "",
                 result_intent_json=result_intent.dumps_for_cache(
                     result_intent.core_intent(request.question or input_text, llm_intent, cached_intent)),
+                text2sql_model=strsqlquerymodel,
+                entity_extraction_model=strextractionmodelused,
             )
         elif (
             store_to_cache_allowed
@@ -7398,6 +7426,7 @@ async def search_text2sql(
         ambiguous_question_for_text2sql=ambiguous_question_for_text2sql,
         llm_model_entity_extraction=strentityextractionmodel,
         llm_model_text2sql=strtext2sqlmodel,
+        sql_query_model=strsqlquerymodel if sql_query else "",
         llm_model_complex=strcomplexquestionmodel,
         llm_model_result_entity=strresultentitymodel,
         llm_model_answer_single_value=stranswersinglevaluemodel,

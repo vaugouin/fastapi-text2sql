@@ -499,8 +499,8 @@ write is skipped when the rewrite carries a four-digit year absent from the orig
 or (second belt) when the inner extraction produced a `Release_year` / `First_air_year` /
 `Birth_year` / `Death_year` placeholder while the original question holds no year. The decision is written to
 the messages and to `complex_retry_cache_policy`, whose values `README.md` lists. The rewritten
-question stays cached under its own wording by the inner pass, so nothing is lost. Not done:
-marking retry-derived rows, which would need a column in `T_WC_T2S_CACHE`.
+question stays cached under its own wording by the inner pass, so nothing is lost. Since -454 a
+retry-derived row is marked: it is the only kind that carries `COMPLEX_MODEL`.
 
 ## An identity retry carries the resolver's type as data (FASTAPI-TEXT2SQL-300)
 
@@ -578,3 +578,9 @@ mount is really shared, `OTHER_BASE_URL=...`.
   [sql_cache.py](../sql_cache.py) with **graceful degradation**: when the column is absent
   (pre-migration), reads and writes fall back to the legacy column set and treat it as empty
   rather than failing.
+- `TEXT2SQL_MODEL`, `ENTITY_EXTRACTION_MODEL`, `COMPLEX_MODEL` (FASTAPI-TEXT2SQL-454): the models
+  behind the row, NULL when unknown or not involved. `TEXT2SQL_MODEL` is the author of the SQL,
+  copied from the anonymized row when that row supplied it, and returned as `sql_query_model`.
+  They are **not** part of the lookup key: a question cached by one model is still served to a
+  request that names another. Same graceful degradation, read once per process: an instance
+  started before `doc/sql/alter-cache-models.sql` ran must be restarted to fill them.
