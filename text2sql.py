@@ -615,7 +615,8 @@ def _merge_extra_body(kwargs: dict, extra: dict) -> dict:
     return kwargs
 
 
-def _log_openai_cache_usage(response, *, model_norm: str, label: str = "text2sql") -> None:
+def _log_openai_cache_usage(response, *, model_norm: str, label: str = "text2sql",
+                            provider: str = "openai") -> None:
     """Log OpenAI automatic prompt-cache stats for a chat/responses call.
 
     OpenAI caches the longest common prompt prefix automatically (no flag) for
@@ -656,7 +657,7 @@ def _log_openai_cache_usage(response, *, model_norm: str, label: str = "text2sql
             reasoning_tokens = getattr(out_details, "reasoning_tokens", 0) or 0
         ratio = (cached_tokens / prompt_tokens) if prompt_tokens else 0.0
         _record_prompt_cache_event(
-            f"Prompt cache ({label}): provider=openai, model={model_norm}, "
+            f"Prompt cache ({label}): provider={provider}, model={model_norm}, "
             f"prompt_tokens={prompt_tokens}, cached_tokens={cached_tokens}, "
             f"hit_ratio={ratio:.1%}, cache_write_tokens={cache_write_tokens}, "
             f"completion_tokens={completion_tokens}, reasoning_tokens={reasoning_tokens}."
@@ -1117,6 +1118,48 @@ def _gemini_generate(client, *, model_norm: str, api_key: str, system_prompt: st
     return res
 
 
+# --- OpenRouter: open-weight models (2026-12-22) ------------------------------------------
+# OpenRouter serves Qwen, DeepSeek, Kimi, GLM, Hy, Mistral and others behind one OpenAI-style
+# Chat Completions endpoint, the model named "<vendor>/<model>". Any name with a slash comes here
+# (model_catalogue.provider_of says the same). Paid with the request's X-OpenRouter-Key only.
+#
+# Effort: OpenRouter takes one `reasoning.effort` vocabulary for every model (openrouter.ai docs,
+# reasoning tokens, read 2026-12-22: max, xhigh, high, medium, low, minimal, none) and translates
+# it per model; a model that does not reason ignores it. The tiers are those of the OpenAI and
+# Gemini routes, `low` on the three tasks that fire on every request and `medium` on entity
+# identification, so a campaign compares models at the same setting. `exclude` keeps the
+# reasoning text out of the response: only `content` is read.
+_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+_OPENROUTER_EFFORT_BY_TIER = {"cheapest": "low", "medium": "medium"}
+_OPENROUTER_EFFORT_VALUES = ("max", "xhigh", "high", "medium", "low", "minimal", "none")
+
+
+def _is_openrouter_model(model_norm: str) -> bool:
+    return "/" in str(model_norm or "")
+
+
+def _openrouter_client():
+    strrouterkey = openai_key.provider_key("openrouter", openrouter_api_key)
+    if not strrouterkey:
+        # Request only since 2026-12-15 (openai_key.REQUEST_ONLY_PROVIDERS): the caller pays.
+        raise RuntimeError(f"No OpenRouter key on this request (header {openai_key.PROVIDER_HEADERS['openrouter']}).")
+    return openai.OpenAI(api_key=strrouterkey, base_url=_OPENROUTER_BASE_URL)
+
+
+def _openrouter_reasoning(cache_label: str, reasoning_effort: Optional[str] = None) -> dict:
+    """The `reasoning` object of an OpenRouter call; empty when the caller asks for "default".
+
+    An explicit effort is honoured when OpenRouter knows the value, else the task tier applies.
+    """
+    effort = str(reasoning_effort or "").strip().lower()
+    if effort == "default":
+        return {}
+    if effort not in _OPENROUTER_EFFORT_VALUES:
+        tier = _DEFAULT_EFFORT_TIER.get(cache_label, "cheapest")
+        effort = _OPENROUTER_EFFORT_BY_TIER.get(tier) or _OPENROUTER_EFFORT_BY_TIER["cheapest"]
+    return {"reasoning": {"effort": effort, "exclude": True}}
+
+
 def _call_chat_llm(*, model: str, system_prompt: str, user_prompt: str, temperature: float,
                    cache_label: str = "text2sql", reasoning_effort: Optional[str] = None) -> str:
     """Call the selected LLM and return raw text content.
@@ -1221,14 +1264,8 @@ def _call_chat_llm(*, model: str, system_prompt: str, user_prompt: str, temperat
             raise RuntimeError("No content in OpenAI API response")
         return response.choices[0].message.content
 
-    if model_norm == "google/gemma-4-26b-a4b-it:free" or model_norm.startswith("google/"):
-        strrouterkey = openai_key.provider_key("openrouter", openrouter_api_key)
-        if not strrouterkey:
-            raise RuntimeError("OPENROUTER_API_KEY not found in environment variables")
-        client = openai.OpenAI(
-            api_key=strrouterkey,
-            base_url="https://openrouter.ai/api/v1",
-        )
+    if _is_openrouter_model(model_norm):
+        client = _openrouter_client()
         response = client.chat.completions.create(
             model=model_norm,
             temperature=temperature,
@@ -1236,7 +1273,9 @@ def _call_chat_llm(*, model: str, system_prompt: str, user_prompt: str, temperat
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt_plain},
             ],
+            extra_body=_openrouter_reasoning(cache_label, reasoning_effort),
         )
+        _log_openai_cache_usage(response, model_norm=model_norm, label=cache_label, provider="openrouter")
         if not response.choices or not response.choices[0].message or not response.choices[0].message.content:
             raise RuntimeError("No content in OpenRouter API response")
         return response.choices[0].message.content
@@ -2777,6 +2816,79 @@ def _call_vision_llm_gemini(*, model_norm: str, system_prompt: str, user_prompt:
     raise RuntimeError("No text in Google GenAI API response")
 
 
+# OpenRouter models that refused the strict schema in this process, so they go straight to the
+# plain-JSON contract. A set, not one flag as on the OpenAI route: support for structured outputs
+# varies per model (and per host behind OpenRouter), and one model's refusal must not take the
+# schema away from the others.
+_VISION_OPENROUTER_NO_SCHEMA_MODELS: set = set()
+
+
+def _is_openrouter_schema_refusal(exc: Exception) -> bool:
+    """A 400 naming the schema, or OpenRouter's 404 when no host of the model takes it.
+
+    With `require_parameters`, OpenRouter answers 404 "No endpoints found that can handle the
+    requested parameters" (openrouter.ai docs, provider routing, read 2026-12-22) instead of
+    sending the request to a host that would drop the schema.
+    """
+    if _is_structured_outputs_refusal(exc):
+        return True
+    return (getattr(exc, "status_code", None) == 404
+            and "no endpoints found" in str(exc).lower())
+
+
+def _call_vision_llm_openrouter(*, model_norm: str, system_prompt: str, user_prompt: str,
+                                imagebytes: bytes, media_type: str, cache_label: str) -> str:
+    """Read one image with an OpenRouter model (2026-12-22, open-weight vision models).
+
+    OpenAI's Chat Completions shape: the image as a base64 data URL in an `image_url` block, the
+    strict `_VISION_RESPONSE_SCHEMA` in `response_format`. `require_parameters` keeps the request
+    off hosts that would ignore the schema; when no host of the model takes it, the model is
+    remembered and asked for plain JSON, which `f_identify_from_image` parses and guards as on
+    the other routes. No `detail` field: it is OpenAI's own. Not yet measured on the vision bench.
+    """
+    client = _openrouter_client()
+    user_prompt_plain = user_prompt.replace(CACHE_BOUNDARY_MARKER, "")
+    data_url = f"data:{media_type};base64,{base64.b64encode(imagebytes).decode('ascii')}"
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": [
+            {"type": "text", "text": user_prompt_plain},
+            {"type": "image_url", "image_url": {"url": data_url}},
+        ]},
+    ]
+    dictreasoning = _openrouter_reasoning(cache_label)
+
+    def _send(with_schema: bool):
+        kwargs = {}
+        extra_body = dict(dictreasoning)
+        if with_schema:
+            kwargs["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "vision_identification", "strict": True,
+                                "schema": _VISION_RESPONSE_SCHEMA},
+            }
+            extra_body["provider"] = {"require_parameters": True}
+        response = client.chat.completions.create(
+            model=model_norm, temperature=0, messages=messages, extra_body=extra_body, **kwargs)
+        _log_openai_cache_usage(response, model_norm=model_norm, label=cache_label, provider="openrouter")
+        if not response.choices or not response.choices[0].message or not response.choices[0].message.content:
+            raise RuntimeError("No content in OpenRouter API response")
+        return response.choices[0].message.content
+
+    if model_norm not in _VISION_OPENROUTER_NO_SCHEMA_MODELS:
+        try:
+            return _send(True)
+        except RuntimeError:
+            raise
+        except Exception as structured_error:
+            if not _is_openrouter_schema_refusal(structured_error):
+                raise
+            _VISION_OPENROUTER_NO_SCHEMA_MODELS.add(model_norm)
+            print(f"[vision] OpenRouter {model_norm}: structured outputs refused ({structured_error}); "
+                  "plain-JSON contract for this model for the rest of this process.")
+    return _send(False)
+
+
 def _call_vision_llm(*, model: str, system_prompt: str, user_prompt: str,
                      imagebytes: bytes, media_type: str,
                      cache_label: str = "vision_identification") -> str:
@@ -2792,7 +2904,8 @@ def _call_vision_llm(*, model: str, system_prompt: str, user_prompt: str,
     through `_call_vision_llm_anthropic` (FASTAPI-TEXT2SQL-375, written to compare
     claude-fable-5-2 with gpt-6-astra). `gemini-*` models go through `_call_vision_llm_gemini`
     since 2026-12-14, so a visitor with only a Google key can search by image; the vision bench
-    on Gemini is still to run.
+    on Gemini is still to run. A `<vendor>/<model>` name goes through
+    `_call_vision_llm_openrouter` since 2026-12-22 (open-weight models; not benched either).
     """
     global _VISION_STRUCTURED_OUTPUTS_AVAILABLE
     model_norm = str(model).strip()
@@ -2804,11 +2917,16 @@ def _call_vision_llm(*, model: str, system_prompt: str, user_prompt: str,
         return _call_vision_llm_gemini(model_norm=model_norm, system_prompt=system_prompt,
                                        user_prompt=user_prompt, imagebytes=imagebytes,
                                        media_type=media_type, cache_label=cache_label)
+    if _is_openrouter_model(model_norm):
+        return _call_vision_llm_openrouter(model_norm=model_norm, system_prompt=system_prompt,
+                                           user_prompt=user_prompt, imagebytes=imagebytes,
+                                           media_type=media_type, cache_label=cache_label)
     if not (model_norm.startswith("gpt-") or model_norm.startswith("chatgpt-")):
         raise RuntimeError(
             f"Unsupported vision model: {model_norm}. The vision task reads images through the "
             "OpenAI chat.completions route (gpt-4o, gpt-5.x, gpt-6-astra), the Anthropic "
-            "Messages API (claude-*) and Google's generate_content (gemini-*)."
+            "Messages API (claude-*), Google's generate_content (gemini-*) and OpenRouter "
+            "(<vendor>/<model>, an image-capable model)."
         )
     api_key = openai_key.require()  # FASTAPI-TEXT2SQL-409
 

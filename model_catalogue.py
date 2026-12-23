@@ -35,7 +35,8 @@ import entity
 import llm_costs
 import text2sql as t2s
 
-# Provider of a model name, by prefix: the same rule as text2sql._call_chat_llm.
+# Provider of a model name, by prefix: the same rule as text2sql._call_chat_llm. A name with a
+# slash is an OpenRouter name, whatever its prefix (provider_of).
 _PREFIXES = (
     ("text-embedding-", "openai"),
     ("gemini-embedding-", "google"),
@@ -47,16 +48,19 @@ _PREFIXES = (
     ("claude-", "anthropic"),
     ("gemini-", "google"),
     ("gemma-", "google"),
-    ("google/", "openrouter"),
 )
 
 
 def provider_of(model: str) -> str:
     """openai, google, anthropic or openrouter; "" for a name no rule knows."""
     name = str(model or "").strip().lower()
-    if name == "gemma-4":
-        # The bare name is rewritten by _call_chat_llm to an OpenRouter model, paid with the
-        # server's OpenRouter key; only gemma-4-* names go to Google.
+    if name == "gemma-4" or "/" in name:
+        # OpenRouter names a model "<vendor>/<model>" (qwen/qwen4-35b-a3b, deepseek/..., google/...),
+        # and no name of the three direct providers holds a slash, so the slash alone decides
+        # (2026-12-22, open-weight models through OpenRouter; it used to be "google/" only, and a
+        # qwen/ or deepseek/ name matched no rule). The bare "gemma-4" is rewritten by
+        # _call_chat_llm to an OpenRouter model; only gemma-4-* names go to Google. Paid with the
+        # request's X-OpenRouter-Key only (openai_key.REQUEST_ONLY_PROVIDERS).
         return "openrouter"
     for prefix, provider in _PREFIXES:
         if name.startswith(prefix):

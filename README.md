@@ -316,7 +316,7 @@ The API implements a sophisticated multi-stage pipeline to efficiently convert n
    Provider key usage:
    - **OpenAI (`gpt-*`, `o1*`, `o3*`, and the ChromaDB embeddings): no key on the server.** Every request to `/search/text2sql` carries the client's key in the `X-OpenAI-Key` header, and every OpenAI call made for it is paid with that key. See *Bring your own OpenAI key* below.
    - **Anthropic (`claude-*`) and Google (`gemini-*`, `gemma-4-google`): no key used on the server either** (Google since 2026-12-14, Anthropic since 2026-12-15). The request's `X-Anthropic-Key` and `X-Google-Key` pay for them; `ANTHROPIC_API_KEY` and `GOOGLE_API_KEY` only serve scripts run in the container.
-   - `gemma-4` and `google/...` (OpenRouter): paid with the request's `X-OpenRouter-Key` only since 2026-12-15; `OPENROUTER_API_KEY` only serves scripts run in the container.
+   - OpenRouter (`gemma-4`, and since 2026-12-22 any `<vendor>/<model>` name: `qwen/...`, `deepseek/...`, `moonshotai/...`, `google/...`): paid with the request's `X-OpenRouter-Key` only since 2026-12-15; `OPENROUTER_API_KEY` only serves scripts run in the container.
 
 ## 🚀 Usage
 
@@ -461,12 +461,13 @@ Content-Type: application/json
     - `gemma-4-26b-a4b-it`
   - Requires `GOOGLE_API_KEY`
 
-- OpenRouter Gemma 4
-  - Supported when the value is exactly `gemma-4`
-  - Routed through OpenRouter
-  - Current mapped OpenRouter model:
-    - `google/gemma-4-26b-a4b-it:free`
-  - Requires `OPENROUTER_API_KEY`
+- OpenRouter (open-weight models, 2026-12-22)
+  - Any model name holding a slash, as OpenRouter writes it: `qwen/qwen4-35b-a3b`, `deepseek/deepseek-v4.1-flash-1214`, `moonshotai/kimi-k3.1-pro`, `openai/gpt-oss-120b`. Until 2026-12-22 only `google/...` names were routed there.
+  - The bare `gemma-4` is mapped to `google/gemma-4-26b-a4b-it:free`
+  - Paid with the request's `X-OpenRouter-Key` only
+  - Effort: `reasoning.effort` at the task tier (`low` on extraction, text-to-SQL, the answer-entity classifier and vision; `medium` on entity identification), which OpenRouter translates per model and a model without reasoning ignores
+  - Vision: an image-capable OpenRouter model reads the photo (data URL, strict schema with `require_parameters`; plain JSON for a model whose hosts refuse the schema). Check: `uv run --no-project checks/verif-openrouter.py`
+  - Not listed by `GET /models` and not priced in `llm_costs` yet: a campaign names the model in the `llm_model_*` fields
 
 **Notes:**
 
@@ -475,12 +476,11 @@ Content-Type: application/json
   - `llm_model_text2sql`
   - `llm_model_complex`
   - `llm_model_result_entity`
-- **`llm_model_vision` is the exception, and deliberately so.** It reads an image, and every
-  provider encodes an image differently, so it is wired for the OpenAI chat-completions route
-  only: `gpt-4o`, the GPT-5.x line and `gpt-6-astra`. A `claude-*` or `gemini-*` name is
-  refused with an error naming the supported families, rather than being sent and failing
-  obscurely. Both providers do read images; adding one is a small explicit job, not something
-  to have half-done in advance.
+- **`llm_model_vision` has its own route per provider**, since every provider encodes an image
+  differently: OpenAI chat completions (`gpt-4o`, the GPT-5.x line, GPT-6), the Anthropic
+  Messages API (`claude-*`, FASTAPI-TEXT2SQL-375), Google's `generate_content` (`gemini-*`,
+  2026-12-14) and OpenRouter (`<vendor>/<model>`, 2026-12-22). Any other name is refused with an
+  error naming the supported families, rather than being sent and failing obscurely.
 - `gemma-4-google` is intended for direct Google Gemma 4 access on entity extraction and text-to-SQL.
 - `gemma-4` is available through OpenRouter and is useful if you prefer the OpenRouter route for Gemma 4.
 - For `llm_model_complex`, if the selected stronger model is unavailable and it is not already the fallback, the application retries once with `strcomplexquestionfallbackmodel` (`gpt-6-sol` since 2026-10-17, `gpt-4o` before, LLM-TASKS-002) and logs that it did.
@@ -1452,7 +1452,7 @@ X-OpenAI-Key: sk-...
 ```
 
 - Every OpenAI call of the request uses that key: entity extraction, text-to-SQL, result entity and intent, the entity identification retry, vision, the `decisions` classifier and the ChromaDB query embeddings.
-- **Google, since 2026-12-14, works like OpenAI**: a Gemini call (any task, the Gemini embeddings too) is paid with the request's `X-Google-Key` only, never with the server's `GOOGLE_API_KEY`. **Anthropic, since 2026-12-15, too**: a Claude call is paid with `X-Anthropic-Key` only, never with `ANTHROPIC_API_KEY`. A visitor may bring any combination of an OpenAI, a Google and an Anthropic key. OpenRouter keeps its server key (`OPENROUTER_API_KEY`), and a request may bring its own in `X-OpenRouter-Key`. Anthropic has no embeddings model: a request with only an Anthropic key is refused (401 `provider_key_required`, `embeddings_need_one_of: ["google", "openai"]`) unless its answer is cached. The evaluator sends every key it has.
+- **Google, since 2026-12-14, works like OpenAI**: a Gemini call (any task, the Gemini embeddings too) is paid with the request's `X-Google-Key` only, never with the server's `GOOGLE_API_KEY`. **Anthropic, since 2026-12-15, too**: a Claude call is paid with `X-Anthropic-Key` only, never with `ANTHROPIC_API_KEY`. A visitor may bring any combination of an OpenAI, a Google and an Anthropic key. OpenRouter too, since 2026-12-15: a `<vendor>/<model>` or `gemma-4` call is paid with `X-OpenRouter-Key` only. Anthropic has no embeddings model: a request with only an Anthropic key is refused (401 `provider_key_required`, `embeddings_need_one_of: ["google", "openai"]`) unless its answer is cached. The evaluator sends every key it has.
 - **Models per task.** Each `llm_model_*` field and the new `embedding_model` field (`text-embedding-3-large` or `gemini-embedding-2`) take any model name. A field left at `"default"` takes the OpenAI default when an OpenAI key came, else the Gemini default when a Google key came, else, when only an Anthropic key came, the Claude default (Sonnet 5.5 for extraction, text-to-SQL and vision, Opus 5.5 for the escalation, Haiku 5.5 for the answer-entity classifier); a client that wants Claude next to another key names the Claude models in the fields. `GET /models` lists, per task and provider, the models a Settings page offers and each provider's default (`model_catalogue.py`, the one source for voice-agent, t2s-front and the evaluator). The response echoes `embedding_model` and `key_providers` (the providers whose key came, never a key). Since 2026-12-15 each task of `GET /models` also carries `estimated_usd` (model: expected dollars per question, per photo for vision, `estimated_per`), a list-price estimate from the token volumes measured in the logs (`llm_costs.TASK_PROFILES`).
 - **Embeddings per request.** Every ChromaDB entity collection is searched with the request's embeddings model: the OpenAI collection, or its `<name>_gemini768` copy (written by embedding-update). Since 2026-12-15 a search never goes to the other provider: a collection with no copy for the chosen model, or a failed query, returns no candidate (resolution falls through), never an HTTP 500 and never a call to a model the client did not choose. `EMBEDDING_PROVIDER` no longer changes anything.
 - **Without the needed key**, an exact-question cache hit is still served (a client's showcase cards cost nothing). Anything that needs a model answers **401** before the first call when the key of a chosen model's provider is missing (entity extraction, text-to-SQL, entity identification, result entity, embeddings; the vision model for an image): `{"detail": {"error_code": "openai_key_required", ...}}` when only the OpenAI key is missing (the contract older clients key on), else `"provider_key_required"` with `"missing_providers": ["google", ...]`.

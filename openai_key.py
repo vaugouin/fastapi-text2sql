@@ -85,8 +85,8 @@ def set_provider_keys(keys) -> None:
 # front ends let a visitor pick a Claude model: a request without X-Anthropic-Key gets no Claude
 # call, whatever ANTHROPIC_API_KEY holds. Owner clients (voice-agent owner mode, t2s-front outside
 # the demo, the evaluator, MCP) send the owner's key in the header when they choose such a model.
-# OpenRouter too (2026-12-15): a gemma-4 or google/... model named in any request field reached
-# OpenRouter on the server's OPENROUTER_API_KEY. No provider is paid with a key of the server.
+# OpenRouter too (2026-12-15): a gemma-4 or <vendor>/<model> name (any name with a slash since
+# 2026-12-22) in any request field reached OpenRouter on the server's OPENROUTER_API_KEY. No provider is paid with a key of the server.
 REQUEST_ONLY_PROVIDERS = ("google", "anthropic", "openrouter")
 
 
