@@ -1,0 +1,269 @@
+-- check-self-exclusion-cost.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-23 21:47:07 +0100
+--
++-----------+
+| CAST_ROWS |
++-----------+
+|   3493456 |
++-----------+
++----------------------------+
+| T0                         |
++----------------------------+
+| 2026-12-23 21:47:10.345873 |
++----------------------------+
++-----------+
+| LIST_ONLY |
++-----------+
+|   3301030 |
++-----------+
++----------------------------+
+| T1                         |
++----------------------------+
+| 2026-12-23 21:47:21.534263 |
++----------------------------+
++-----------+
+| LIST_ONLY |
++-----------+
+|   3301030 |
++-----------+
++----------------------------+
+| T2                         |
++----------------------------+
+| 2026-12-23 21:47:23.972632 |
++----------------------------+
++--------------+
+| LIST_ARCHIVE |
++--------------+
+|      3290746 |
++--------------+
++----------------------------+
+| T3                         |
++----------------------------+
+| 2026-12-23 21:47:27.042785 |
++----------------------------+
++--------------+
+| LIST_ARCHIVE |
++--------------+
+|      3290746 |
++--------------+
++----------------------------+
+| T4                         |
++----------------------------+
+| 2026-12-23 21:47:30.308256 |
++----------------------------+
++-------------------+
+| LIST_ARCHIVE_DASH |
++-------------------+
+|           3273938 |
++-------------------+
++----------------------------+
+| T5                         |
++----------------------------+
+| 2026-12-23 21:47:33.787940 |
++----------------------------+
++-------------------+
+| LIST_ARCHIVE_DASH |
++-------------------+
+|           3273938 |
++-------------------+
++----------------------------+
+| T6                         |
++----------------------------+
+| 2026-12-23 21:47:37.087553 |
++----------------------------+
++------+-------------+-------+--------+----------------------------------------------------------------------------------------------------------------------+-----------+---------+------------------------+------+-------------+
+| id   | select_type | table | type   | possible_keys                                                                                                        | key       | key_len | ref                    | rows | Extra       |
++------+-------------+-------+--------+----------------------------------------------------------------------------------------------------------------------+-----------+---------+------------------------+------+-------------+
+|    1 | SIMPLE      | pm    | ref    | ID_PERSON,ID_MOVIE,CAST_CHARACTER,CREDIT_TYPE,IDX_T2S_PERSON_MOVIE_CASTKEY_MOVIE,IDX_T2S_PERSON_MOVIE_CASTKEY_PERSON | ID_PERSON | 4       | const                  | 161  | Using where |
+|    1 | SIMPLE      | m     | eq_ref | PRIMARY                                                                                                              | PRIMARY   | 4       | vaugouindb.pm.ID_MOVIE | 1    |             |
++------+-------------+-------+--------+----------------------------------------------------------------------------------------------------------------------+-----------+---------+------------------------+------+-------------+
++----------+-----------------------------------------------------------------------+--------------+-------------------------------------------------------------------------------+
+| ID_MOVIE | MOVIE_TITLE                                                           | RELEASE_YEAR | CAST_CHARACTER                                                                |
++----------+-----------------------------------------------------------------------+--------------+-------------------------------------------------------------------------------+
+|   254394 | Breakdowns of 1938                                                    |         1938 | Self (archive footage)                                                        |
+|   236524 | Breakdowns of 1941                                                    |         1941 | Self (archive footage) (uncredited)                                           |
+|    94608 | The Happy Ending                                                      |         1969 | Self - Actor in 'Casablanca' (archive footage) (uncredited)                   |
+|    56155 | Dynamite Chicken                                                      |         1971 | Self (archive footage) (uncredited)                                           |
+|   313765 | Hollywood: The Dream Factory                                          |         1972 | Self (archive footage)                                                        |
+|   150392 | The Men Who Made the Movies: Howard Hawks                             |         1973 | Self (archive footage)                                                        |
+|    94857 | Brother, Can You Spare a Dime?                                        |         1975 | Self (archive footage)                                                        |
+|  1442101 | Hooray for Hollywood                                                  |         1976 | Self (archive footage)                                                        |
+|   195456 | All This and World War II                                             |         1976 | Self (archive footage)                                                        |
+|   440253 | It's Showtime                                                         |         1976 | Self (archive footage)                                                        |
+|  1515450 | Showbiz Ballyhoo                                                      |         1982 | Self (archive footage)                                                        |
+|   278662 | Showbiz Goes to War                                                   |         1982 | Self (archive footage)                                                        |
+|     9442 | Dead Men Don't Wear Plaid                                             |         1982 | (in "The Big Sleep" / "In a Lonely Place" / "Dark Passage") (archive footage) |
+|   968954 | Oops, Those Hollywood Bloopers!                                       |         1982 | Self (archive footage)                                                        |
+|   188991 | Hollywood Out-takes and Rare Footage                                  |         1983 | Self (archive footage) (uncredited)                                           |
+|   789430 | Going Hollywood: The '30s                                             |         1984 | (archive footage)                                                             |
+|  1077136 | Hollywood's Funniest All-Star Bloopers                                |         1985 | Self (archive footage)                                                        |
+|   191600 | John Huston: The Man, the Movies, the Maverick                        |         1988 | Self (archive footage)                                                        |
+|   606651 | Happy Birthday, Bob: 50 Stars Salute Your 50 Years with NBC           |         1988 | Self (archive footage) (uncredited)                                           |
+|  1725083 | All-Time Movie Greats                                                 |         1988 | Self (archive footage)                                                        |
+|   324809 | Bacall on Bogart                                                      |         1988 | Self (archive footage)                                                        |
+|   458772 | Death In Hollywood                                                    |         1990 | Self (archive footage)                                                        |
+|  1077130 | Movie Tough Guys                                                      |         1991 | Self (archive footage)                                                        |
+|   142671 | You Must Remember This: A Tribute to 'Casablanca'                     |         1992 | Self (archive footage)                                                        |
+|   451926 | Peter Lorre: The Master of Menace                                     |         1996 | Self (archive footage)                                                        |
+|   351004 | Ingrid Bergman Remembered                                             |         1996 | Self (archive footage)                                                        |
+|   197734 | Becoming Attractions: The Trailers of Humphrey Bogart                 |         1997 | Self (archive footage)                                                        |
+|   135787 | The Silver Screen: Color Me Lavender                                  |         1997 | Self (archive footage)                                                        |
+|   995894 | Sports on the Silver Screen                                           |         1997 | Self (archive footage)                                                        |
+|   255346 | Bogart: The Untold Story                                              |         1997 | Self (archive footage)                                                        |
+|   889379 | Bogart: Here's Looking at You, Kid                                    |         1997 | Self (archive footage)                                                        |
+|   926000 | Humphrey Bogart on Film                                               |         1999 | Self (archive footage)                                                        |
+|   435713 | Pulp Cinema                                                           |         2001 | Self (archive footage)                                                        |
+|   475052 | 'In a Lonely Place' Revisited                                         |         2003 | Self (archive footage)                                                        |
+|   528816 | As Time Goes By: The Children Remember                                |         2003 | Self (archive footage)                                                        |
+|   798446 | Hold Your Breath and Cross Your Fingers: The Story of 'Dark Passage'  |         2003 | Self (archive footage)                                                        |
+|   324241 | Discovering Treasure: The Story of 'The Treasure of the Sierra Madre' |         2003 | Fred C. Dobbs / Various Roles (archive footage)                               |
+|   589590 | A Love Story: The Story of 'To Have and Have Not'                     |         2003 | Self (archive footage)                                                        |
+|   202286 | The Petrified Forest: Menace in the Desert                            |         2005 | Self (archive footage)                                                        |
+|   150484 | Angels with Dirty Faces: Whaddya Hear? Whaddya Say?                   |         2005 | Self (archive footage)                                                        |
+|   196764 | The Maltese Falcon: One Magnificent Bird                              |         2006 | Self (archive footage)                                                        |
+|   132548 | Public Enemies: The Golden Age of the Gangster Film                   |         2008 | Self (archive footage)                                                        |
+|   275192 | You Must Remember This: The Warner Bros. Story                        |         2008 | Self (archive footage)                                                        |
+|   395184 | Warner at War                                                         |         2008 | (archive footage)                                                             |
+|   266814 | 1939: Hollywood's Greatest Year                                       |         2009 | Self (archive footage)                                                        |
+|   135330 | Embracing Chaos: Making The African Queen                             |         2010 | Self / Charlie Allnut (archive footage)                                       |
+|    76142 | Cameraman: The Life and Work of Jack Cardiff                          |         2010 | Self (archive footage)                                                        |
+|   293912 | Classic Movie Bloopers: Uncensored                                    |         2013 | Self (archive footage)                                                        |
+|   340595 | Women He's Undressed                                                  |         2015 | archive footage                                                               |
+|   705793 | Julie Andrews Forever                                                 |         2019 | Self (archive footage)                                                        |
+|  1507638 | Cain Rose Up                                                          |         2022 | Self (archive footage)                                                        |
+|  1011403 | Becoming Marilyn                                                      |         2022 | (archive footage)                                                             |
+|  1297453 | Bogart: Life Comes in Flashes                                         |         2024 | Self (archive footage)                                                        |
+|  1410509 | Gene Kelly: An American in Hollywood                                  |         2025 | Self (archive footage)                                                        |
++----------+-----------------------------------------------------------------------+--------------+-------------------------------------------------------------------------------+
++-------------------------------------+------+
+| CAST_CHARACTER                      | N    |
++-------------------------------------+------+
+| Self - Host                         | 1222 |
+| Self - Narrator (voice)             | 1217 |
+| Self - Interviewee                  |  814 |
+| Self - Performer                    |  670 |
+| Self - Narrator                     |  514 |
+| Self - Presenter                    |  462 |
+| Self - Politician (archive footage) |  340 |
+| Self - Commentator                  |  296 |
+| Self - Actor                        |  293 |
+| Self - Filmmaker                    |  282 |
+| Self - Conductor                    |  250 |
+| Self - Guest                        |  245 |
+| Self - Actress                      |  173 |
+| Self - Dancer                       |  171 |
+| Self - Director                     |  157 |
+| Self - Drums                        |  148 |
+| Self - Filmmaker (archive footage)  |  144 |
+| Self - Musician                     |  143 |
+| Self - Actor (archive footage)      |  142 |
+| Self - Guitar                       |  139 |
+| Self - Vocals                       |  130 |
+| Self - Writer                       |  123 |
+| Self - Singer                       |  122 |
+| Self - Audience Member              |  112 |
+| Self - Producer                     |  104 |
+| Self - (Archive Footage)            |  100 |
+| Self - Bass                         |  100 |
+| Self - Actress (archive footage)    |   94 |
+| Self - Interviewer                  |   93 |
+| Self - Impersonator (voices)        |   92 |
+| Self - Comedian                     |   89 |
+| Self - Contestant (archive footage) |   87 |
+| Self - Special Guest                |   78 |
+| Self - Musical Guest                |   74 |
+| Self - Choir Member                 |   72 |
+| Self - Audience Member (uncredited) |   71 |
+| Self - Keyboards                    |   66 |
+| Self - Roaster                      |   64 |
+| Self - Musician (archive footage)   |   61 |
+| Self - Reader: The Constitution     |   56 |
++-------------------------------------+------+
++------------------------------------------------+-----+
+| CAST_CHARACTER                                 | N   |
++------------------------------------------------+-----+
+| Himself (Archive Footage)                      | 516 |
+| (archive footage) (uncredited)                 | 428 |
+| Archive Footage                                | 345 |
+| Self - Politician (archive footage)            | 340 |
+| Self - Filmmaker (archive footage)             | 144 |
+| Self - Actor (archive footage)                 | 142 |
+| Herself (archive footage)                      | 113 |
+| Self - (Archive Footage)                       | 100 |
+| Self - Actress (archive footage)               |  94 |
+| Self - Contestant (archive footage)            |  87 |
+| Various (archive footage)                      |  71 |
+| Self (voice) (archive footage)                 |  67 |
+| Self - Musician (archive footage)              |  61 |
+| Self - Writer (archive footage)                |  53 |
+| Self (archive footage, uncredited)             |  51 |
+| Self(archive footage)                          |  49 |
+| Various Roles (archive footage)                |  45 |
+| Self - Presenter (archive footage)             |  42 |
+| Self  (archive footage)                        |  41 |
+| Self - Singer (archive footage)                |  37 |
+| Self - TV Host (archive footage)               |  37 |
+| Various (archive footage) (uncredited)         |  31 |
+| Self (archive footage) (voice)                 |  27 |
+| (voice) (archive footage)                      |  27 |
+| Self (archive footage)(uncredited)             |  25 |
+| Himself (archive footage) (uncredited)         |  24 |
+| Various characters (archive footage)           |  18 |
+| Self - Interviewee (archive footage)           |  17 |
+| Self (uncredited) (archive footage)            |  15 |
+| Self / Various (archive footage)               |  15 |
+| The Doctor (archive footage)                   |  15 |
+| Self - Performer (archive footage)             |  15 |
+| Self / Various roles (archive footage)         |  14 |
+| Self - Roastee (archive footage)               |  14 |
+| Self - film scenes (archive footage)           |  13 |
+| Self - US President (archive footage)          |  12 |
+| Self - Actor / Various Roles (archive footage) |  11 |
+| Self - Archive Footage                         |  11 |
+| Rose Tyler (archive footage)                   |  11 |
+| Count Dracula (archive footage)                |  11 |
++------------------------------------------------+-----+
++----------------------------------------------------------------+----+
+| CAST_CHARACTER                                                 | N  |
++----------------------------------------------------------------+----+
+| Himself - Presenter                                            | 74 |
+| Self / Narrator                                                | 74 |
+| Himself - Host                                                 | 73 |
+| Himself - Narrator                                             | 64 |
+| Himself - Narrator (voice)                                     | 48 |
+| Self / Host                                                    | 48 |
+| Herself - Presenter                                            | 44 |
+| Self / Various Characters                                      | 36 |
+| Self / Narrator (voice)                                        | 34 |
+| Herself - Host                                                 | 29 |
+| Self – Interviewee                                             | 29 |
+| Self / Various                                                 | 28 |
+| Himself - Guitar                                               | 27 |
+| Himself - Drums                                                | 25 |
+| Self – Host                                                    | 23 |
+| Himself - vocals                                               | 19 |
+| Self, special appearance in "Apna Bombay Talkies" (uncredited) | 19 |
+| Self / Interviewee                                             | 19 |
+| Self- Narrator                                                 | 17 |
+| Himself - Commentator                                          | 16 |
+| Self- Guest                                                    | 16 |
+| Himself - Filmmaker                                            | 15 |
+| Self / Various (archive footage)                               | 15 |
+| Self / Various roles (archive footage)                         | 14 |
+| Himself - Actor                                                | 14 |
+| Himself - Bass                                                 | 13 |
+| Self – Actor                                                   | 13 |
+| Self / Cameo                                                   | 13 |
+| Herself - Narrator                                             | 13 |
+| Self – Director                                                | 12 |
+| Himself - Guitars                                              | 11 |
+| Self / Presenter                                               | 11 |
+| Herself - Performer                                            | 11 |
+| Self – Presenter                                               | 10 |
+| Self – Narrator (voice)                                        | 10 |
+| Herself - Actress                                              | 10 |
+| Self / Various characters (archive footage)                    | 10 |
+| Herself - Singer                                               | 10 |
+| Himself - Interviewee                                          | 10 |
+| Herself - Vocals                                               | 10 |
++----------------------------------------------------------------+----+
