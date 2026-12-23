@@ -2978,6 +2978,7 @@ CREATE TABLE `T_WC_T2S_PERSON_MOVIE` (
   `CREW_DEPARTMENT` varchar(200) DEFAULT NULL,
   `CREW_JOB` varchar(200) DEFAULT NULL,
   `CAST_CHARACTER_KEY` varchar(600) GENERATED ALWAYS AS (replace(trim(regexp_replace(lcase(regexp_replace(`CAST_CHARACTER`,'[^[:alnum:] ]',' ')),' +',' ')),' ','')) STORED,
+  `IS_SELF_CREDIT` tinyint(1) GENERATED ALWAYS AS (if(`CREDIT_TYPE` = 'cast' and (`CAST_CHARACTER` in ('Self','Himself','Herself') or `CAST_CHARACTER` like '%archive footage%' or `CAST_CHARACTER` like '%archival footage%' or `CAST_CHARACTER` regexp '^(self|himself|herself)[[:space:]]*([(/,:&\\[]|\\x{2013}|\\x{2014}|-[[:space:](])'),1,0)) STORED COMMENT 'TMDB-MOVIE-PREPROCESS-086: 1 = cast credit as self or through archive footage, not an acting role',
   PRIMARY KEY (`ID_T2S_PERSON_MOVIE`),
   KEY `ID_PERSON` (`ID_PERSON`),
   KEY `ID_MOVIE` (`ID_MOVIE`),
