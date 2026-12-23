@@ -1839,11 +1839,11 @@ CREATE TABLE `T_WC_T2S_MOVIE_LIKE` (
   `ID_MOVIE_LIKE` int(11) NOT NULL COMMENT 'A film like it (5,000 IMDb votes or more)',
   `SCORE` double NOT NULL COMMENT 'Shared topic weights / (weight sum of the candidate) ^ 0.25; order of the answer',
   `TOPIC_SCORE` double NOT NULL COMMENT 'Raw sum of the weights of the shared topics',
-  `SHARED_TOPIC_COUNT` smallint(6) NOT NULL,
+  `SHARED_TOPIC_COUNT` smallint(6) NOT NULL COMMENT '3 or more first; 2 only to fill the list below them',
   `TOP_TOPIC_IDS` varchar(100) DEFAULT NULL COMMENT 'ID_TOPIC of the 3 shared topics that weigh most, comma separated',
   `IS_SAME_COLLECTION` tinyint(4) NOT NULL DEFAULT 0 COMMENT '1: same TMDb saga (sequel, prequel)',
   `DELETED` int(5) DEFAULT NULL,
-  `DISPLAY_ORDER` int(5) DEFAULT NULL COMMENT 'Rank 1 to 50 by SCORE',
+  `DISPLAY_ORDER` int(5) DEFAULT NULL COMMENT 'Rank 1 to 50: films sharing 3 topics or more by SCORE, then those sharing 2 by SCORE',
   `ID_CREATOR` int(5) DEFAULT NULL,
   `DAT_CREAT` date DEFAULT NULL,
   `ID_OWNER` int(5) DEFAULT NULL,
@@ -2626,6 +2626,36 @@ CREATE TABLE `T_WC_T2S_NOMINATION` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_OCCUPATION` (
+  `ID_OCCUPATION` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_WIKIDATA` varchar(50) NOT NULL,
+  `OCCUPATION_NAME` varchar(250) DEFAULT NULL,
+  `OCCUPATION_NAME_FR` varchar(250) DEFAULT NULL,
+  `OVERVIEW` mediumtext DEFAULT NULL,
+  `OVERVIEW_FR` mediumtext DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `PERSON_COUNT` int(11) DEFAULT NULL,
+  `POPULARITY` double DEFAULT NULL,
+  `WIKIPEDIA_MAIN_IMAGE_URL` varchar(1000) DEFAULT NULL,
+  `WIKIPEDIA_MAIN_IMAGE_URL_FR` varchar(1000) DEFAULT NULL,
+  PRIMARY KEY (`ID_OCCUPATION`),
+  UNIQUE KEY `UK_T2S_OCCUPATION_ID_WIKIDATA` (`ID_WIKIDATA`),
+  KEY `OCCUPATION_NAME` (`OCCUPATION_NAME`),
+  KEY `OCCUPATION_NAME_FR` (`OCCUPATION_NAME_FR`),
+  KEY `DELETED` (`DELETED`),
+  KEY `PERSON_COUNT` (`PERSON_COUNT`),
+  KEY `POPULARITY` (`POPULARITY`),
+  KEY `TIM_UPDATED` (`TIM_UPDATED`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `T_WC_T2S_PERSON` (
   `ID_PERSON` int(11) NOT NULL,
   `PERSON_NAME` varchar(200) DEFAULT NULL,
@@ -2990,6 +3020,25 @@ CREATE TABLE `T_WC_T2S_PERSON_NOMINATION` (
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
   KEY `DAT_CREAT` (`DAT_CREAT`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_PERSON_OCCUPATION` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_PERSON` int(11) NOT NULL,
+  `ID_OCCUPATION` int(11) NOT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UK_T2S_PERSON_OCCUPATION` (`ID_PERSON`,`ID_OCCUPATION`),
+  KEY `IDX_T2S_PERSON_OCCUPATION_OCCUPATION` (`ID_OCCUPATION`,`ID_PERSON`),
+  KEY `DELETED` (`DELETED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
