@@ -10125,6 +10125,11 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
     null when the entity has no ID_WIKIDATA. Returned on the full response only, not on a
     ?collection= targeted page.
 
+    occupations lists the person's Wikidata occupations (P106) from T_WC_T2S_PERSON_OCCUPATION
+    joined to T_WC_T2S_OCCUPATION: ID_OCCUPATION, ID_WIKIDATA, OCCUPATION_NAME (localized),
+    PERSON_COUNT (persons holding it), DISPLAY_ORDER (preferred rank first, then the most
+    common). Paginated (?collection=occupations).
+
     songs lists the songs this person performs according to Wikidata (P175, matched by
     ID_PERSON or ID_WIKIDATA) that at least one work uses, most used first, with MOVIE_COUNT and SERIE_COUNT;
     song_movies and song_series are the cards of those works, best rated first, each with
@@ -10205,6 +10210,17 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
                 JOIN T_WC_T2S_NOMINATION n ON pn.ID_NOMINATION = n.ID_NOMINATION
                 WHERE pn.ID_PERSON = %s ORDER BY pn.DISPLAY_ORDER ASC, n.ID_NOMINATION ASC
             """, (id,), None),
+            # Wikidata occupations (P106). The link table's DISPLAY_ORDER puts the preferred
+            # rank first, then the most common occupation; an occupation nobody holds any more
+            # is kept with DELETED = 1 by the nightly rebuild, so both sides are filtered.
+            "occupations": ("""
+                SELECT o.ID_OCCUPATION, o.ID_WIKIDATA, o.OCCUPATION_NAME, o.OCCUPATION_NAME_FR,
+                       o.PERSON_COUNT, po.DISPLAY_ORDER, COUNT(*) OVER() AS _TOTAL_COUNT
+                FROM T_WC_T2S_PERSON_OCCUPATION po
+                JOIN T_WC_T2S_OCCUPATION o ON po.ID_OCCUPATION = o.ID_OCCUPATION
+                WHERE po.ID_PERSON = %s AND COALESCE(po.DELETED, 0) = 0 AND COALESCE(o.DELETED, 0) = 0
+                ORDER BY po.DISPLAY_ORDER ASC, o.ID_OCCUPATION ASC
+            """, (id,), None),
         }
         with conn.cursor() as cursor:
             pcollections.update(_performer_song_collections(cursor, id, person.get("ID_WIKIDATA")))
@@ -10236,6 +10252,7 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
             "deaths": data["deaths"],
             "awards": data["awards"],
             "nominations": data["nominations"],
+            "occupations": data["occupations"],
             "songs": data["songs"],
             "song_movies": data["song_movies"],
             "song_series": data["song_series"],
@@ -13818,7 +13835,8 @@ async def _mcp_get_person(id: int, ui_language: str = "en", collection: Optional
     """Get all fields for a person (name, biography, birth/death dates, gender, country of
     birth, known-for department, IMDb/Wikidata IDs, popularity) plus embedded filmography
     split by role: movie_cast, movie_crew, series_cast, series_crew, groups, deaths,
-    awards, and nominations. Also returns top-level wikipedia_images (ui_language-specific Wikipedia
+    awards, and nominations, and the Wikidata occupations (occupations: OCCUPATION_NAME,
+    ID_WIKIDATA, PERSON_COUNT, most significant first). Also returns top-level wikipedia_images (ui_language-specific Wikipedia
     image metadata), wikipedia_content (Wikipedia section in the requested ui_language, title/content pairs
     from T_WC_WIKIPEDIA_PAGE_LANG_SECTION) keyed off ID_WIKIDATA, and a videos list
     sourced from Wikidata media resources (T_WC_WIKIDATA_MEDIA_RESOURCE,
@@ -13827,7 +13845,7 @@ async def _mcp_get_person(id: int, ui_language: str = "en", collection: Optional
     DURATION_SECONDS, and WATCH_URL/EMBED_URL/FILE_URL/THUMBNAIL_URL. id = TMDb ID_PERSON.
 
     Embedded related lists (movie_cast, movie_crew, series_cast, series_crew, groups,
-    deaths, awards, nominations) are paginated: by default each is capped to its
+    deaths, awards, nominations, occupations) are paginated: by default each is capped to its
     first 50 rows and a top-level `pagination` block reports each list's total. A
     prolific person can have thousands of credits — to fetch more of one list, set
     `collection` to its name (e.g. 'movie_cast') with `page` / `rows_per_page`; the
