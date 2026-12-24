@@ -16,6 +16,11 @@ that opens two locks:
      for the occupation opens this lock on its own: the first pass often answers such a question
      with the department or the credits, and declares nothing.
 
+The names that extraction isolated (titles, persons, groups) are taken out before the search:
+"Who directed Profession: Reporter?" asks for no occupation. In the same way the single word
+"occupation" is not listed, only phrases that ask for a person's: it is also the military one,
+as in "films about the German occupation of France".
+
 A question that extraction classed `descriptive_identification` never opens the locks: it is a
 riddle, and the stronger model answers it. Nor is a refusal of the first pass enough on its own:
 "actors who died from the illness that killed the singer of Queen" is refused every time, and the
@@ -29,9 +34,12 @@ logged questions out of 3,576 opened both locks instead of 6, and the 63 others 
 No database and no model call here, so checks/verif-456.py runs offline.
 """
 
+import html
+import itertools
 import json
 import re
 import unicodedata
+from typing import NamedTuple
 
 import data_watcher
 
@@ -41,47 +49,96 @@ WORDS_FILE = "occupation_words.json"
 REASON_ATTRIBUTE = "attribute_word"               # would run
 REASON_DROPPED = "trade_dropped"                  # would run
 REASON_NOT_DROPPED = "trade_not_dropped"          # stays closed: the first pass used the trade
+REASON_NO_SQL = "no_first_pass_sql"               # stays closed: it failed or refused, so it used nothing
 REASON_DESCRIPTIVE = "descriptive_identification"  # stays closed: the stronger model's question
 
-# Normalized form -> "film", "trade" or "attribute", and the word count of the longest form.
+# Extraction keys, without their number, whose value is a proper name. A topic or a department is
+# not one: a trade can be extracted there, and taking it out would hide it.
+_NAME_KEYS = frozenset({
+    "Movie_title", "Serie_title", "Collection_name", "Source_work_name", "Song_name", "Person_name",
+    "Character_name", "Company_name", "Group_name", "Network_name", "List_name", "Award_name",
+    "Nomination_name",
+})
+
+
+class _Form(NamedTuple):
+    label: str               # "film", "trade", "attribute", or "other" for a phrase that only hides
+    trades: frozenset[str]   # the trades written this way
+    broader: frozenset[str]  # those trades and the wider ones: a surgeon is a doctor
+
+
+# Normalized form -> _Form, and the word count of the longest form.
 # One tuple, replaced whole, so a request never reads half of a hot reload.
-_WORDS: tuple[dict[str, str], int] = ({}, 0)
+_WORDS: tuple[dict[str, _Form], int] = ({}, 0)
 
 
 def _normalize(text) -> str:
-    """Lower case, no accent, every other character a space: "Chef d'orchestre" -> "chef d orchestre"."""
-    s = str(text or "").lower().replace("œ", "oe")
+    """Lower case, no accent, every other character a space: "Chef d'orchestre" -> "chef d orchestre".
+
+    A client may send the apostrophe as "&#039;", which would leave a stray word "039".
+    """
+    s = html.unescape(str(text or "")).lower().replace("œ", "oe")
     s = "".join(ch for ch in unicodedata.normalize("NFKD", s) if not unicodedata.combining(ch))
     return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
 
 
 def _with_plurals(form: str) -> set[str]:
-    """The form, and its plurals on the last word or on the first ("acteurs de doublage")."""
-    words = form.split()
-    out = {form}
-    for i in {0, len(words) - 1}:
-        w = words[i]
-        plurals = {w + "s", w + "x"}
+    """The form with any of its words in the plural: "acteurs de doublage", "danseurs étoiles".
+
+    Some of the forms made here do not exist, and match nothing.
+    """
+    options = []
+    for w in form.split():
+        plurals = [w]
+        if len(w) > 2:  # not "de", "d", "tv"; "dj" gets its "s" below
+            plurals += [w + "s", w + "x"]
+        if w.endswith(("s", "x", "z", "ch", "sh")):
+            plurals.append(w + "es")
         if w.endswith("y"):
-            plurals.add(w[:-1] + "ies")
+            plurals.append(w[:-1] + "ies")
         if w.endswith("man"):
-            plurals.add(w[:-3] + "men")
-        out.update(" ".join(words[:i] + [p] + words[i + 1:]) for p in plurals)
-    return out
+            plurals.append(w[:-3] + "men")
+        options.append(plurals)
+    if len(options) == 1:
+        options[0].append(form + "s")
+    return {" ".join(words) for words in itertools.product(*options)}
 
 
-def _build(content: str) -> tuple[dict[str, str], int]:
+def _build(content: str) -> tuple[dict[str, _Form], int]:
     data = json.loads(content)
-    groups = [
-        ("film", data["film_forms"]),
-        ("trade", [form for forms in data["trades"].values() for form in forms]),
-        ("attribute", data["attribute_forms"]),
-    ]
-    forms: dict[str, str] = {}
-    for label, items in groups:
+    trades, parents = data["trades"], data["broader"]
+    unknown = {name for child, wider in parents.items() for name in (child, *wider)} - set(trades)
+    if unknown:
+        raise ValueError(f"broader names unknown trades: {sorted(unknown)}")
+
+    def with_wider(name: str) -> set[str]:
+        seen, todo = set(), [name]
+        while todo:
+            current = todo.pop()
+            if current not in seen:
+                seen.add(current)
+                todo.extend(parents.get(current, ()))
+        return seen
+
+    forms: dict[str, _Form] = {}
+
+    def add(items, label: str, trade: str = "") -> None:
+        own = frozenset({trade} if trade else ())
+        wider = frozenset(with_wider(trade) if trade else ())
         for item in items:
             for form in _with_plurals(_normalize(item)):
-                forms.setdefault(form, label)  # a film job wins over a trade written the same way
+                known = forms.get(form)
+                if known is None:
+                    forms[form] = _Form(label, own, wider)
+                elif known.label == label == "trade":  # one word, two trades: "dramaturge"
+                    forms[form] = _Form(label, known.trades | own, known.broader | wider)
+                # else the first label stays: a film job wins over a trade written the same way
+
+    add(data["film_forms"], "film")
+    add(data["other_senses"], "other")
+    for name, items in trades.items():
+        add(items, "trade", name)
+    add(data["attribute_forms"], "attribute")
     if not forms or "" in forms:
         raise ValueError("empty word list or empty form")
     return forms, max(len(form.split()) for form in forms)
@@ -99,21 +156,35 @@ def _on_words_change(content: str) -> None:
 data_watcher.register(WORDS_FILE, _on_words_change)
 
 
-def _find(text) -> list[tuple[str, str]]:
-    """(form, label) of each trade or attribute word, in order, each one once.
+def _names(extraction) -> list[str]:
+    """The proper names of an extraction, normalized, longest first."""
+    if not isinstance(extraction, dict):
+        return []
+    names = {_normalize(value) for key, value in extraction.items()
+             if isinstance(value, str) and re.sub(r"\d+$", "", str(key)) in _NAME_KEYS}
+    return sorted(names - {""}, key=len, reverse=True)
+
+
+def _find(text, names=()) -> dict[str, _Form]:
+    """The trade and attribute forms of a text, in order, each one once.
 
     The longest form is taken first and film jobs are matched too, then left out: that is how
     "costume designer" hides "designer".
     """
     forms, longest = _WORDS
-    words, found, i = _normalize(text).split(), [], 0
+    padded = f" {_normalize(text)} "
+    for name in names:
+        # "|" belongs to no form, so the words on each side of a name are not joined.
+        while f" {name} " in padded:
+            padded = padded.replace(f" {name} ", " | ")
+    words, found, i = padded.split(), {}, 0
     while i < len(words):
         for n in range(min(longest, len(words) - i), 0, -1):
-            form = " ".join(words[i:i + n])
-            label = forms.get(form)
-            if label:
-                if label != "film" and (form, label) not in found:
-                    found.append((form, label))
+            text_form = " ".join(words[i:i + n])
+            form = forms.get(text_form)
+            if form:
+                if form.label in ("trade", "attribute"):
+                    found[text_form] = form
                 i += n
                 break
         else:
@@ -121,30 +192,47 @@ def _find(text) -> list[tuple[str, str]]:
     return found
 
 
-def decide(question, dropped_clause, descriptive: bool = False) -> dict | None:
+def _same_trade(a: _Form, b: _Form) -> bool:
+    """True for one trade, in either language, or when one is a kind of the other."""
+    return bool(a.trades & b.broader or b.trades & a.broader)
+
+
+def decide(question, dropped_clause, descriptive: bool = False, extraction=None,
+           has_sql: bool = True) -> dict | None:
     """What the two locks say of one pass, or None when the question names no trade.
 
-    `dropped_clause` is kept in the record because a pass that goes to the stronger model has its
-    own overwritten by the retry: without it, a decision taken on that pass could not be checked.
+    `extraction` is the entity extraction of the pass, `has_sql` whether the pass wrote a query.
+    `dropped_clause` is kept in the record because a later step can replace the one the response
+    returns (the stronger model's retry, the SQL regeneration after a refused query): without it,
+    a decision taken on this pass could not be checked. `dropped_words` are the words of the
+    question that the clause names.
     """
-    found = _find(question)
+    names = _names(extraction)
+    found = _find(question, names)
     if not found:
         return None
     dropped = str(dropped_clause or "").strip()
-    padded = f" {_normalize(dropped)} "
-    # The clause is often in English under a French question, so any trade it names counts.
-    trade_dropped = bool(_find(dropped)) or any(f" {form} " in padded for form, _ in found)
+    # The clause is often in English under a French question, so trades are compared, not words.
+    # A clause that says "their occupation" names no trade: it stands for those of the question.
+    in_clause = _find(dropped, names).values()
+    dropped_words = [
+        word for word, form in found.items()
+        if form.label == "trade" and any(c.label == "attribute" or _same_trade(form, c) for c in in_clause)
+    ]
     if descriptive:
         would_run, reason = False, REASON_DESCRIPTIVE
-    elif any(label == "attribute" for _, label in found):
+    elif any(form.label == "attribute" for form in found.values()):
         would_run, reason = True, REASON_ATTRIBUTE
-    elif trade_dropped:
+    elif dropped_words:
         would_run, reason = True, REASON_DROPPED
+    elif not has_sql:
+        would_run, reason = False, REASON_NO_SQL
     else:
         would_run, reason = False, REASON_NOT_DROPPED
     return {
         "would_run": would_run,
         "reason": reason,
-        "words": [form for form, _ in found],
+        "words": list(found),
+        "dropped_words": dropped_words,
         "dropped_clause": dropped,
     }

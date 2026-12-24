@@ -75,8 +75,8 @@ its own table `T_WC_T2S_VISION_CACHE`.
 - Do not put a pipeline note back in `error`: older clients print it. A new way to end without rows is a routing code here, a case in `checks/verif-295.py`, and a line in the README list of `error_code` values.
 
 **[occupation_pass.py](../occupation_pass.py)** : whether a second Text2SQL pass on the persons' Wikidata occupations (`T_WC_T2S_OCCUPATION`, `T_WC_T2S_PERSON_OCCUPATION`) would run (FASTAPI-TEXT2SQL-456). **Log only: no second pass exists yet, and no answer depends on it.** Pure, no DB and no LLM.
-- `decide(question, dropped_clause, descriptive)` : None when the question names no trade, else `would_run`, `reason` (`attribute_word`, `trade_dropped`, `trade_not_dropped`, `descriptive_identification`), the words found and the dropped clause. `main.py` writes it in `occupation_pass`, and in `first_pass_occupation_pass` for the pass a retry abandons.
-- It is called once per pass, after the last regeneration that can change `dropped_clause` and before any SQL runs. SQL served from the cache has no first pass, so the field is null.
+- `decide(question, dropped_clause, descriptive, extraction, has_sql)` : None when the question names no trade, else `would_run`, `reason` (`attribute_word`, `trade_dropped`, `trade_not_dropped`, `no_first_pass_sql`, `descriptive_identification`), the words found, those the dropped clause names, and that clause. The titles and names of the extraction are taken out first. `main.py` writes it in `occupation_pass`, and in `first_pass_occupation_pass` for the pass a retry abandons.
+- It is called once per pass, after the answer-entity guard and before any SQL runs. The SQL regeneration after a refused query can bring another `dropped_clause` later: the record is not recomputed, since the second pass would have to decide before execution, and it keeps the clause it read. SQL served from the cache has no first pass, so the field is null.
 - Same rule as the offline replay of 2026-12-23 on the 11,234 logged 1.1.21 requests that had a first pass: 12 would run, on 6 distinct questions, all expected.
 - Check: `python checks/verif-456.py`.
 

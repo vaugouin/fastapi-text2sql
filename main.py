@@ -3019,7 +3019,9 @@ class Text2SQLResponse(BaseModel):
     # rather than the other one being overwritten. Empty without a retry.
     first_pass_entity_extraction: Optional[dict] = None
     # FASTAPI-TEXT2SQL-456, log only. Whether a second pass on the persons' occupations would
-    # have run: {"would_run", "reason", "words", "dropped_clause"}, see occupation_pass.py. None
+    # have run: {"would_run", "reason", "words", "dropped_words", "dropped_clause"}, see
+    # occupation_pass.py. Its dropped_clause is the one the decision read, which can differ from
+    # the field above: a SQL regeneration after a refused query brings its own. None
     # when the question names no trade, or when no first pass ran (SQL served from the cache).
     # On a retry the first field describes the returned pass and the second the abandoned one,
     # the one whose question the user typed.
@@ -3598,8 +3600,9 @@ async def search_text2sql(
             - occupation_pass, first_pass_occupation_pass: Diagnostic only, they never change
               the answer. Whether a second pass on the persons' occupations (politician,
               singer) would have run: would_run, reason (attribute_word, trade_dropped,
-              trade_not_dropped, descriptive_identification), the words found in the question
-              and the clause the generator dropped. Null when the question names no such
+              trade_not_dropped, no_first_pass_sql, descriptive_identification), the words
+              found in the question, those the dropped clause names, and that clause as it
+              stood before any SQL ran. Null when the question names no such
               trade. The second field is the abandoned pass of a retried request.
               FASTAPI-TEXT2SQL-456.
             - image_ref, vision_evidence, vision_model_used,
@@ -5417,14 +5420,18 @@ async def search_text2sql(
                     position_counter += 1
     # --- Occupation pass, LOG ONLY (FASTAPI-TEXT2SQL-456) -------------------------------
     # Records whether a second Text2SQL pass on the persons' occupations would run here: after
-    # the last regeneration that can change dropped_clause, before any SQL runs and before the
-    # question can leave for the stronger model. It reads the pass and changes nothing. A
+    # the answer-entity guard, before any SQL runs and before the question can leave for the
+    # stronger model. A query refused at execution can be regenerated later with another
+    # dropped_clause; the record is not recomputed then, because the second pass would have to
+    # decide here, and it keeps the clause it read. It reads the pass and changes nothing. A
     # failure is recorded and never reaches the answer.
     if not (cached_exact_question or cached_anonymized_question or cached_anonymized_question_embedding):
         try:
             dctoccupationpass = occupation_pass.decide(
                 original_question, dropped_clause,
                 descriptive=complex_resolution_code == "descriptive_identification",
+                extraction=entity_extraction,
+                has_sql=bool(sql_query),
             )
             if dctoccupationpass:
                 messages.append(TextMessage(

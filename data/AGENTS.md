@@ -19,7 +19,7 @@ So the notes live here, and the prompts stay addressed to the model alone.
 | `entity_extraction.md` | [entity.py](../entity.py) | `{user_question}`, `<!--CACHE_BOUNDARY-->` |
 | `entity_resolution.json` | [entity.py](../entity.py) | the schema documented in [../AGENTS.md](../AGENTS.md) |
 | `closed_vocabularies.json` | [closed_vocab.py](../closed_vocab.py) | the alias dictionaries keyed by placeholder prefix |
-| `occupation_words.json` | [occupation_pass.py](../occupation_pass.py) | `film_forms`, `attribute_forms`, `trades`; never sent to a provider. Singular forms, plurals are derived. Written by hand: do not load the Wikidata names, they include "film" and "king". Run `checks/verif-456.py` after an edit |
+| `occupation_words.json` | [occupation_pass.py](../occupation_pass.py) | `film_forms`, `attribute_forms`, `other_senses` (phrases that only hide a shorter form), `trades`, `broader` (a trade and the wider ones it belongs to); never sent to a provider. Singular forms, plurals are derived. Written by hand: do not load the Wikidata names, they include "film" and "king". Run `checks/verif-456.py` after an edit |
 
 A placeholder dropped by accident does not raise: the substitution simply finds nothing, and
 the model answers a prompt with a hole in it. `<!--CACHE_BOUNDARY-->` marks the end of the
