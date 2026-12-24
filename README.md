@@ -797,7 +797,7 @@ Pagination covers only the related-entity lists. Image arrays (`posters`, `backd
 - **It is the same page row that `data_freshness` dates**, which is the point: `wikipedia_page.lang` always equals `data_freshness.wikipedia_lang`. The two must never diverge, or the response would date one language's content while crediting another language's article. Note the subtlety this guards against: a page row can exist for a language that carries **no sections**, so resolving on page-row availability instead of on the served content would put an `fr` credit over English prose.
 - **The key is absent, not `null`**, when the entity has no Wikipedia page (or when the page row carries no title or no URL). A null-filled object would invite a client to render an empty credit; a missing key says plainly there is nothing to attribute. It is therefore always absent on `/companies`, `/networks` and `/genres`, whose base tables have no `ID_WIKIDATA`, and almost always absent on `/episodes`.
 - **Detail responses only.** It is never added to `/search/text2sql` results or to related-entity list rows, and, like `data_freshness`, it is omitted from a targeted `?collection=<name>` page.
-- Carried by the 16 detail endpoints that can serve `wikipedia_content`: `/movies/{id}`, `/series/{id}`, `/seasons/{id_serie}/{season_number}`, `/episodes/{id_serie}/{season_number}/{episode_number}`, `/persons/{id}`, `/collections/{id}`, `/topics/{id}`, `/lists/{id}`, `/movements/{id}`, `/technicals/{id}`, `/groups/{id}`, `/deaths/{id}`, `/awards/{id}`, `/nominations/{id}`, `/locations/{id}`, `/sourceworks/{id}`. All 16 have an MCP `get_*` tool that exposes it there too (`get_season` and `get_episode` since FASTAPI-TEXT2SQL-314, `get_source_work` since FASTAPI-TEXT2SQL-323). On `/sourceworks/{id}` the key stays absent until the Wikipedia crawl covers source works (WIKIPEDIA-CRAWLER-023).
+- Carried by the 17 detail endpoints that can serve `wikipedia_content`: `/movies/{id}`, `/series/{id}`, `/seasons/{id_serie}/{season_number}`, `/episodes/{id_serie}/{season_number}/{episode_number}`, `/persons/{id}`, `/collections/{id}`, `/topics/{id}`, `/lists/{id}`, `/movements/{id}`, `/technicals/{id}`, `/groups/{id}`, `/deaths/{id}`, `/occupations/{id}`, `/awards/{id}`, `/nominations/{id}`, `/locations/{id}`, `/sourceworks/{id}`. All but `/occupations/{id}` have an MCP `get_*` tool that exposes it there too (`get_season` and `get_episode` since FASTAPI-TEXT2SQL-314, `get_source_work` since FASTAPI-TEXT2SQL-323). On `/sourceworks/{id}` the key stays absent until the Wikipedia crawl covers source works (WIKIPEDIA-CRAWLER-023).
 
 | Method | Endpoint | Identifier | Primary table | Purpose |
 |---|---|---|---|---|
@@ -816,6 +816,7 @@ Pagination covers only the related-entity lists. Image arrays (`posters`, `backd
 | `GET` | `/genres/{id}` | `ID_GENRE` (TMDb genre code) | `T_WC_T2S_GENRE` | Movie / TV genre detail (closed vocabulary) |
 | `GET` | `/groups/{id}` | `ID_GROUP` | `T_WC_T2S_GROUP` | Person group detail, with its members and its works (movies, series) |
 | `GET` | `/deaths/{id}` | `ID_DEATH` | `T_WC_T2S_DEATH` | Cause or circumstance of death detail |
+| `GET` | `/occupations/{id}` | `ID_OCCUPATION` | `T_WC_T2S_OCCUPATION` | Wikidata occupation detail, with the persons who hold it (HTTP only, no MCP tool) |
 | `GET` | `/awards/{id}` | `ID_AWARD` | `T_WC_T2S_AWARD` | Award detail |
 | `GET` | `/nominations/{id}` | `ID_NOMINATION` | `T_WC_T2S_NOMINATION` | Award nomination detail |
 | `GET` | `/locations/{id}` | `ID_LOCATION` | `T_WC_T2S_LOCATION` | Location detail |
@@ -1029,6 +1030,16 @@ These endpoints return all fields from their primary entity table, plus associat
 A group's works (FASTAPI-TEXT2SQL-325) are read from `T_WC_T2S_GROUP_MOVIE` / `T_WC_T2S_GROUP_SERIE`, built by `tmdb-movie-preprocess` process 74: a work is stored when the group itself is credited on it, or when at least two members and 40% of the members are; employer (P108) and sports-team (P54) groups have none. `MEMBER_COUNT` is the number of members credited, `MEMBER_SHARE` that number over `PERSON_COUNT` (1 means every member), `IS_GROUP_CREDITED` is 0/1, `CREDIT_KINDS` is `cast`, `crew` or `cast,crew`, and `MEMBER_NAMES`, computed by the API from `T_WC_T2S_PERSON_GROUP` and the person credits, lists the members credited on that work, comma-separated, in membership order. The three lists page independently (`collection` = `persons` / `movies` / `series`). While the two tables do not exist yet the route still answers, with `movies` and `series` empty and the absence logged once per table on stdout.
 
 Both endpoints also return `wikipedia_images` and `wikipedia_content` arrays — see the `/movies/{id}` table for their full row shapes.
+
+##### `GET /occupations/{id}`
+
+Returns all `T_WC_T2S_OCCUPATION` fields for `ID_OCCUPATION` (the id carried by the `occupations` of `/persons/{id}`): `ID_WIKIDATA`, `OCCUPATION_NAME`, `OVERVIEW` and `WIKIPEDIA_MAIN_IMAGE_URL` (all three localized), `PERSON_COUNT`, `POPULARITY`, plus:
+
+| Field | Shape |
+|---|---|
+| `persons` | Array of `{ ID_PERSON, PERSON_NAME, ID_IMDB, BIOGRAPHY, BIRTHDAY, DEATHDAY, POPULARITY, PROFILE_PATH }`, `BIOGRAPHY` cut at 201 characters, ordered by `POPULARITY DESC, ID_PERSON DESC`. Paginated (`collection=persons`); the total is `PERSON_COUNT`, computed by the nightly build, since "actor" has some 179,000 holders and counting them on each page would be slow |
+
+Also returns `wikipedia_images`, `wikipedia_content`, `wikipedia_page`, the `mentions_*` / `mentioned_in_*` lists and `data_freshness`, as `/deaths/{id}` does. An unknown occupation, or one nobody holds any more (`DELETED = 1`), answers 404. Paging measurements: `doc/sql/check-occupation-persons-paging.sql`.
 
 ##### `GET /awards/{id}` and `/nominations/{id}`
 

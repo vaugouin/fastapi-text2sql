@@ -1,0 +1,93 @@
+-- check-occupation-persons-paging.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-24 18:07:56 +0100
+--
++-------------+--------------+---------------+------------+---------------+-----------+
+| OCCUPATIONS | DELETED_ROWS | WITH_OVERVIEW | WITH_IMAGE | OVER_ONE_PAGE | OVER_5000 |
++-------------+--------------+---------------+------------+---------------+-----------+
+|        3986 |            0 |          3613 |       1524 |           452 |        23 |
++-------------+--------------+---------------+------------+---------------+-----------+
++--------+---------------+
+| LINKS  | DELETED_LINKS |
++--------+---------------+
+| 882903 |             0 |
++--------+---------------+
++---------+---------------+-----------------+
+| PERSONS | NO_POPULARITY | DELETED_PERSONS |
++---------+---------------+-----------------+
+|  349107 |             0 |               0 |
++---------+---------------+-----------------+
++-----------+
+| SORT_P1_A |
++-----------+
+|        50 |
++-----------+
++--------------+
+| SORT_P1_A_MS |
++--------------+
+|       1.2900 |
++--------------+
++-----------+
+| SORT_P1_B |
++-----------+
+|        50 |
++-----------+
++--------------+
+| SORT_P1_B_MS |
++--------------+
+|       0.5130 |
++--------------+
++-----------+
+| SORT_LATE |
++-----------+
+|        50 |
++-----------+
++--------------+
+| SORT_LATE_MS |
++--------------+
+|    1580.2320 |
++--------------+
++---------+
+| WALK_P1 |
++---------+
+|      50 |
++---------+
++------------+
+| WALK_P1_MS |
++------------+
+|     1.4680 |
++------------+
++-----------+
+| WALK_LATE |
++-----------+
+|        50 |
++-----------+
++--------------+
+| WALK_LATE_MS |
++--------------+
+|    1068.5710 |
++--------------+
++-----------+
+| SORT_RARE |
++-----------+
+|        50 |
++-----------+
++--------------+
+| SORT_RARE_MS |
++--------------+
+|       9.3410 |
++--------------+
++------+-----------------------+
+| LANG | OCCUPATIONS_WITH_PAGE |
++------+-----------------------+
+| en   |                  1973 |
+| fr   |                  1381 |
++------+-----------------------+
++---------------+-------------+-----------------+------------------------------+----------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+--------------+---------------------+------------------------------------------------------------------------------------------------------------------+
+| ID_OCCUPATION | ID_WIKIDATA | OCCUPATION_NAME | OCCUPATION_NAME_FR           | OVERVIEW                                                                         | OVERVIEW_FR                                                                         | PERSON_COUNT | POPULARITY          | WIKIPEDIA_MAIN_IMAGE_URL                                                                                         |
++---------------+-------------+-----------------+------------------------------+----------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+--------------+---------------------+------------------------------------------------------------------------------------------------------------------+
+|             1 | Q33999      | actor           | acteur ou actrice            | person who acts in a dramatic or comic production and works in film, television, | artiste qui prête son physique ou sa voix à un personnage dans une œuvre artisti    |       179433 |  0.5725264494268016 | https://upload.wikimedia.org/wikipedia/commons/c/c0/Arusyak_Papazyan.jpg                                         |
+|             2 | Q10800557   | film actor      | acteur ou actrice de cinéma  | actor who appears in films                                                       | acteur ou actrice qui apparaît dans des films tournés pour le cinéma                |        65381 |  0.7313688762790328 | https://upload.wikimedia.org/wikipedia/commons/c/c0/Arusyak_Papazyan.jpg                                         |
+|             4 | Q28389      | screenwriter    | scénariste                   | writer who writes for films, TV shows, comics and games                          | personne qui écrit un scénario                                                      |        54858 | 0.45387377046192007 | https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Screenplay_example.svg/960px-Screenplay_example.svg.png |
+|           174 | Q948329     | character actor | acteur ou actrice de genre   | actor who predominantly plays unusual or eccentric characters                    | acteur qui interprète principalement un type particulier de personnage              |          289 |   2.523817301038062 | https://upload.wikimedia.org/wikipedia/commons/0/0b/The_Wizard_of_Oz_Margaret_Hamilton_Judy_Garland_1939.jpg     |
+|           343 | Q22343421   | narrator        | voix-off                     | profession involving describing the events of a documentary or magazine film     | rôle vocal d'un acteur, consistant à décrire, commenter ou accompagner l'action     |           96 |   1.441532291666667 | NULL                                                                                                             |
++---------------+-------------+-----------------+------------------------------+----------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+--------------+---------------------+------------------------------------------------------------------------------------------------------------------+

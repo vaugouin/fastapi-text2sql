@@ -288,6 +288,37 @@ for call, label in ((lambda: page_ns["get_language"]("english", api_key=None), "
     except LookupHTTPException as exc:
         ok(exc.status_code == (400 if "400" in label else 404), label)
 
+# --- /occupations/{id}: an occupation and the persons who hold it --------------------------------
+occ_cur = FakeCursor([
+    ("FROM T_WC_T2S_OCCUPATION WHERE", [{"ID_OCCUPATION": 4, "ID_WIKIDATA": None, "OCCUPATION_NAME": "screenwriter", "OCCUPATION_NAME_FR": "scénariste", "PERSON_COUNT": 120}]),
+    ("FROM T_WC_T2S_PERSON_OCCUPATION po", [{"ID_PERSON": 9}]),
+])
+occ_ns = dict(page_ns, get_db_connection=lambda: LookupConn(occ_cur), RECORD_SOURCE_WIKIDATA="wikidata",
+              normalize_ui_language=lambda l: l if l in ("en", "fr") else "en",
+              logs=type("L", (), {"log_usage": staticmethod(lambda *a: None)}), strapiversion="test",
+              localize_row=ns["localize_row"],
+              _wikipedia_mention_collections=lambda *a: {}, _fetch_wikipedia_images=lambda *a: [], _fetch_wikipedia_content=lambda *a: [],
+              _fetch_wikipedia_page=lambda *a: None, _build_data_freshness=lambda *a: {}, _attach_wikipedia_page=lambda *a: None,
+              _attach_wikipedia_mentions=lambda *a: None, _localized_image_groups=lambda *a: [], apply_localized_related_images=lambda *a: None,
+              _targeted_collection_response=lambda conn, ids, name, data, pagination, kinds, lang: {**ids, name: data[name], "pagination": pagination})
+exec(block("def _run_collections(", "\n_AWARD_WIN_TABLES"), occ_ns)
+exec(block("def localize_response(", "\n# -----"), occ_ns)
+exec(block('@app.get("/occupations/{id}"', '\n@app.get("/awards/{id}"'), occ_ns)
+answer = asyncio.run(occ_ns["get_occupation"](4, ui_language="fr", api_key=None))
+ok(answer["OCCUPATION_NAME"] == "scénariste" and answer["persons"] == [{"ID_PERSON": 9}] and answer["pagination"]["persons"]["total"] == 120, "occupation: French name, persons, total from PERSON_COUNT")
+ok("LIMIT %s OFFSET %s" in occ_cur.asked[-1] and not any("COUNT(" in q for q in occ_cur.asked), "occupation: one page of ids, the holders are never counted")
+answer = asyncio.run(occ_ns["get_occupation"](4, collection="persons", page=3, api_key=None))
+ok(answer["pagination"]["persons"]["page"] == 3 and "OCCUPATION_NAME" not in answer, "occupation: a targeted page carries the list alone")
+occ_cur.asked.clear()
+answer = asyncio.run(occ_ns["get_occupation"](4, collection="persons", page=4, api_key=None))
+ok(answer["persons"] == [] and len(occ_cur.asked) == 1, "occupation: a page past the end reads no person")
+occ_cur.answers = []
+try:
+    asyncio.run(occ_ns["get_occupation"](999999, api_key=None))
+    ok(False, "an unknown occupation answers 404")
+except LookupHTTPException as exc:
+    ok(exc.status_code == 404, "an unknown occupation answers 404")
+
 # --- /images/..., /videos/...: the image and video galleries ------------------------------------
 import re as _re
 media_cur = FakeCursor([

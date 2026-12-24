@@ -11401,6 +11401,72 @@ async def get_death(id: int, ui_language: Optional[str] = "en", collection: Opti
         conn.close()
 
 
+@app.get("/occupations/{id}", summary="Occupation full detail", response_class=RoundedJSONResponse)
+async def get_occupation(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", api_key: str = Depends(get_api_key)):
+    """Return all fields for a Wikidata occupation (P106) plus the persons who hold it, most
+    popular first. The id is ID_OCCUPATION, as listed in the occupations of /persons/{id}.
+
+    Fields: ID_OCCUPATION, ID_WIKIDATA, OCCUPATION_NAME, OVERVIEW and WIKIPEDIA_MAIN_IMAGE_URL
+    (localized to ui_language, English where no French value exists), PERSON_COUNT, POPULARITY.
+
+    persons: ID_PERSON, PERSON_NAME, ID_IMDB, BIOGRAPHY (first 201 characters), BIRTHDAY,
+    DEATHDAY, POPULARITY, PROFILE_PATH. Paged like the other entity endpoints
+    (?collection=persons&page=2); its total is PERSON_COUNT.
+
+    wikipedia_images, wikipedia_content (wikipedia_format=md for Markdown), wikipedia_page,
+    the mentions_* and mentioned_in_* lists and data_freshness are those of /deaths/{id}. An
+    unknown occupation, or one nobody holds any more, answers 404. HTTP only."""
+    ui_language = normalize_ui_language(ui_language)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT * FROM T_WC_T2S_OCCUPATION WHERE ID_OCCUPATION = %s AND COALESCE(DELETED, 0) = 0", (id,))
+            occupation = cursor.fetchone()
+        if not occupation:
+            raise HTTPException(status_code=404, detail=f"Occupation {id} not found")
+        # "actor" has some 179,000 holders: COUNT(*) OVER() would read them all on each page. The
+        # total is the PERSON_COUNT of the nightly build (equal to the persons listed for every
+        # occupation, 2026-12-24), and the ids of one page are chosen before the biographies are
+        # read: page 1 of "actor" takes 3 ms this way, page 3,000 about 2 s.
+        person_total = int(occupation.get("PERSON_COUNT") or 0)
+
+        def persons_page(cursor, page, rows_per_page):
+            page, rpp, limit, offset = _collection_page_params(page, rows_per_page)
+            rows = _page_rows(cursor, """
+                SELECT p.ID_PERSON, p.PERSON_NAME, p.ID_IMDB, LEFT(p.BIOGRAPHY, 201) AS BIOGRAPHY,
+                       p.BIRTHDAY, p.DEATHDAY, p.POPULARITY, p.PROFILE_PATH
+                FROM (SELECT h.ID_PERSON
+                      FROM T_WC_T2S_PERSON_OCCUPATION po
+                      JOIN T_WC_T2S_PERSON h ON h.ID_PERSON = po.ID_PERSON
+                      WHERE po.ID_OCCUPATION = %s AND COALESCE(po.DELETED, 0) = 0
+                      ORDER BY h.POPULARITY DESC, h.ID_PERSON DESC LIMIT %s OFFSET %s) k
+                JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = k.ID_PERSON
+                ORDER BY p.POPULARITY DESC, p.ID_PERSON DESC
+            """, (id, limit, offset)) if person_total > offset else []
+            return rows, {"total": person_total, "page": page, "rows_per_page": rpp, "returned": len(rows)}
+
+        id_wikidata = occupation.get("ID_WIKIDATA")
+        pcollections = {"persons": (persons_page, None, "person"), **_wikipedia_mention_collections(id_wikidata, ui_language)}
+        with conn.cursor() as cursor:
+            data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
+            if collection is None:
+                wikipedia_images = _fetch_wikipedia_images(cursor, id_wikidata, ui_language)
+                wikipedia_content = _fetch_wikipedia_content(cursor, id_wikidata, ui_language, wikipedia_format)
+                wikipedia_page = _fetch_wikipedia_page(cursor, id_wikidata, ui_language)
+                data_freshness = _build_data_freshness(cursor, occupation, RECORD_SOURCE_WIKIDATA, ui_language)
+        if collection is not None:
+            return _targeted_collection_response(conn, {"id": id}, collection, data, pagination, kinds, ui_language)
+        result = {**occupation, "persons": data["persons"], "wikipedia_images": wikipedia_images, "wikipedia_content": wikipedia_content, "pagination": pagination, "data_freshness": data_freshness}
+        _attach_wikipedia_page(result, wikipedia_page)
+        _attach_wikipedia_mentions(result, data)
+        logs.log_usage("occupations", {"id": id, "response": result}, strapiversion)
+        apply_localized_related_images(conn, _localized_image_groups(data, kinds), ui_language)
+        localize_response(result, ui_language)
+        return result
+    finally:
+        conn.close()
+
+
 @app.get("/awards/{id}", summary="Award full detail", response_class=RoundedJSONResponse)
 async def get_award(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", api_key: str = Depends(get_api_key)):
     """Return all fields for an award plus associated movies, TV series, and persons,
