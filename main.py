@@ -50,6 +50,7 @@ import wikipedia_block
 import openai_key
 import model_catalogue
 import question_decline
+import occupation_pass
 
 load_dotenv()
 
@@ -3017,6 +3018,13 @@ class Text2SQLResponse(BaseModel):
     # two fields answer different questions and both are worth keeping, so this one is added
     # rather than the other one being overwritten. Empty without a retry.
     first_pass_entity_extraction: Optional[dict] = None
+    # FASTAPI-TEXT2SQL-456, log only. Whether a second pass on the persons' occupations would
+    # have run: {"would_run", "reason", "words", "dropped_clause"}, see occupation_pass.py. None
+    # when the question names no trade, or when no first pass ran (SQL served from the cache).
+    # On a retry the first field describes the returned pass and the second the abandoned one,
+    # the one whose question the user typed.
+    occupation_pass: Optional[dict] = None
+    first_pass_occupation_pass: Optional[dict] = None
     # FASTAPI-TEXT2SQL-242. What became of the cache row for the ORIGINAL question after a
     # retry: "stored", "skipped:empty_result" (the -212 rule), or "skipped:added_constraint
     # (...)" when the stronger model's rewrite carries a year the user never typed. Empty
@@ -3587,6 +3595,13 @@ async def search_text2sql(
               asked ONCE for the closest filter the database can apply, the rest declared
               in dropped_clause: filtered, declined_again, error. Empty when not attempted.
               FASTAPI-TEXT2SQL-345.
+            - occupation_pass, first_pass_occupation_pass: Diagnostic only, they never change
+              the answer. Whether a second pass on the persons' occupations (politician,
+              singer) would have run: would_run, reason (attribute_word, trade_dropped,
+              trade_not_dropped, descriptive_identification), the words found in the question
+              and the clause the generator dropped. Null when the question names no such
+              trade. The second field is the abandoned pass of a retried request.
+              FASTAPI-TEXT2SQL-456.
             - image_ref, vision_evidence, vision_model_used,
               vision_identification_processing_time, llm_model_vision: the vision half of
               the turn (FASTAPI-TEXT2SQL-114). `vision_evidence` carries what was read in
@@ -3772,6 +3787,7 @@ async def search_text2sql(
     co_constraint_rescue_outcome = ""
     sql_regeneration_outcome = ""
     best_effort_filter_outcome = ""
+    dctoccupationpass = None  # FASTAPI-TEXT2SQL-456, log only
     complex_question_processing_time = 0.0
     entity_match_scores = []
     entity_match_worst_distance = None
@@ -5399,6 +5415,32 @@ async def search_text2sql(
                         text=f"Parallel entity resolution failed ({str(parallel_resolution_error)}); falling back to resolving after SQL generation."
                     ))
                     position_counter += 1
+    # --- Occupation pass, LOG ONLY (FASTAPI-TEXT2SQL-456) -------------------------------
+    # Records whether a second Text2SQL pass on the persons' occupations would run here: after
+    # the last regeneration that can change dropped_clause, before any SQL runs and before the
+    # question can leave for the stronger model. It reads the pass and changes nothing. A
+    # failure is recorded and never reaches the answer.
+    if not (cached_exact_question or cached_anonymized_question or cached_anonymized_question_embedding):
+        try:
+            dctoccupationpass = occupation_pass.decide(
+                original_question, dropped_clause,
+                descriptive=complex_resolution_code == "descriptive_identification",
+            )
+            if dctoccupationpass:
+                messages.append(TextMessage(
+                    position=position_counter,
+                    text=(f"Occupation pass (log only, the answer is unchanged): would "
+                          f"{'run' if dctoccupationpass['would_run'] else 'not run'} "
+                          f"[{dctoccupationpass['reason']}], words {dctoccupationpass['words']}.")
+                ))
+                position_counter += 1
+        except Exception as _occ_exc:
+            messages.append(TextMessage(
+                position=position_counter,
+                text=f"Occupation pass check failed ({type(_occ_exc).__name__}: {_occ_exc}); the answer is unchanged."
+            ))
+            position_counter += 1
+
     async def _retry_with_resolved_complex_question(*, start_message: str, success_message: str, empty_question_message: str, error_message: str, first_pass_sql: str = "", first_pass_failure_code: str = "", first_pass_failure_reason: str = ""):
         """Retry the full pipeline using a stronger-model simplification of the original question.
 
@@ -5582,6 +5624,7 @@ async def search_text2sql(
                     retry_response.first_pass_entity_extraction = (
                         dict(entity_extraction) if isinstance(entity_extraction, dict) else None
                     )
+                    retry_response.first_pass_occupation_pass = dctoccupationpass
                     retry_response.requires_complex_resolution = True
                     # FASTAPI-TEXT2SQL-114. The vision pre-stage ran on the OUTER pass, before
                     # the question this retry rewrote even existed, and the inner pass never
@@ -7430,6 +7473,7 @@ async def search_text2sql(
         co_constraint_rescue_outcome=co_constraint_rescue_outcome,
         sql_regeneration_outcome=sql_regeneration_outcome,
         best_effort_filter_outcome=best_effort_filter_outcome,
+        occupation_pass=dctoccupationpass,
         complex_question_processing_time=complex_question_processing_time,
         answer_single_value_processing_time=answer_single_value_processing_time,
         embeddings_processing_time=embeddings_processing_time,

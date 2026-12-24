@@ -74,6 +74,12 @@ its own table `T_WC_T2S_VISION_CACHE`.
 - `timeout_answer(ui_language)` : the `answer` of a query interrupted at the statement time cap, in place of the sentence written before the query ran.
 - Do not put a pipeline note back in `error`: older clients print it. A new way to end without rows is a routing code here, a case in `checks/verif-295.py`, and a line in the README list of `error_code` values.
 
+**[occupation_pass.py](../occupation_pass.py)** : whether a second Text2SQL pass on the persons' Wikidata occupations (`T_WC_T2S_OCCUPATION`, `T_WC_T2S_PERSON_OCCUPATION`) would run (FASTAPI-TEXT2SQL-456). **Log only: no second pass exists yet, and no answer depends on it.** Pure, no DB and no LLM.
+- `decide(question, dropped_clause, descriptive)` : None when the question names no trade, else `would_run`, `reason` (`attribute_word`, `trade_dropped`, `trade_not_dropped`, `descriptive_identification`), the words found and the dropped clause. `main.py` writes it in `occupation_pass`, and in `first_pass_occupation_pass` for the pass a retry abandons.
+- It is called once per pass, after the last regeneration that can change `dropped_clause` and before any SQL runs. SQL served from the cache has no first pass, so the field is null.
+- Same rule as the offline replay of 2026-12-23 on the 11,234 logged 1.1.21 requests that had a first pass: 12 would run, on 6 distinct questions, all expected.
+- Check: `python checks/verif-456.py`.
+
 **[sql_shapes.py](../sql_shapes.py)** : structural predicates over a generated SQL query. Pure string analysis, no DB and no LLM: it answers *what shape does this query have*, never *is it right*.
 - `detect_person_role_collapse(sql_query, result_entity)` : true when a person-listing query pins the `ID_PERSON` it projects to a person named in the question, a shape that can only ever return that named person (FASTAPI-TEXT2SQL-211).
 - It exists as its own module so the runtime guard in `main.py` and the measurement in `analyze-complex-retry-logs.py` share the **exact same predicate**. A guard measured with a rule other than the one it runs is a number about nothing; do not fork the logic back into either caller.
@@ -112,6 +118,7 @@ keep different instructions:
 - `entity_extraction.md` — entity extraction prompt (loaded by [entity.py](../entity.py))
 - `entity_resolution.json` — per-placeholder resolution strategy list (loaded by [entity.py](../entity.py))
 - `closed_vocabularies.json` — alias dictionaries (loaded by [closed_vocab.py](../closed_vocab.py))
+- `occupation_words.json` : the trades and film jobs matched in a question (loaded by [occupation_pass.py](../occupation_pass.py)), never sent to a model
 - `vision_identification.md` : the image-reading prompt (loaded by [text2sql.py](../text2sql.py))
 
 **[maintenance/](../maintenance/)** — one-shot operational SQL, run by hand against the production DB, no code path loads it. Distinct from `doc/sql/` (reference DDL, read-only) and from `text2sql-eval/assertions-*.sql` (which writes to the evaluation bank): this folder writes to operational tables, `T_WC_T2S_CACHE` first among them. Conventions and the cache facts a cleanup relies on are in [maintenance/AGENTS.md](../maintenance/AGENTS.md); read it before adding or running anything there.
