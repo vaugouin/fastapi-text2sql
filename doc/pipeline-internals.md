@@ -296,7 +296,7 @@ source of truth for both the untargeted and the targeted mode, so a new nested r
 `COUNT(*) OVER() AS _TOTAL_COUNT` (MariaDB >= 10.2; stripped by `_paginate_collection`), carry a
 deterministic `ORDER BY` with a unique tiebreaker, and omit its own `LIMIT` and semicolon, which
 the helper appends. `cast` / `crew` and the four person variants are split per `CREDIT_TYPE` with
-`CAST_CHARACTER_EXCLUSIONS` pushed into SQL.
+self and archive-footage credits left out in SQL by `IS_SELF_CREDIT` (a stored column of `T_WC_T2S_PERSON_MOVIE`), except on documentaries.
 
 **MCP alignment.** The `get_*` tools relay the endpoint JSON verbatim (`_mcp_get` returns
 `r.text`), so a new collection's **data** appears in MCP with no code at all. Its **docstring does

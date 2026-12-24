@@ -490,16 +490,6 @@ Which is wrong
 """
 similarity_threshold = 0.15
 
-CAST_CHARACTER_EXCLUSIONS = {
-    "Self",
-    "Himself",
-    "Herself",
-    "(archive footage)",
-    "Self (archive footage)",
-    "Self (archive footage) (uncredited)",
-    "Self (uncredited)",
-}
-
 # /mcp sits behind a GitHub login and an allowlist of logins (mcp_auth.py). The static
 # bearer it had until 2026-11-15 is gone: ChatGPT and claude.ai clients only speak OAuth.
 _mcp_auth_provider = mcp_auth.build_auth_provider()
@@ -8771,11 +8761,12 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
         if not movie:
             raise HTTPException(status_code=404, detail=f"Movie {id} not found")
         exclude_self_credits = movie.get("IS_DOCUMENTARY") != 1
-        _cast_filter = (
-            " AND pm.CAST_CHARACTER NOT IN (%s)" % ",".join(["%s"] * len(CAST_CHARACTER_EXCLUSIONS))
-            if exclude_self_credits else ""
-        )
-        _cast_params = (id, *CAST_CHARACTER_EXCLUSIONS) if exclude_self_credits else (id,)
+        # IS_SELF_CREDIT is a stored column computed by MariaDB from CAST_CHARACTER: 1 for a
+        # credit as self or through archive footage ("Self", "Self - Host", "Self (archive
+        # footage)", "Actor in 'Casablanca' (archive footage)"). An exact list of spellings,
+        # used here until 2026-12-24, let such cards through on person and movie pages.
+        _cast_filter = " AND pm.IS_SELF_CREDIT = 0" if exclude_self_credits else ""
+        _cast_params = (id,)
         pcollections = {
             "companies": ("""
                 SELECT c.ID_COMPANY, c.COMPANY_NAME, c.LOGO_PATH, c.IMDB_RATING_WEIGHTED, c.POPULARITY,
@@ -10147,7 +10138,6 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
             person = cursor.fetchone()
         if not person:
             raise HTTPException(status_code=404, detail=f"Person {id} not found")
-        _excl_ph = ",".join(["%s"] * len(CAST_CHARACTER_EXCLUSIONS))
         pcollections = {
             "movie_cast": ("""
                 SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
@@ -10156,9 +10146,9 @@ async def get_person(id: int, ui_language: Optional[str] = "en", collection: Opt
                 FROM T_WC_T2S_PERSON_MOVIE pm
                 JOIN T_WC_T2S_MOVIE m ON pm.ID_MOVIE = m.ID_MOVIE
                 WHERE pm.ID_PERSON = %s AND pm.CREDIT_TYPE = 'cast'
-                  AND NOT (m.IS_DOCUMENTARY <> 1 AND pm.CAST_CHARACTER IN (""" + _excl_ph + """))
+                  AND NOT (m.IS_DOCUMENTARY <> 1 AND pm.IS_SELF_CREDIT = 1)
                 ORDER BY m.IMDB_RATING_WEIGHTED DESC, m.ID_MOVIE ASC
-            """, (id, *CAST_CHARACTER_EXCLUSIONS), "movie"),
+            """, (id,), "movie"),
             "movie_crew": ("""
                 SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED,
                        m.POSTER_PATH, m.IS_DOCUMENTARY, pm.CREDIT_TYPE, pm.CAST_CHARACTER,
