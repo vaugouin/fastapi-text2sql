@@ -87,6 +87,14 @@ PRICES = {
     "gemini-3.1-flash-lite": {"input": 0.25, "cached": 0.025, "cache_write": 0.25, "output": 1.50,
                               "storage_hour": 1.00},
     "gemini-embedding-2": {"input": 0.20, "cached": 0.20, "cache_write": 0.20, "output": 0.0},
+    # OpenRouter, 2026-12-23, openrouter.ai/api/v1/models/<name>/endpoints. OpenRouter bills the
+    # rate of the host that served the call, and hosts differ widely: $0.02 to $0.90 input for this
+    # DeepSeek, $0.30 to $5 for this Kimi. The row is the standard rate of the model's own vendor
+    # (hosts "DeepSeek" and "Moonshot AI"), so the figure is indicative and the OpenRouter activity
+    # page is the bill. DeepSeek doubles its rates on weekdays 01:00-04:00 and 06:00-10:00 UTC, not
+    # modelled here. Neither vendor lists a cache-write rate: it is the input rate.
+    "deepseek/deepseek-v4.1-flash-1214": {"input": 0.15, "cached": 0.003, "cache_write": 0.15, "output": 0.60},
+    "moonshotai/kimi-k3.1-pro": {"input": 2.00, "cached": 0.20, "cache_write": 2.00, "output": 10.00},
 }
 
 # Anthropic 1-hour cache write: 2 x the input rate on every Claude model (the `cache_write`

@@ -467,7 +467,8 @@ Content-Type: application/json
   - Paid with the request's `X-OpenRouter-Key` only
   - Effort: `reasoning.effort` at the task tier (`low` on extraction, text-to-SQL, the answer-entity classifier and vision; `medium` on entity identification), which OpenRouter translates per model and a model without reasoning ignores
   - Vision: an image-capable OpenRouter model reads the photo (data URL, strict schema with `require_parameters`; plain JSON for a model whose hosts refuse the schema). Check: `uv run --no-project checks/verif-openrouter.py`
-  - Not listed by `GET /models` and not priced in `llm_costs` yet: a campaign names the model in the `llm_model_*` fields
+  - Not listed by `GET /models`: a campaign names the model in the `llm_model_*` fields
+  - Priced in `llm_costs` for `deepseek/deepseek-v4.1-flash-1214` and `moonshotai/kimi-k3.1-pro` only (2026-12-23), at the vendor's own rate: OpenRouter bills the rate of the host that served the call, so the figure is indicative. Any other name comes back in `unpriced_models`
 
 **Notes:**
 
