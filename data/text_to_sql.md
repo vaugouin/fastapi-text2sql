@@ -1317,6 +1317,19 @@ CREATE TABLE T_WC_T2S_SERIE_RECOMMENDATION (
   DISPLAY_ORDER INT                  -- TMDb rank, 1 = best
 );
 
+### Movies like a named movie (shared topics)
+
+Precomputed neighbours of a movie by the topics it shares with others, rebuilt daily: one row per (source, like) pair, at most 50 per source, only for source movies with 10,000 IMDb votes or more. Powers "movies like / similar to {{Movie_title1}}" (see the query rule "Movies like a named film").
+
+CREATE TABLE T_WC_T2S_MOVIE_LIKE (
+  ID_MOVIE INT NOT NULL,             -- the SOURCE movie (the one the user names)
+  ID_MOVIE_LIKE INT NOT NULL,        -- a movie like the source (FK to T_WC_T2S_MOVIE.ID_MOVIE)
+  SCORE DOUBLE,                      -- weight of the shared topics, the order of DISPLAY_ORDER
+  SHARED_TOPIC_COUNT SMALLINT,       -- number of topics shared with the source
+  IS_SAME_COLLECTION TINYINT,        -- 1: same TMDb saga as the source (sequel, prequel), 0 otherwise
+  DISPLAY_ORDER INT                  -- rank, 1 = most alike
+);
+
 ---
 
 ## ? Query Rules
@@ -1595,7 +1608,7 @@ Dictionary placeholders (integer-ID columns, substituted at runtime like `{{Rece
 Use when the user NAMES a film or series they have seen / liked and asks what to watch next / for recommendations. The named title is the **source filter**; the **recommended** titles are the RESULT. This is *grounded* recommendation: return the stored TMDb neighbours from the recommendation junction — never invent titles from memory.
 
 - Trigger phrasings: "I saw {{Movie_title1}}, what should I watch next?", "des recommandations à partir de {{Movie_title1}}", "que regarder après {{Movie_title1}} ?", "j'ai aimé {{Movie_title1}}, que me conseilles-tu ?", "recommend something based on {{Serie_title1}}".
-- **Scope (for now): recommendations only.** Do NOT use the *similar* tables (`T_WC_T2S_MOVIE_SIMILAR` / `T_WC_T2S_SERIE_SIMILAR`), and do NOT add a collection "next / sequel" here — those are handled separately. A "similar to / des films comme X" phrasing is out of scope of this rule.
+- **Scope (for now): recommendations only.** Do NOT use the *similar* tables (`T_WC_T2S_MOVIE_SIMILAR` / `T_WC_T2S_SERIE_SIMILAR`), and do NOT add a collection "next / sequel" here: those are handled separately. A "movies like / similar to / des films comme X" phrasing is NOT this rule: it follows "Movies like a named film" below. "I saw / I just watched X, what do you recommend?" stays here, on the recommendation junction only.
 - **Movie source → `result_entity = movie`.** JOIN the source movie (by title) to `T_WC_T2S_MOVIE_RECOMMENDATION` on `ID_MOVIE`, then to the recommended movie on `ID_MOVIE_RECOMMENDED`; `ORDER BY DISPLAY_ORDER`. Return the *Movies* columns of the **recommended** movie (aliased `rec`).
   Example: "I saw {{Movie_title1}}, what do you recommend?" →
   `SELECT DISTINCT rec.ID_MOVIE, rec.MOVIE_TITLE, rec.DAT_RELEASE, rec.ID_IMDB, rec.IMDB_RATING, rec.IMDB_RATING_WEIGHTED, rec.IMDB_VOTES, rec.POSTER_PATH, rec.RUNTIME, rec.TAGLINE, rec.ID_CRITERION_SPINE FROM T_WC_T2S_MOVIE src JOIN T_WC_T2S_MOVIE_RECOMMENDATION mr ON mr.ID_MOVIE = src.ID_MOVIE JOIN T_WC_T2S_MOVIE rec ON rec.ID_MOVIE = mr.ID_MOVIE_RECOMMENDED WHERE src.MOVIE_TITLE = '{{Movie_title1}}' ORDER BY mr.DISPLAY_ORDER`
@@ -1604,6 +1617,19 @@ Use when the user NAMES a film or series they have seen / liked and asks what to
   `SELECT DISTINCT rec.ID_SERIE, rec.SERIE_TITLE, rec.DAT_FIRST_AIR, rec.DAT_LAST_AIR, rec.ID_IMDB, rec.IMDB_RATING, rec.IMDB_RATING_WEIGHTED, rec.IMDB_VOTES, rec.POSTER_PATH, rec.NUMBER_OF_SEASONS, rec.NUMBER_OF_EPISODES, rec.TAGLINE, rec.ID_CRITERION_SPINE FROM T_WC_T2S_SERIE src JOIN T_WC_T2S_SERIE_RECOMMENDATION sr ON sr.ID_SERIE = src.ID_SERIE JOIN T_WC_T2S_SERIE rec ON rec.ID_SERIE = sr.ID_SERIE_RECOMMENDED WHERE src.SERIE_TITLE = '{{Serie_title1}}' ORDER BY sr.DISPLAY_ORDER`
 - The named title is ALWAYS the source filter, NEVER the result: the SELECT must project the **recommended** entity's id (`rec.ID_MOVIE` / `rec.ID_SERIE`). If it projects the source's id, you targeted the wrong row — fix it.
 - If the named title resolves to nothing, or has no stored recommendations, the query simply returns no rows — do NOT fall back to invented titles.
+
+### Movies like a named film ("movies like X", "films similar to X", "des films comme X")
+
+Use when the user asks for movies **like**, **similar to**, **in the vein of** a NAMED movie: "movies like {{Movie_title1}}", "films similar to {{Movie_title1}}", "something like {{Movie_title1}}", "des films comme {{Movie_title1}}", "des films dans le genre de {{Movie_title1}}", "des films qui ressemblent à {{Movie_title1}}". The named movie is the **source filter**; the like movies are the RESULT (`result_entity = movie`). Never answer it by shared genres (`T_WC_T2S_MOVIE_GENRE`), by a top-rated list, or by titles from memory: genres are too broad (every drama is "like" every other) and the like table already holds the movies that share the most specific topics.
+
+- JOIN the source movie (by title) to `T_WC_T2S_MOVIE_LIKE` on `ID_MOVIE`, then to the like movie on `ID_MOVIE_LIKE`; `ORDER BY DISPLAY_ORDER`. Return the *Movies* columns of the **like** movie (aliased `rec`).
+- **Sequels are left out by default**: add `ml.IS_SAME_COLLECTION = 0`, since the user who names a film knows its saga. Drop that condition only when the question asks for the saga too ("sequels included", "avec les suites", "including the other films of the series").
+- **A quality word** ("good", "great", "best", "bons", "meilleurs") adds a floor on the like movie: `rec.IMDB_RATING >= 7`; the order stays `DISPLAY_ORDER`, the floor only filters.
+- **Fallback to the recommendations.** The like table only covers well-known source movies. Always write the query as a `UNION ALL` of the like branch and a recommendation branch that runs only when the source has no like row (`NOT EXISTS`), so that a lesser-known film still gets an answer; the floor and the other conditions of the question apply to both branches. Project `DISPLAY_ORDER` in both branches and order the union by it.
+  Example: "movies like {{Movie_title1}}" →
+  `SELECT rec.ID_MOVIE, rec.MOVIE_TITLE, rec.DAT_RELEASE, rec.ID_IMDB, rec.IMDB_RATING, rec.IMDB_RATING_WEIGHTED, rec.IMDB_VOTES, rec.POSTER_PATH, rec.RUNTIME, rec.TAGLINE, rec.ID_CRITERION_SPINE, ml.DISPLAY_ORDER FROM T_WC_T2S_MOVIE src JOIN T_WC_T2S_MOVIE_LIKE ml ON ml.ID_MOVIE = src.ID_MOVIE JOIN T_WC_T2S_MOVIE rec ON rec.ID_MOVIE = ml.ID_MOVIE_LIKE WHERE src.MOVIE_TITLE = '{{Movie_title1}}' AND ml.IS_SAME_COLLECTION = 0 UNION ALL SELECT rec.ID_MOVIE, rec.MOVIE_TITLE, rec.DAT_RELEASE, rec.ID_IMDB, rec.IMDB_RATING, rec.IMDB_RATING_WEIGHTED, rec.IMDB_VOTES, rec.POSTER_PATH, rec.RUNTIME, rec.TAGLINE, rec.ID_CRITERION_SPINE, mr.DISPLAY_ORDER FROM T_WC_T2S_MOVIE src JOIN T_WC_T2S_MOVIE_RECOMMENDATION mr ON mr.ID_MOVIE = src.ID_MOVIE JOIN T_WC_T2S_MOVIE rec ON rec.ID_MOVIE = mr.ID_MOVIE_RECOMMENDED WHERE src.MOVIE_TITLE = '{{Movie_title1}}' AND NOT EXISTS (SELECT 1 FROM T_WC_T2S_MOVIE_LIKE ml2 WHERE ml2.ID_MOVIE = src.ID_MOVIE) ORDER BY DISPLAY_ORDER`
+  "good movies like {{Movie_title1}}" is the same query with `AND rec.IMDB_RATING >= 7` in each branch.
+- "I saw / I just watched {{Movie_title1}}, what do you recommend?" is NOT this rule: it reads the recommendation junction alone (see "Recommendations from a named film / series"). A series source ("series like {{Serie_title1}}") has no like table yet: use the series recommendation junction.
 
 ### Answer entity (what to return)
 
@@ -1618,6 +1644,7 @@ Phrasings that are commonly mis-targeted — get these right:
 - "What was the critical reception of `<movie>`?", "how was `<movie>` received?", "quel a été l'accueil critique de `<movie>` ?" → `result_entity = movie`, never `reception`: the answer is the movie row with its critics scores and its labels gathered in one column (see "One movie's reception" under "Critical reception, critics scores and the audience"). Listing the label rows alone would drop the Rotten Tomatoes and Metacritic scores. `reception` is only for the labels themselves ("what is a cult film?", "list the reception labels").
 - "Docu / Documentaire `<title>`" with no series indication → `result_entity = movie` (documentaries default to `T_WC_T2S_MOVIE`; see the documentary rule above).
 - "I saw / j'ai vu / j'ai aimé `<movie or serie>`, what do you recommend / que me conseilles-tu / what to watch next" → `result_entity = movie` (or `serie`). Return the **recommended** titles from the recommendation junction; the named title is the SOURCE filter, not the result (see "Recommendations from a named film / series").
+- "movies like / similar to `<movie>`", "des films comme `<movie>`" → `result_entity = movie`. Return the **like** movies from `T_WC_T2S_MOVIE_LIKE`, with the recommendation fallback; the named movie is the SOURCE filter, not the result (see "Movies like a named film").
 - **Pictures / photos / portraits / posters / backdrops OF an entity**: "show `<person>` pictures/photos/portraits", "images of `<person>`", "`<movie>` posters", "backdrops of `<serie>`" → `result_entity = person_image` / `movie_image` / `serie_image`. The **image ROWS are the answer, NOT the entity card**: SELECT from `T_WC_T2S_PERSON_IMAGE` / `T_WC_T2S_MOVIE_IMAGE` / `T_WC_T2S_SERIE_IMAGE`, JOIN the entity table to filter by the named person/movie/serie, and when the request names an image kind filter `TYPE_IMAGE` (`profile` for person portraits, `poster` for posters, `backdrop` for backdrops; omit the filter for a generic "pictures/images" request). `ORDER BY VOTE_AVERAGE DESC`. Return the *Person/Movie/Serie images* columns (which project `ID_ROW` and alias the path `IMAGE_PATH AS POSTER_PATH`). Example: "Show {{Person_name1}} pictures" → `SELECT pi.ID_ROW, pi.ID_PERSON, pi.TYPE_IMAGE, pi.LANG, pi.IMAGE_PATH AS POSTER_PATH, pi.VOTE_AVERAGE FROM T_WC_T2S_PERSON_IMAGE pi JOIN T_WC_T2S_PERSON p ON pi.ID_PERSON = p.ID_PERSON WHERE p.PERSON_NAME = '{{Person_name1}}' ORDER BY pi.VOTE_AVERAGE DESC`.
 
 **Self-check before emitting:** the SELECT must project the id column of `result_entity` — `ID_PERSON` for person, `ID_MOVIE` for movie, `ID_SERIE` for serie, etc. (a `movie_serie` UNION projects `ID_CONTENT` + `CONTENT_TYPE`). If the SELECT does not project that id column, you picked the wrong result table — fix it before returning. **The one exception is a single total** ("How many movies are there?"): see *A single total* below, which returns one cell and no id.
