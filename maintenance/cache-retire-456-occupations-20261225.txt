@@ -1,0 +1,23 @@
+-- cache-retire-456-occupations.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-25 03:28:41 +0100
+--
++--------+---------------+-------------+---------------+---------+---------------------+----------------------------------------------------------------------------+
+| ID_ROW | IS_ANONYMIZED | UI_LANGUAGE | RESULT_ENTITY | DELETED | TIM_UPDATED         | QUESTION                                                                   |
++--------+---------------+-------------+---------------+---------+---------------------+----------------------------------------------------------------------------+
+|  36208 |             0 | en          | technical     |       0 | 2026-11-30 17:09:33 | List all professions                                                       |
+|  38433 |             0 | fr          | person        |       0 | 2026-11-30 19:55:45 | Listez toutes les professions                                              |
+|  44904 |             0 | fr          | technical     |       0 | 2026-12-21 16:08:43 | Listez toutes les professions                                              |
+|  46048 |             0 | en          | person        |       0 | 2026-12-23 06:01:08 | What are the occupations of Clint Eastwood?                                |
+|  46049 |             1 | en          | person        |       0 | 2026-12-23 06:01:08 | What are the occupations of {{Person_name1}}?                              |
+|  46050 |             0 | en          | person        |       0 | 2026-12-23 06:01:14 | Actors who were also politicians                                           |
+|  46051 |             0 | en          | movie         |       0 | 2026-12-23 06:01:56 | Movies starring a professional wrestler                                    |
+|  46053 |             0 | en          | person        |       0 | 2026-12-23 06:02:10 | List French novelists                                                      |
+|  46274 |             0 | en          | person        |       0 | 2026-12-24 14:55:57 | Which occupations do Agnès Varda and Stanley Kubrick have in common?       |
+|  46275 |             1 | en          | person        |       0 | 2026-12-24 14:55:57 | Which occupations do {{Person_name1}} and {{Person_name2}} have in common? |
+|  46300 |             0 | en          | technical     |       0 | 2026-12-24 23:58:30 | List occupations                                                           |
++--------+---------------+-------------+---------------+---------+---------------------+----------------------------------------------------------------------------+
++---------+
+| RETIRED |
++---------+
+|      11 |
++---------+
