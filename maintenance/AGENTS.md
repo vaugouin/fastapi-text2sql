@@ -120,6 +120,10 @@ they address the table directly.
 
 ## Files
 
+- `fill-samples-cache.py` : the one script here that is not SQL, and that is rerun: it asks the API
+  the sample questions the cache does not hold (after a version bump, or when new samples arrive),
+  with the caller's own OpenAI key. Without `--run` it only lists them. Needs an API that knows
+  `GET /samples?cached=true`. Not run yet (written 2026-12-25).
 - `cache-jumelles-et-empoisonnees.sql` : twin rows, and the subset poisoned by an
   empty extraction that still returns zero rows to users. Read sections run
   2026-08-21, write sections deliberately not run: 0 poisoned entries, 1 twin

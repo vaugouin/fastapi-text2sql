@@ -1100,9 +1100,12 @@ The tree is built from the evaluation tables: categories come from `T_WC_T2S_EVA
 
 **Localization (`ui_language`)**: optional query parameter, `"en"` (default) or `"fr"` (any other value falls back to `"en"`). `DESCRIPTION` and `QUESTION` are returned under their canonical names carrying the requested language's value (English fallback when the French value is empty); the `*_FR` columns are not returned. Question text has its HTML entities decoded.
 
+**Only what the cache answers (`cached`)**: with `cached=true` (default `false`), the tree keeps only the text samples that `/search/text2sql` serves without any provider key, from an exact cache row of this API version and language. Samples under an open thumbs down (the search skips the cache for them) and image samples are left out. A client uses it for a visitor who has not entered a key. The response echoes the parameter as `cached_only`; the field is absent from an API that predates it and returns every sample.
+
 | Field | Shape |
 |---|---|
 | `ui_language` | Normalized language code actually used (`"en"` or `"fr"`) |
+| `cached_only` | `true` when only the samples served by the cache are listed |
 | `categories` | Array of category nodes (the children of the root), ordered by `DISPLAY_ORDER` |
 
 Each **category node** has the shape:

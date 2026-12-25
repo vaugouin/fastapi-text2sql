@@ -198,6 +198,36 @@ def f_has_open_negative_feedback(cursor_or_conn, arrquestionhashes, strlanguage=
                 pass
 
 
+def f_open_negative_hashes(connection, arrquestionhashes, strlanguage=None) -> set:
+    """Among these question hashes, those that carry an open thumbs down.
+
+    Same rule as f_has_open_negative_feedback(), for a list of questions in one query: the search
+    skips the cache for them, so they need a model whatever the cache holds. Like it, never
+    raises: on a failure no question is reported, and the search itself does the same.
+    """
+    arrhashes = sorted({str(h) for h in arrquestionhashes or () if h})
+    if not arrhashes or connection is None:
+        return set()
+    arrparams = list(arrhashes)
+    strlanguageclause = ""
+    if strlanguage:
+        strlanguageclause = "AND (UI_LANGUAGE = %s OR UI_LANGUAGE IS NULL)"
+        arrparams.append(strlanguage)
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""SELECT DISTINCT QUESTION_HASHED FROM {FEEDBACK_TABLE}
+                    WHERE QUESTION_HASHED IN ({", ".join(["%s"] * len(arrhashes))})
+                    AND RATING < 0 AND ANALYSIS_STATUS IN ('new', 'analysed')
+                    AND (DELETED IS NULL OR DELETED = 0) {strlanguageclause}""",
+                arrparams,
+            )
+            return {row["QUESTION_HASHED"] for row in cursor.fetchall()}
+    except Exception as exc:
+        print(f"[feedback] open-feedback list on {FEEDBACK_TABLE} failed: {exc}", flush=True)
+        return set()
+
+
 def f_initial_analysis_status(lngrating, strcomment) -> str:
     """Return the `ANALYSIS_STATUS` a new rating starts with.
 

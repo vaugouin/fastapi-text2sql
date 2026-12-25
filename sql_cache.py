@@ -101,6 +101,16 @@ def question_hash(question: str) -> str:
     return hashlib.sha256(question.encode("utf-8")).hexdigest()
 
 
+def normalize_question(question: str) -> str:
+    """The question as /search/text2sql reads it, hence the text its cache rows are keyed on.
+
+    One function for the search and for cached_questions(): a copy that drifted would announce as
+    cached a question the search then looks up under another text.
+    """
+    return (question.strip().replace('  ', ' ')
+            .replace('&#039;', "'").replace('\u2019', "'"))
+
+
 # FASTAPI-TEXT2SQL-429. `question_hashed` comes from the client (the fronts relay it from the
 # browser), so it is a claim, never a key the server may write under or serve from on its own.
 # Before this check, question Y sent with the hash of question X stored Y's SQL under X's hash,
@@ -265,6 +275,38 @@ def search_sql_cache_by_question_text(connection, question_text: str, api_versio
         where_params=(question_text, ui_language),
         api_version=api_version,
     )
+
+
+def cached_questions(connection, questions, api_version: str, ui_language: str = "en") -> set:
+    """Among these questions, those an exact cache row answers, so without any model call.
+
+    Same conditions as the exact lookup by hash (version, language, raw side of the cache, not
+    deleted, and the row must hold this very question), in one query per 500 questions. The
+    lookup by text that the search tries next also matches under the table's collation (case,
+    accents): a question only it would find is left out here, which hides a sample, never
+    announces one that would then ask for a key.
+    """
+    by_hash = {}
+    for question in questions:
+        text = normalize_question(question or "")
+        if text:
+            by_hash.setdefault(question_hash(text), (text, []))[1].append(question)
+    hashes, found = list(by_hash), set()
+    for start in range(0, len(hashes), 500):
+        chunk = hashes[start:start + 500]
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""SELECT QUESTION_HASHED, QUESTION FROM T_WC_T2S_CACHE
+                    WHERE QUESTION_HASHED IN ({", ".join(["%s"] * len(chunk))})
+                    AND UI_LANGUAGE = %s AND {_ANONYMIZED_CLAUSE[False]} AND API_VERSION = %s
+                    AND (DELETED IS NULL OR DELETED = 0)""",
+                (*chunk, ui_language, api_version),
+            )
+            for row in cursor.fetchall():
+                text, originals = by_hash.get(row["QUESTION_HASHED"], (None, []))
+                if text is not None and row["QUESTION"] == text:
+                    found.update(originals)
+    return found
 
 
 def write_sql_cache_entry(

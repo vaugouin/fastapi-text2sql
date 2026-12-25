@@ -3692,9 +3692,7 @@ async def search_text2sql(
 
     if request.question:
         original_question = request.question
-        request.question = request.question.strip()
-        request.question = request.question.replace('  ', ' ')
-        request.question = request.question.replace('&#039;', "'").replace('’', "'")
+        request.question = sql_cache.normalize_question(request.question)
         if original_question != request.question:
             messages.append(TextMessage(
                 position=position_counter, 
@@ -13509,9 +13507,29 @@ def _fetch_sample_images(cursor, image_source, ids):
     return images
 
 
+def _samples_served_by_cache(conn, rows, ui_language):
+    """The text samples whose question, as displayed in ui_language, the exact cache answers."""
+    questions = {}
+    for row in rows:
+        if row.get("INPUT_KIND") == "image":
+            continue
+        question = row.get("QUESTION") or ""
+        if ui_language == "fr" and (row.get("QUESTION_FR") or "").strip():  # same fallback as localize_row
+            question = row["QUESTION_FR"]
+        questions[row["ID_T2S_EVALUATION"]] = html.unescape(question)
+    if not questions:
+        return []
+    served = sql_cache.cached_questions(conn, questions.values(), strapiversionformatted, ui_language)
+    hashes = {q: sql_cache.question_hash(sql_cache.normalize_question(q)) for q in served}
+    disputed = feedback.f_open_negative_hashes(conn, hashes.values(), ui_language)
+    return [row for row in rows
+            if hashes.get(questions.get(row["ID_T2S_EVALUATION"])) not in disputed | {None}]
+
+
 @app.get("/samples", summary="Suggested sample questions")
 async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "sample", passing: bool = False,
-                      prune: bool = True, simulate: bool = True, api_key: str = Depends(get_api_key)):
+                      prune: bool = True, simulate: bool = True, cached: bool = False,
+                      api_key: str = Depends(get_api_key)):
     """Return the curated tree of suggested sample questions, each with a simulated result.
 
     Mirrors the front-end samples panel (lib/text2sql-samples.inc.php): a hierarchy of
@@ -13559,7 +13577,11 @@ async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "s
     run on this version that identified the picture (ASSERTIONS_VISION_IDENTIFICATION_SCORE,
     scored apart from the total, whatever the vision model: the bench runs several on the
     same pictures); ``prune=false`` keeps the categories without a sample (a private view
-    that shows the whole tree); ``simulate=false`` skips the simulated results. Each sample
+    that shows the whole tree); ``simulate=false`` skips the simulated results. ``cached=true``
+    keeps only the text samples /search/text2sql answers without any provider key, from its exact
+    cache, for this version and language: what a visitor without a key can open. Samples under an
+    open thumbs down (the search skips the cache for them) and image samples are left out. The
+    response echoes it as ``cached_only``, absent from an API that ignores the parameter. Each sample
     carries INPUT_KIND and INPUT_IMAGE_PATH (the picture of an image sample).
     """
     ui_language = normalize_ui_language(ui_language)
@@ -13590,6 +13612,8 @@ async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "s
                     (category_id, *passing_params),
                 )
                 rows = cursor.fetchall()  # materialize before reusing the cursor
+                if cached:
+                    rows = _samples_served_by_cache(conn, rows, ui_language)
                 nodes = []
                 for row in rows:
                     raw_assertion = row.pop("ASSERTIONS_QUERY_RESULT", None)
@@ -13642,7 +13666,7 @@ async def get_samples(ui_language: Optional[str] = "en", set: Optional[str] = "s
         # Hydrate every entity_rows simulation in one batched pass per entity type.
         _hydrate_sample_rows(conn, pending)
 
-        result = {"ui_language": ui_language, "set": sample_set, "categories": categories}
+        result = {"ui_language": ui_language, "set": sample_set, "cached_only": cached, "categories": categories}
         logs.log_usage("samples", {"ui_language": ui_language, "response": result}, strapiversion)
         localize_response(result, ui_language)  # collapses _FR on categories, samples, and hydrated rows
         return result
