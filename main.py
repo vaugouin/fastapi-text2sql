@@ -3799,6 +3799,7 @@ async def search_text2sql(
     best_effort_filter_outcome = ""
     dctoccupationpass = None  # FASTAPI-TEXT2SQL-456: the decision and what came of it
     stroccupationnotes = ""  # set only when the SQL of the occupation pass was adopted
+    dctoccupationfirst = None  # the first query it replaced, to run if the adopted one fails
     complex_question_processing_time = 0.0
     entity_match_scores = []
     entity_match_worst_distance = None
@@ -5237,13 +5238,14 @@ async def search_text2sql(
             # a question that opens the two locks of occupation_pass.py. It runs before the
             # answer-entity guard, whose classifier knows no occupation: on "List occupations"
             # it answered "technical" and the guard then listed technical formats (2026-12-24).
-            # Whatever fails here, the first query stands.
+            # Whatever fails here, the first query stands, and it is run if the adopted one fails.
             try:
                 dctoccupationpass = occupation_pass.decide(
                     original_question, dropped_clause,
                     descriptive=complex_resolution_code == "descriptive_identification",
                     extraction=entity_extraction,
                     has_sql=bool(sql_query),
+                    result_entity=result_entity,
                 )
                 if dctoccupationpass:
                     _occ_outcome = ""
@@ -5270,21 +5272,31 @@ async def search_text2sql(
                                 _occ_json = _occ_json if isinstance(_occ_json, dict) else {}
                                 _occ_sql = (_occ_json.get("sql_query") or "").strip().rstrip(";").strip()
                                 _occ_entity = (_occ_json.get("result_entity") or "").strip().lower()
-                                _occ_outcome = occupation_pass.reply_problem(_occ_sql, input_text_anonymized)
+                                _occ_outcome = occupation_pass.reply_problem(_occ_json, input_text_anonymized)
                                 if not _occ_outcome and (SQL_GUARD_LEADING_WILDCARD_LIKE.search(_occ_sql)
                                                          or SQL_GUARD_WINDOW_COUNT.search(_occ_sql)):
                                     _occ_outcome = "rejected:refused_construct"
-                                if not _occ_outcome and _occ_entity in _RESULT_ENTITY_SOURCES:
+                                if not _occ_outcome and entity.find_unbacked_entity_literals(
+                                        _occ_sql, original_question, entity_extraction):
+                                    _occ_outcome = "rejected:unbacked_entity_literal"
+                                if not _occ_outcome:
                                     # The condition of the answer-entity guard, which is skipped below.
                                     _occ_select = re.split(r"\bfrom\b", _occ_sql, maxsplit=1, flags=re.IGNORECASE)[0].upper()
-                                    if not (_RESULT_ENTITY_SOURCES[_occ_entity][0] in _occ_select
-                                            or "CONTENT_TYPE" in _occ_sql
+                                    _occ_id = _RESULT_ENTITY_SOURCES.get(_occ_entity, ("",))[0]
+                                    if not ((_occ_id and _occ_id in _occ_select)
+                                            or (_occ_entity == "movie_serie" and "CONTENT_TYPE" in _occ_sql)
                                             or _is_single_total_select(_occ_sql)
                                             or _is_statistics_table_select(_occ_sql)):
                                         _occ_outcome = "wrong_result_columns"
                                 if not _occ_outcome:
                                     _occ_outcome = "adopted"
                                     stroccupationnotes = _occ_notes
+                                    if sql_query and not error_text2sql:
+                                        dctoccupationfirst = {
+                                            "sql_query": sql_query, "result_entity": result_entity,
+                                            "justification": justification, "answer": answer,
+                                            "dropped_clause": dropped_clause,
+                                        }
                                     sql_query = sql_query_anonymized = _occ_sql
                                     result_entity = _occ_entity
                                     justification = justification_anonymized = _occ_json.get("justification") or ""
@@ -6746,7 +6758,10 @@ async def search_text2sql(
         # same `correction_hint` parameter. The already-computed resolution plan is re-applied
         # to the new SQL, so this costs one cached-prompt LLM call and no new ChromaDB search.
         # Exactly once: a loop here would turn a prompt defect into unbounded spend.
-        _regen_codes = ("sql_execution_error", "sql_guard_rejected")
+        # A query of the occupation pass that fails gives way to the first query it replaced, which
+        # is run here in place of a regeneration, a timeout included: that query is not a rewrite
+        # of the heavy one.
+        _regen_codes = ("sql_execution_error", "sql_guard_rejected") + (("sql_timeout",) if dctoccupationfirst else ())
         if (
             sql_execution_failed
             and sql_execution_failure_code in _regen_codes
@@ -6771,11 +6786,15 @@ async def search_text2sql(
                 )
                 messages.append(TextMessage(
                     position=position_counter,
-                    text=f"SQL regeneration (FASTAPI-TEXT2SQL-262): the query was refused [{sql_execution_failure_code}]; regenerating the SQL once for the same question, before any question rewrite."
+                    text=(f"Occupation pass: its query failed [{sql_execution_failure_code}]; running the first query instead."
+                          if dctoccupationfirst else
+                          f"SQL regeneration (FASTAPI-TEXT2SQL-262): the query was refused [{sql_execution_failure_code}]; regenerating the SQL once for the same question, before any question rewrite.")
                 ))
                 position_counter += 1
                 _regen_promptid = cache_provenance.prompt_id(t2s.text2sql_prompt_template)
-                _regen_json = await asyncio.to_thread(
+                if dctoccupationfirst:
+                    dctoccupationpass["outcome"] = "execution_failed"
+                _regen_json = dctoccupationfirst or await asyncio.to_thread(
                     t2s.f_text2sql,
                     input_text_anonymized, strtext2sqlmodel,
                     ui_language=request.ui_language, correction_hint=_regen_hint,
@@ -7144,13 +7163,23 @@ async def search_text2sql(
             and isinstance(query_results, list)
             and len(query_results) == 0
         )
+        intoccupationdue = bool(dctoccupationpass) and dctoccupationpass["would_run"] and occupation_pass.ENABLED
+        # The occupation pass was due and failed by accident: the first answer is served, and
+        # not frozen, so that the next request tries again.
+        intoccupationaccident = bool(dctoccupationpass) and dctoccupationpass.get("outcome", "") not in occupation_pass.SETTLED
         store_to_cache_allowed = bool(request.store_to_cache) and not (
             empty_result_on_first_page and not CACHE_EMPTY_RESULTS
-        ) and not intcachebypassfeedback  # FASTAPI-TEXT2SQL-061
+        ) and not intcachebypassfeedback and not intoccupationaccident  # FASTAPI-TEXT2SQL-061, -456
         if request.store_to_cache and intcachebypassfeedback:
             messages.append(TextMessage(
                 position=position_counter,
                 text="Open negative user feedback on this question (FASTAPI-TEXT2SQL-061); skipping every cache write so the rated rows stay the latest."
+            ))
+            position_counter += 1
+        elif request.store_to_cache and intoccupationaccident:
+            messages.append(TextMessage(
+                position=position_counter,
+                text=f"The occupation pass was due and failed [{dctoccupationpass.get('outcome')}]; skipping every cache write."
             ))
             position_counter += 1
         elif request.store_to_cache and not store_to_cache_allowed:
@@ -7213,8 +7242,8 @@ async def search_text2sql(
             and input_text_anonymized != request.question
             # The occupation pass writes the trade into the SQL. When extraction hid that trade
             # behind a placeholder ("politicians" as {{Topic_name1}}), this row would answer the
-            # same sentence about any other topic.
-            and not stroccupationnotes
+            # same sentence about any other topic. Not adopted, it would hide the pass from them.
+            and not intoccupationdue
         ):
             messages.append(TextMessage(
                 position=position_counter,
@@ -7250,7 +7279,7 @@ async def search_text2sql(
             and not cached_anonymized_question
             and not sql_execution_failed
             and request.question
-            and not stroccupationnotes
+            and not intoccupationdue
         ):
             messages.append(TextMessage(
                 position=position_counter,
@@ -7258,7 +7287,7 @@ async def search_text2sql(
             ))
             position_counter += 1
 
-        if USE_ANONYMIZEDQUERIES_EMBEDDINGS_CACHE and not stroccupationnotes and store_to_cache_allowed and not cached_anonymized_question_embedding and not sql_execution_failed and input_text_anonymized:
+        if USE_ANONYMIZEDQUERIES_EMBEDDINGS_CACHE and not intoccupationdue and store_to_cache_allowed and not cached_anonymized_question_embedding and not sql_execution_failed and input_text_anonymized:
             messages.append(TextMessage(
                 position=position_counter, 
                 text="Checking if anonymized question exists in embeddings cache before storing."

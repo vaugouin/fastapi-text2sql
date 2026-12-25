@@ -16,7 +16,8 @@ that opens two locks:
      "chanteuse"), or a word that asks for the occupation itself ("profession", "métier");
   b. the first pass declared, in `dropped_clause`, that it left the trade out. A word that asks
      for the occupation opens this lock on its own: the first pass often answers such a question
-     with the department or the credits, and declares nothing.
+     with the department or the credits, and declares nothing. Not when it answered with movies or
+     series, though: "Films about the medical profession" is a search on a subject, and it works.
 
 The names that extraction isolated (titles, persons, groups) are taken out before the search:
 "Who directed Profession: Reporter?" asks for no occupation. In the same way the single word
@@ -240,10 +241,11 @@ def _same_trade(a: _Form, b: _Form) -> bool:
 
 
 def decide(question, dropped_clause, descriptive: bool = False, extraction=None,
-           has_sql: bool = True) -> dict | None:
+           has_sql: bool = True, result_entity: str = "") -> dict | None:
     """What the two locks say of one pass, or None when the question names no trade.
 
-    `extraction` is the entity extraction of the pass, `has_sql` whether the pass wrote a query.
+    `extraction` is the entity extraction of the pass, `has_sql` whether the pass wrote a query,
+    `result_entity` what that query returns.
     `dropped_clause` is kept in the record because a later step can replace the one the response
     returns (the stronger model's retry, the SQL regeneration after a refused query): without it,
     a decision taken on this pass could not be checked. `dropped_words` are the words of the
@@ -257,13 +259,16 @@ def decide(question, dropped_clause, descriptive: bool = False, extraction=None,
     # The clause is often in English under a French question, so trades are compared, not words.
     # A clause that says "their occupation" names no trade: it stands for those of the question.
     in_clause = _find(dropped, names).values()
+    asks_occupation = any(form.label == "attribute" for form in found.values()) and (
+        result_entity not in ("movie", "serie", "movie_serie", "movie_image", "serie_image")
+        or any(c.label == "attribute" for c in in_clause))
     dropped_words = [
         word for word, form in found.items()
         if form.label == "trade" and any(c.label == "attribute" or _same_trade(form, c) for c in in_clause)
     ]
     if descriptive:
         would_run, reason = False, REASON_DESCRIPTIVE
-    elif any(form.label == "attribute" for form in found.values()):
+    elif asks_occupation:
         would_run, reason = True, REASON_ATTRIBUTE
     elif dropped_words:
         would_run, reason = True, REASON_DROPPED
@@ -301,26 +306,39 @@ def notes(decision: dict, question, extraction=None, ui_language: str = "en") ->
         lines.insert(0, "The trades of the question, with the names to compare, to copy as they are:")
     for key, value in (extraction.items() if isinstance(extraction, dict) else ()):
         prefix = re.sub(r"\d+$", "", str(key))
-        if isinstance(value, str) and prefix not in _NAME_KEYS and key not in ("question", "query_mode"):
-            if any(form.label == "trade" for form in _find(value).values()):
-                clean = " ".join(value.replace("{", " ").replace("}", " ").split())[:80]
-                lines.append(f'- {{{{{key}}}}} stands for the trade "{clean}" here: do not write this placeholder in the SQL.')
+        # Only a value that is the dropped trade and nothing else: "teacher-student relationship"
+        # is a real topic, and so is "boxers" when the first query used it.
+        word = _normalize(value) if isinstance(value, str) and prefix not in _NAME_KEYS else ""
+        if word and word in decision["dropped_words"]:
+            lines.append(f'- {{{{{key}}}}} stands for the trade "{word}" here: do not write this placeholder in the SQL.')
     columns = ("o.ID_OCCUPATION, o.OCCUPATION_NAME, o.PERSON_COUNT, o.WIKIPEDIA_MAIN_IMAGE_URL"
                if ui_language != "fr" else
                "o.ID_OCCUPATION, COALESCE(o.OCCUPATION_NAME_FR, o.OCCUPATION_NAME) AS OCCUPATION_NAME, "
                "o.PERSON_COUNT, o.WIKIPEDIA_MAIN_IMAGE_URL")
-    first = f'it dropped "{decision["dropped_clause"]}"' if decision["dropped_clause"] else "it answered with something else"
+    first = f'it dropped "{decision["dropped_clause"]}"' if decision["dropped_clause"] else "it did not read the occupations"
     values = {"first_pass": first, "trades": "\n".join(lines), "occupation_columns": f"`{columns}`"}
     # One pass over the template: a value that holds "{trades}" is not expanded again.
     return re.sub(r"\{(first_pass|trades|occupation_columns)\}", lambda m: values[m.group(1)], _NOTES)
 
 
-def reply_problem(sql, question_sent) -> str:
-    """Why the SQL of the second pass cannot replace the first query, "" when it can.
+# Outcomes that say something about the question. Any other one is an accident of this call: the
+# first answer is served but not cached, or every later visitor would be served it too.
+SETTLED = frozenset({"", "adopted", "declined", "left_to_stronger_model", "identity_lookup",
+                     "no_database_name", "not_reached", "disabled"})
 
-    Checked before it replaces anything, since a refusal at execution would lose the first answer.
+
+def reply_problem(reply, question_sent) -> str:
+    """Why the reply of the second pass cannot replace the first query, "" when it can.
+
+    Checked before it replaces anything. A placeholder stands for a value here, and some are
+    written without quotes (BIRTH_YEAR = {{Birth_year1}}), which no SQL parser accepts.
     """
-    if not str(sql or "").strip():
+    if not isinstance(reply, dict):
+        return "no_sql"
+    if reply.get("requires_complex_resolution") or "not an occupation question" in str(reply.get("error") or ""):
+        return "declined"
+    sql = str(reply.get("sql_query") or "").strip()
+    if reply.get("error") or not sql:
         return "no_sql"
     if not any(re.search(rf"\b{table}\b", sql, re.IGNORECASE) for table in OCCUPATION_TABLES):
         return "occupations_not_used"
@@ -328,7 +346,7 @@ def reply_problem(sql, question_sent) -> str:
     if placeholders - set(re.findall(r"\{\{\s*(\w+)\s*\}\}", str(question_sent or ""))):
         return "unknown_placeholder"
     try:
-        validate_generated_sql(sql)
+        validate_generated_sql(re.sub(r"\{\{\s*\w+\s*\}\}", "1", sql))
     except GeneratedSqlRejected as exc:
         return f"rejected:{exc}"
     return ""

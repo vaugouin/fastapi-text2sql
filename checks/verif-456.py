@@ -38,7 +38,11 @@ decision("plural on the first word", "Les acteurs de doublage nés à Lyon", "vo
 decision("apostrophe and accents", "Des films avec un chef d’orchestre", "chef d'orchestre", (True, op.REASON_DROPPED))
 decision("occupation asked, nothing dropped", "What is the profession of Meryl Streep?", "", (True, op.REASON_ATTRIBUTE))
 decision("French occupation asked", "Quels sont les métiers de Jeanne Moreau ?", None, (True, op.REASON_ATTRIBUTE))
+decision("occupation dropped by a query on movies", "Films by someone with the same profession as Varda", "same profession",
+         (True, op.REASON_ATTRIBUTE), result_entity="movie")
 # Stays closed.
+for q in ("Films about the medical profession", "Movies where a hitman changes profession", "Films sur les métiers du cinéma"):
+    decision(f"subject of the works: {q!r}", q, "", (False, op.REASON_NOT_DROPPED), result_entity="movie")
 decision("trade used by the first pass", "Films about a boxer", "", (False, op.REASON_NOT_DROPPED))
 decision("another part dropped", "Films about a boxer with a happy ending", "happy ending", (False, op.REASON_NOT_DROPPED))
 decision("a word is matched whole", "Films about a model", "remodeled house", (False, op.REASON_NOT_DROPPED))
@@ -131,23 +135,32 @@ for name, sql, expected in [
     ("same query as the first pass", "SELECT ID_PERSON FROM T_WC_T2S_PERSON", "occupations_not_used"),
     ("invented placeholder", good.replace("o.DELETED = 0", "o.OCCUPATION_NAME = '{{Occupation_name1}}'"), "unknown_placeholder"),
     ("placeholder of the question", good.replace("o.DELETED = 0", "o.OCCUPATION_NAME = '{{Topic_name1}}'"), ""),
+    ("year placeholder without quotes", good.replace("o.DELETED = 0", "o.ID_OCCUPATION = {{Birth_year1}}"), ""),
     ("another table", good.replace("WHERE", "JOIN T_WC_T2S_CACHE c ON 1 = 1 WHERE"), "rejected:table_not_allowed"),
 ]:
-    got = op.reply_problem(sql, "Films about {{Topic_name1}}")
+    got = op.reply_problem({"sql_query": sql}, "Films about {{Topic_name1}} {{Birth_year1}}")
     check(f"reply: {name}", got == expected, got)
+
+for name, reply, expected in [("declined with a query", {"sql_query": good, "error": "not an occupation question"}, "declined"),
+                              ("asks for the stronger model", {"sql_query": good, "requires_complex_resolution": True}, "declined"),
+                              ("provider error", {"error": "Error: timeout"}, "no_sql"), ("not a dict", None, "no_sql")]:
+    check(f"reply: {name}", op.reply_problem(reply, "") == expected, op.reply_problem(reply, ""))
+check("an accident is not cached, a refusal is", "no_sql" not in op.SETTLED and "failed" not in op.SETTLED and "declined" in op.SETTLED)
+n = told("Movies about a teacher-student relationship starring a singer", "a singer", extraction={"Topic_name1": "teacher-student relationship"})
+check("a topic that contains a trade stays a topic", "Topic_name1" not in n)
 
 # Wiring in main.py.
 source = (ROOT / "main.py").read_text(encoding="utf-8")
 tree = ast.parse(source)
 calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) == "occupation_pass.decide"]
 check("decide() is called twice: with a first query, and without", len(calls) == 2)
-check("extraction and has_sql are passed", all({"descriptive", "extraction", "has_sql"} == {a.arg for a in c.keywords} for c in calls))
+check("extraction and has_sql are passed", all({"descriptive", "extraction", "has_sql"} <= {a.arg for a in c.keywords} for c in calls))
 check("each call is inside a try", all(any(isinstance(t, ast.Try) and t.lineno < c.lineno < t.end_lineno and t.end_lineno - t.lineno < 120
                                            for t in ast.walk(tree)) for c in calls))
 check("the pass runs before the answer-entity guard", source.index("occupation_pass.notes(") < source.index("_guard_entity = expected_result_entity"))
 check("the guard leaves its query alone", "and not stroccupationnotes and _guard_entity in _RESULT_ENTITY_SOURCES" in source)
 check("the classifier is not offered occupation", source.count("_CLASSIFIER_ENTITIES") == 3 and 'if e != "occupation"' in source)
-check("the three shared cache writes are closed to it", source.count("and not stroccupationnotes") == 4)
+check("the three shared cache writes are closed to it", source.count("and not intoccupationdue") == 3)
 check("the regeneration sees the occupation tables", "(placeholder_notes_block, stroccupationnotes)" in source)
 
 print(f"\n{'ALL OK' if not failures else str(len(failures)) + ' FAILED: ' + ', '.join(failures)}")

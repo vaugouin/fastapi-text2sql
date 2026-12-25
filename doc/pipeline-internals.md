@@ -78,10 +78,10 @@ its own table `T_WC_T2S_VISION_CACHE`.
 - **The tables are absent from `data/text_to_sql.md` on purpose.** They overlap with the departments (29,302 persons are "film director" without the Directing department), and a first pass that saw both could change answers that work.
 - `decide(question, dropped_clause, descriptive, extraction, has_sql)` : None when the question names no trade, else `would_run`, `reason`, the words found, those the dropped clause names, and that clause. The titles and names of the extraction are taken out first.
 - `notes(...)` : the block added after the question, from `data/occupation_pass.md`: the two tables, the rules, the `OCCUPATION_NAME` values of each trade, the placeholders that hide a trade. The prompt and the model are those of the first pass.
-- `reply_problem(sql, question_sent)` : why a reply cannot replace the first query. Anything but an accepted reply keeps the first query, and `outcome` says why.
+- `reply_problem(reply, question_sent)` : why a reply cannot replace the first query. Anything but an accepted reply keeps the first query, and `outcome` says why.
 - It runs right after the first pass and **before the answer-entity guard**, which leaves its query alone. The result-entity classifier knows no `occupation` (`_CLASSIFIER_ENTITIES`): on "List occupations" it answered `technical`, and the guard then replaced the query with a list of technical formats (2026-12-24).
-- When the first pass asks for the stronger model, the second pass waits for the rewritten question. The SQL regeneration after a refused query gets the same block.
-- Only the exact-question cache row is written for an adopted query, never the anonymized one: a trade extracted as `{{Topic_name1}}` would serve its SQL to the same sentence about another topic.
+- When the first pass asks for the stronger model, the second pass waits for the rewritten question. An adopted query that fails at execution, timeout included, gives way to the first query; when there was none, the SQL regeneration gets the same block. An adopted query that returns no row stands: "no" is an answer.
+- Only the exact-question cache row is written when the pass was due, never the anonymized one, and no row at all after an accident of the call (an outcome outside `SETTLED`): a trade extracted as `{{Topic_name1}}` would serve its SQL to the same sentence about another topic.
 - `OCCUPATION_PASS=0` switches it off, for a database without the two tables.
 - Check: `python checks/verif-456.py`.
 
