@@ -130,6 +130,14 @@
   "priest": ["priest", "prêtre"],
   "pornographic actor": ["pornographic actor", "pornographic actress", "porn star", "porn actress", "acteur pornographique", "actrice pornographique", "star du porno", "acteur porno", "actrice porno"]
  },
+ "database_names": {
+  "professional wrestler": ["professional wrestler", "wrestler"],
+  "racing driver": ["racing driver", "racing automobile driver"],
+  "doctor": ["physician"],
+  "pilot": ["aircraft pilot"],
+  "senator": [],
+  "pornographic actor": ["pornographic film actor"]
+ },
  "broader": {
   "opera singer": ["singer"],
   "singer-songwriter": ["singer", "songwriter"],

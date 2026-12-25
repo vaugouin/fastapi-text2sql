@@ -3,8 +3,7 @@
 The second Text2SQL pass on the persons' occupations must open on a question only an occupation
 can answer, and stay closed on every question that already works. This check loads the real
 data/occupation_words.json, then asserts the decision on both sides, the hot reload of a broken
-word file, and the wiring in main.py: the pass is log only, so the block that calls it may write
-its own record and the messages, and nothing the answer is made of.
+word file, what the second pass is told, the replies it refuses, and the wiring in main.py.
 
     python checks/verif-456.py
 """
@@ -98,29 +97,58 @@ check("words once each, clause kept", (d["words"], d["dropped_clause"]) == (["si
 
 before = op._WORDS
 for name, content in [("not JSON", "{"), ("missing key", '{"film_forms": []}'),
-                      ("empty form", '{"film_forms": [""], "attribute_forms": [], "other_senses": [], "trades": {}, "broader": {}}'),
-                      ("empty list", '{"film_forms": [], "attribute_forms": [], "other_senses": [], "trades": {}, "broader": {}}'),
-                      ("unknown wider trade", '{"film_forms": ["actor"], "attribute_forms": [], "other_senses": [], "trades": {}, "broader": {"x": ["y"]}}')]:
+                      ("empty form", '{"film_forms": [""], "attribute_forms": [], "other_senses": [], "trades": {}, "database_names": {}, "broader": {}}'),
+                      ("empty list", '{"film_forms": [], "attribute_forms": [], "other_senses": [], "trades": {}, "database_names": {}, "broader": {}}'),
+                      ("unknown wider trade", '{"film_forms": ["actor"], "attribute_forms": [], "other_senses": [], "trades": {}, "database_names": {}, "broader": {"x": ["y"]}}')]:
     op._on_words_change(content)
     check(f"broken word file keeps the previous list: {name}", op._WORDS is before)
 
-# Wiring: find the block of main.py that calls decide().
-tree = ast.parse((ROOT / "main.py").read_text(encoding="utf-8"))
-calls = [n for n in ast.walk(tree) if isinstance(n, ast.Try)
-         and any(isinstance(c, ast.Call) and ast.unparse(c.func) == "occupation_pass.decide"
-                 for s in n.body for c in ast.walk(s) if not isinstance(s, ast.Try))]
-block = min(calls, key=lambda n: n.end_lineno - n.lineno, default=None)
-check("main.py calls decide() inside a try", block is not None)
-if block:
-    written = {t.id for n in ast.walk(block) if isinstance(n, (ast.Assign, ast.AugAssign))
-               for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
-    check("the block writes its record and nothing else", written == {"dctoccupationpass", "position_counter"}, written)
-    check("the block cannot leave the request", not any(isinstance(n, (ast.Return, ast.Raise, ast.Await)) for n in ast.walk(block)))
-    call = next(n for n in ast.walk(block) if isinstance(n, ast.Call) and ast.unparse(n.func) == "occupation_pass.decide")
-    check("extraction and has_sql are passed", {"descriptive", "extraction", "has_sql"} == {a.arg for a in call.keywords})
-reads = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "dctoccupationpass" and isinstance(n.ctx, ast.Load)
-         and not (block and block.lineno <= n.lineno <= block.end_lineno)]
-check("the record is read twice, by the two response fields", len(reads) == 2, [n.lineno for n in reads])
+# What the second pass is told.
+import json  # noqa: E402
+words = json.loads((ROOT / "data" / "occupation_words.json").read_text(encoding="utf-8"))
+
+
+def told(question, clause="", **more):
+    return op.notes(op.decide(question, clause, extraction=more.get("extraction")), question, **more)
+
+
+n = told("Actors who were also doctors", "doctors")
+check("database name of a trade", "'physician', 'surgeon', 'psychiatrist'" in n and '"doctors"' in n, n[-900:])
+check("every field is filled", not any(f in n for f in ("{first_pass}", "{trades}", "{occupation_columns}")))
+check("the dropped clause is told", 'it dropped "doctors"' in n)
+check("no database name, no pass", told("Actors who were senators", "senators") == "")
+n = told("Films about singers", "singers", extraction={"question": "Films about {{Topic_name1}}", "Topic_name1": "singers"})
+check("a placeholder that hides a trade is told", '{{Topic_name1}} stands for the trade "singers"' in n)
+n = told("Quels sont les métiers de Jeanne Moreau ?", extraction={"Person_name1": "Jeanne Moreau"}, ui_language="fr")
+check("French names, no trade line", "OCCUPATION_NAME_FR, o.OCCUPATION_NAME) AS OCCUPATION_NAME" in n and "The trades of the question" not in n)
+check("a clause cannot open a field", "{trades}" in told("Actors who are politicians", "politicians {trades}"))
+check("no name in the pool of an unknown trade", set(op._DATABASE_NAMES) == set(words["trades"]))
+
+# What may replace the first query.
+good = "SELECT o.ID_OCCUPATION, o.OCCUPATION_NAME FROM T_WC_T2S_OCCUPATION o WHERE o.DELETED = 0 ORDER BY o.PERSON_COUNT DESC"
+for name, sql, expected in [
+    ("good query", good, ""), ("no query", "", "no_sql"),
+    ("same query as the first pass", "SELECT ID_PERSON FROM T_WC_T2S_PERSON", "occupations_not_used"),
+    ("invented placeholder", good.replace("o.DELETED = 0", "o.OCCUPATION_NAME = '{{Occupation_name1}}'"), "unknown_placeholder"),
+    ("placeholder of the question", good.replace("o.DELETED = 0", "o.OCCUPATION_NAME = '{{Topic_name1}}'"), ""),
+    ("another table", good.replace("WHERE", "JOIN T_WC_T2S_CACHE c ON 1 = 1 WHERE"), "rejected:table_not_allowed"),
+]:
+    got = op.reply_problem(sql, "Films about {{Topic_name1}}")
+    check(f"reply: {name}", got == expected, got)
+
+# Wiring in main.py.
+source = (ROOT / "main.py").read_text(encoding="utf-8")
+tree = ast.parse(source)
+calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) == "occupation_pass.decide"]
+check("decide() is called twice: with a first query, and without", len(calls) == 2)
+check("extraction and has_sql are passed", all({"descriptive", "extraction", "has_sql"} == {a.arg for a in c.keywords} for c in calls))
+check("each call is inside a try", all(any(isinstance(t, ast.Try) and t.lineno < c.lineno < t.end_lineno and t.end_lineno - t.lineno < 120
+                                           for t in ast.walk(tree)) for c in calls))
+check("the pass runs before the answer-entity guard", source.index("occupation_pass.notes(") < source.index("_guard_entity = expected_result_entity"))
+check("the guard leaves its query alone", "and not stroccupationnotes and _guard_entity in _RESULT_ENTITY_SOURCES" in source)
+check("the classifier is not offered occupation", source.count("_CLASSIFIER_ENTITIES") == 3 and 'if e != "occupation"' in source)
+check("the three shared cache writes are closed to it", source.count("and not stroccupationnotes") == 4)
+check("the regeneration sees the occupation tables", "(placeholder_notes_block, stroccupationnotes)" in source)
 
 print(f"\n{'ALL OK' if not failures else str(len(failures)) + ' FAILED: ' + ', '.join(failures)}")
 sys.exit(1 if failures else 0)

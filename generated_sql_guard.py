@@ -39,6 +39,9 @@ SONG MOVIE_SONG SERIE_SONG WIKIPEDIA_SONG SONG_PERFORMER
 MOVIE_CHARACTER SERIE_CHARACTER PERSON_CHARACTER
 """
 READ_MODEL_TABLES = frozenset(f"T_WC_T2S_{name}" for name in _READ_MODEL_SUFFIXES.split())
+# Described to the model by data/occupation_pass.md only, for the questions occupation_pass.py lets
+# through. Kept apart from the inventory above, which must equal the tables of text_to_sql.md.
+OCCUPATION_TABLES = frozenset({"T_WC_T2S_OCCUPATION", "T_WC_T2S_PERSON_OCCUPATION"})
 
 # Built-in, side-effect-free functions needed for aggregations, formatting and
 # date arithmetic. Unknown functions (including stored functions and UDFs) fail
@@ -95,7 +98,7 @@ def validate_generated_sql(sql_text: str) -> None:
     try:
         for scope in traverse_scope(statement):
             for _, source in scope.selected_sources.values():
-                if isinstance(source, exp.Table) and source.name.upper() not in READ_MODEL_TABLES | {"DUAL"}:
+                if isinstance(source, exp.Table) and source.name.upper() not in READ_MODEL_TABLES | OCCUPATION_TABLES | {"DUAL"}:
                     raise GeneratedSqlRejected("table_not_allowed")
     except GeneratedSqlRejected:
         raise

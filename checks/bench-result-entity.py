@@ -115,7 +115,8 @@ def load_allowed_entities():
         if isinstance(node, ast.Assign) and any(
             getattr(target, "id", "") == "_RESULT_ENTITY_SOURCES" for target in node.targets
         ):
-            return [key.value for key in node.value.keys]
+            # "occupation" is never offered to the classifier (main._CLASSIFIER_ENTITIES).
+            return [key.value for key in node.value.keys if key.value != "occupation"]
     raise RuntimeError("_RESULT_ENTITY_SOURCES not found in main.py")
 
 
