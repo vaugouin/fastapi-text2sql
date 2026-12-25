@@ -74,10 +74,15 @@ its own table `T_WC_T2S_VISION_CACHE`.
 - `timeout_answer(ui_language)` : the `answer` of a query interrupted at the statement time cap, in place of the sentence written before the query ran.
 - Do not put a pipeline note back in `error`: older clients print it. A new way to end without rows is a routing code here, a case in `checks/verif-295.py`, and a line in the README list of `error_code` values.
 
-**[occupation_pass.py](../occupation_pass.py)** : whether a second Text2SQL pass on the persons' Wikidata occupations (`T_WC_T2S_OCCUPATION`, `T_WC_T2S_PERSON_OCCUPATION`) would run (FASTAPI-TEXT2SQL-456). **Log only: no second pass exists yet, and no answer depends on it.** Pure, no DB and no LLM.
-- `decide(question, dropped_clause, descriptive, extraction, has_sql)` : None when the question names no trade, else `would_run`, `reason` (`attribute_word`, `trade_dropped`, `trade_not_dropped`, `no_first_pass_sql`, `descriptive_identification`), the words found, those the dropped clause names, and that clause. The titles and names of the extraction are taken out first. `main.py` writes it in `occupation_pass`, and in `first_pass_occupation_pass` for the pass a retry abandons.
-- It is called once per pass, after the answer-entity guard and before any SQL runs. The SQL regeneration after a refused query can bring another `dropped_clause` later: the record is not recomputed, since the second pass would have to decide before execution, and it keeps the clause it read. SQL served from the cache has no first pass, so the field is null.
-- Same rule as the offline replay of 2026-12-23 on the 11,234 logged 1.1.21 requests that had a first pass: 12 would run, on 6 distinct questions, all expected.
+**[occupation_pass.py](../occupation_pass.py)** : the second Text2SQL pass on the persons' Wikidata occupations (`T_WC_T2S_OCCUPATION`, `T_WC_T2S_PERSON_OCCUPATION`), FASTAPI-TEXT2SQL-456. No DB and no LLM here: `main.py` makes the call.
+- **The tables are absent from `data/text_to_sql.md` on purpose.** They overlap with the departments (29,302 persons are "film director" without the Directing department), and a first pass that saw both could change answers that work.
+- `decide(question, dropped_clause, descriptive, extraction, has_sql)` : None when the question names no trade, else `would_run`, `reason`, the words found, those the dropped clause names, and that clause. The titles and names of the extraction are taken out first.
+- `notes(...)` : the block added after the question, from `data/occupation_pass.md`: the two tables, the rules, the `OCCUPATION_NAME` values of each trade, the placeholders that hide a trade. The prompt and the model are those of the first pass.
+- `reply_problem(reply, question_sent)` : why a reply cannot replace the first query. Anything but an accepted reply keeps the first query, and `outcome` says why.
+- It runs right after the first pass and **before the answer-entity guard**, which leaves its query alone. The result-entity classifier knows no `occupation` (`_CLASSIFIER_ENTITIES`): on "List occupations" it answered `technical`, and the guard then replaced the query with a list of technical formats (2026-12-24).
+- When the first pass asks for the stronger model, the second pass waits for the rewritten question. An adopted query that fails at execution, timeout included, gives way to the first query; when there was none, the SQL regeneration gets the same block. An adopted query that returns no row stands: "no" is an answer.
+- Only the exact-question cache row is written when the pass was due, never the anonymized one, and no row at all after an accident of the call (an outcome outside `SETTLED`): a trade extracted as `{{Topic_name1}}` would serve its SQL to the same sentence about another topic.
+- `OCCUPATION_PASS=0` switches it off, for a database without the two tables.
 - Check: `python checks/verif-456.py`.
 
 **[sql_shapes.py](../sql_shapes.py)** : structural predicates over a generated SQL query. Pure string analysis, no DB and no LLM: it answers *what shape does this query have*, never *is it right*.
@@ -118,6 +123,7 @@ keep different instructions:
 - `entity_extraction.md` — entity extraction prompt (loaded by [entity.py](../entity.py))
 - `entity_resolution.json` — per-placeholder resolution strategy list (loaded by [entity.py](../entity.py))
 - `closed_vocabularies.json` — alias dictionaries (loaded by [closed_vocab.py](../closed_vocab.py))
+- `occupation_pass.md` : the occupation tables and their rules, added to the SQL prompt for the second pass only (loaded by [occupation_pass.py](../occupation_pass.py))
 - `occupation_words.json` : the trades and film jobs matched in a question (loaded by [occupation_pass.py](../occupation_pass.py)), never sent to a model
 - `vision_identification.md` : the image-reading prompt (loaded by [text2sql.py](../text2sql.py))
 

@@ -1,7 +1,9 @@
-"""When a second Text2SQL pass on the persons' occupations would run (FASTAPI-TEXT2SQL-456).
+"""When a second Text2SQL pass on the persons' occupations runs, and what it is told (FASTAPI-TEXT2SQL-456).
 
-LOG ONLY: nothing here changes an answer. main.py writes the decision into the response and its
-log, so the rule can be judged on real traffic before any second pass exists.
+decide() says whether the pass runs, notes() writes the block added to the unchanged Text2SQL
+prompt, reply_problem() refuses a reply that is no better than the first query. main.py makes the
+call and keeps the first query on any refusal. OCCUPATION_PASS=0 in the environment switches the
+pass off: the decision is still logged.
 
 The database holds each person's Wikidata occupations in T_WC_T2S_OCCUPATION and
 T_WC_T2S_PERSON_OCCUPATION. The SQL model is not told about them, because they overlap with what
@@ -14,7 +16,8 @@ that opens two locks:
      "chanteuse"), or a word that asks for the occupation itself ("profession", "métier");
   b. the first pass declared, in `dropped_clause`, that it left the trade out. A word that asks
      for the occupation opens this lock on its own: the first pass often answers such a question
-     with the department or the credits, and declares nothing.
+     with the department or the credits, and declares nothing. Not when it answered with movies or
+     series, though: "Films about the medical profession" is a search on a subject, and it works.
 
 The names that extraction isolated (titles, persons, groups) are taken out before the search:
 "Who directed Profession: Reporter?" asks for no occupation. In the same way the single word
@@ -37,13 +40,17 @@ No database and no model call here, so checks/verif-456.py runs offline.
 import html
 import itertools
 import json
+import os
 import re
 import unicodedata
 from typing import NamedTuple
 
 import data_watcher
+from generated_sql_guard import OCCUPATION_TABLES, GeneratedSqlRejected, validate_generated_sql
 
 WORDS_FILE = "occupation_words.json"
+NOTES_FILE = "occupation_pass.md"
+ENABLED = os.getenv("OCCUPATION_PASS", "1").strip().lower() in {"1", "true", "yes", "on"}
 
 # Values of `reason`, a closed list: a log reader groups on them.
 REASON_ATTRIBUTE = "attribute_word"               # would run
@@ -70,6 +77,9 @@ class _Form(NamedTuple):
 # Normalized form -> _Form, and the word count of the longest form.
 # One tuple, replaced whole, so a request never reads half of a hot reload.
 _WORDS: tuple[dict[str, _Form], int] = ({}, 0)
+# Trade -> the OCCUPATION_NAME values that mean it, narrower trades included. Replaced whole too.
+_DATABASE_NAMES: dict[str, tuple[str, ...]] = {}
+_NOTES = ""
 
 
 def _normalize(text) -> str:
@@ -144,16 +154,49 @@ def _build(content: str) -> tuple[dict[str, _Form], int]:
     return forms, max(len(form.split()) for form in forms)
 
 
+def _build_database_names(content: str) -> dict[str, tuple[str, ...]]:
+    """A person who is only a "guitarist" in Wikidata is a musician too, so a trade covers its
+    narrower ones. A trade is named as in Wikidata, except those of `database_names`."""
+    data = json.loads(content)
+    trades, parents, own = data["trades"], data["broader"], data["database_names"]
+    unknown = set(own) - set(trades)
+    if unknown:
+        raise ValueError(f"database_names names unknown trades: {sorted(unknown)}")
+    result = {}
+    for trade in trades:
+        covered, todo = [], [trade]
+        while todo:
+            current = todo.pop(0)
+            if current not in covered:
+                covered.append(current)
+                todo.extend(child for child, wider in parents.items() if current in wider)
+        result[trade] = tuple(dict.fromkeys(name for t in covered for name in own.get(t, [t])))
+    return result
+
+
 def _on_words_change(content: str) -> None:
     """Hot-reload callback. A broken file keeps the previous list, and never stops the API."""
-    global _WORDS
+    global _WORDS, _DATABASE_NAMES
     try:
-        _WORDS = _build(content)
+        words, names = _build(content), _build_database_names(content)
+        _WORDS, _DATABASE_NAMES = words, names
     except Exception as e:
         print(f"[occupation_pass] Failed to load {WORDS_FILE}, keeping previous: {type(e).__name__}: {e}")
 
 
 data_watcher.register(WORDS_FILE, _on_words_change)
+
+
+def _on_notes_change(content: str) -> None:
+    """Hot-reload callback. A file without its three fields keeps the previous text."""
+    global _NOTES
+    if all(field in content for field in ("{first_pass}", "{trades}", "{occupation_columns}")):
+        _NOTES = content
+    else:
+        print(f"[occupation_pass] {NOTES_FILE} lacks a field, keeping previous")
+
+
+data_watcher.register(NOTES_FILE, _on_notes_change)
 
 
 def _names(extraction) -> list[str]:
@@ -198,10 +241,11 @@ def _same_trade(a: _Form, b: _Form) -> bool:
 
 
 def decide(question, dropped_clause, descriptive: bool = False, extraction=None,
-           has_sql: bool = True) -> dict | None:
+           has_sql: bool = True, result_entity: str = "") -> dict | None:
     """What the two locks say of one pass, or None when the question names no trade.
 
-    `extraction` is the entity extraction of the pass, `has_sql` whether the pass wrote a query.
+    `extraction` is the entity extraction of the pass, `has_sql` whether the pass wrote a query,
+    `result_entity` what that query returns.
     `dropped_clause` is kept in the record because a later step can replace the one the response
     returns (the stronger model's retry, the SQL regeneration after a refused query): without it,
     a decision taken on this pass could not be checked. `dropped_words` are the words of the
@@ -215,13 +259,16 @@ def decide(question, dropped_clause, descriptive: bool = False, extraction=None,
     # The clause is often in English under a French question, so trades are compared, not words.
     # A clause that says "their occupation" names no trade: it stands for those of the question.
     in_clause = _find(dropped, names).values()
+    asks_occupation = any(form.label == "attribute" for form in found.values()) and (
+        result_entity not in ("movie", "serie", "movie_serie", "movie_image", "serie_image")
+        or any(c.label == "attribute" for c in in_clause))
     dropped_words = [
         word for word, form in found.items()
         if form.label == "trade" and any(c.label == "attribute" or _same_trade(form, c) for c in in_clause)
     ]
     if descriptive:
         would_run, reason = False, REASON_DESCRIPTIVE
-    elif any(form.label == "attribute" for form in found.values()):
+    elif asks_occupation:
         would_run, reason = True, REASON_ATTRIBUTE
     elif dropped_words:
         would_run, reason = True, REASON_DROPPED
@@ -236,3 +283,70 @@ def decide(question, dropped_clause, descriptive: bool = False, extraction=None,
         "dropped_words": dropped_words,
         "dropped_clause": dropped,
     }
+
+
+def notes(decision: dict, question, extraction=None, ui_language: str = "en") -> str:
+    """The block that shows the occupation tables to the SQL model, for one question.
+
+    It gives the OCCUPATION_NAME values of each trade, because the model would have to guess them
+    ("doctor" is stored as "physician"). It also names the placeholders that hide a trade:
+    extraction can class "politicians" as a topic, and the model only sees {{Topic_name1}}.
+    "" when a trade of the question has no name in the database: a guessed one would match nobody.
+    """
+    found = _find(question, _names(extraction))
+    lines = []
+    for word, form in found.items():
+        names = list(dict.fromkeys(n for t in sorted(form.trades) for n in _DATABASE_NAMES.get(t, ())))
+        if form.label == "trade" and not names:
+            return ""
+        if names:
+            quoted = ", ".join("'" + n.replace("'", "''") + "'" for n in names)
+            lines.append(f'- "{word}": OCCUPATION_NAME IN ({quoted})')
+    if lines:
+        lines.insert(0, "The trades of the question, with the names to compare, to copy as they are:")
+    for key, value in (extraction.items() if isinstance(extraction, dict) else ()):
+        prefix = re.sub(r"\d+$", "", str(key))
+        # Only a value that is the dropped trade and nothing else: "teacher-student relationship"
+        # is a real topic, and so is "boxers" when the first query used it.
+        word = _normalize(value) if isinstance(value, str) and prefix not in _NAME_KEYS else ""
+        if word and word in decision["dropped_words"]:
+            lines.append(f'- {{{{{key}}}}} stands for the trade "{word}" here: do not write this placeholder in the SQL.')
+    columns = ("o.ID_OCCUPATION, o.OCCUPATION_NAME, o.PERSON_COUNT, o.WIKIPEDIA_MAIN_IMAGE_URL"
+               if ui_language != "fr" else
+               "o.ID_OCCUPATION, COALESCE(o.OCCUPATION_NAME_FR, o.OCCUPATION_NAME) AS OCCUPATION_NAME, "
+               "o.PERSON_COUNT, o.WIKIPEDIA_MAIN_IMAGE_URL")
+    first = f'it dropped "{decision["dropped_clause"]}"' if decision["dropped_clause"] else "it did not read the occupations"
+    values = {"first_pass": first, "trades": "\n".join(lines), "occupation_columns": f"`{columns}`"}
+    # One pass over the template: a value that holds "{trades}" is not expanded again.
+    return re.sub(r"\{(first_pass|trades|occupation_columns)\}", lambda m: values[m.group(1)], _NOTES)
+
+
+# Outcomes that say something about the question. Any other one is an accident of this call: the
+# first answer is served but not cached, or every later visitor would be served it too.
+SETTLED = frozenset({"", "adopted", "declined", "left_to_stronger_model", "identity_lookup",
+                     "no_database_name", "not_reached", "disabled"})
+
+
+def reply_problem(reply, question_sent) -> str:
+    """Why the reply of the second pass cannot replace the first query, "" when it can.
+
+    Checked before it replaces anything. A placeholder stands for a value here, and some are
+    written without quotes (BIRTH_YEAR = {{Birth_year1}}), which no SQL parser accepts.
+    """
+    if not isinstance(reply, dict):
+        return "no_sql"
+    if reply.get("requires_complex_resolution") or "not an occupation question" in str(reply.get("error") or ""):
+        return "declined"
+    sql = str(reply.get("sql_query") or "").strip()
+    if reply.get("error") or not sql:
+        return "no_sql"
+    if not any(re.search(rf"\b{table}\b", sql, re.IGNORECASE) for table in OCCUPATION_TABLES):
+        return "occupations_not_used"
+    placeholders = set(re.findall(r"\{\{\s*(\w+)\s*\}\}", sql))
+    if placeholders - set(re.findall(r"\{\{\s*(\w+)\s*\}\}", str(question_sent or ""))):
+        return "unknown_placeholder"
+    try:
+        validate_generated_sql(re.sub(r"\{\{\s*\w+\s*\}\}", "1", sql))
+    except GeneratedSqlRejected as exc:
+        return f"rejected:{exc}"
+    return ""

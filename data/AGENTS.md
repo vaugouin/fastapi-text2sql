@@ -4,8 +4,8 @@
 
 The six files an LLM call actually reads. Each is registered in `data_watcher` by the module
 that consumes it, reloaded within about 5 seconds of an mtime change, and **sent to a provider
-on every request that uses it**. A seventh, `occupation_words.json`, is reloaded the same way but
-only code reads it.
+on every request that uses it**. Two more serve the occupation pass: `occupation_pass.md`, sent on
+the few questions that open it, and `occupation_words.json`, which only code reads.
 
 That last point is why this file exists. A note addressed to a human or to a coding agent, put
 inside a prompt, is paid for on every call and read by the model as if it were an instruction.
@@ -19,7 +19,8 @@ So the notes live here, and the prompts stay addressed to the model alone.
 | `entity_extraction.md` | [entity.py](../entity.py) | `{user_question}`, `<!--CACHE_BOUNDARY-->` |
 | `entity_resolution.json` | [entity.py](../entity.py) | the schema documented in [../AGENTS.md](../AGENTS.md) |
 | `closed_vocabularies.json` | [closed_vocab.py](../closed_vocab.py) | the alias dictionaries keyed by placeholder prefix |
-| `occupation_words.json` | [occupation_pass.py](../occupation_pass.py) | `film_forms`, `attribute_forms`, `other_senses` (phrases that only hide a shorter form), `trades`, `broader` (a trade and the wider ones it belongs to); never sent to a provider. Singular forms, plurals are derived. Written by hand: do not load the Wikidata names, they include "film" and "king". Run `checks/verif-456.py` after an edit |
+| `occupation_pass.md` | [occupation_pass.py](../occupation_pass.py) | `{first_pass}`, `{trades}`, `{occupation_columns}`. Added after the question of `text_to_sql.md`, past its cache boundary, for the second pass only: the occupation tables must never be described in `text_to_sql.md` itself, or "Japanese directors" could change its answer |
+| `occupation_words.json` | [occupation_pass.py](../occupation_pass.py) | `film_forms`, `attribute_forms`, `other_senses` (phrases that only hide a shorter form), `trades`, `broader` (a trade and the wider ones it belongs to), `database_names` (the `OCCUPATION_NAME` values of a trade that is not named as in Wikidata, an empty list when it has none: the pass then stays closed); never sent to a provider. Singular forms, plurals are derived. Written by hand: do not load the Wikidata names, they include "film" and "king". Run `checks/verif-456.py` after an edit |
 
 A placeholder dropped by accident does not raise: the substitution simply finds nothing, and
 the model answers a prompt with a hole in it. `<!--CACHE_BOUNDARY-->` marks the end of the
