@@ -1,12 +1,14 @@
 #!/bin/bash
 # purge-log-archives.sh: delete the DAILY log archives (logs/archive/<YYYYMMDD>.tar.gz) older
-# than the retention window. Default: 30 days.
+# than the retention window. Default: 30 days; the demo server's cron passes --days 14.
 #
 # THIS IS NOT archive-logs.sh. That script promises it deletes nothing, and on the main server
 # logs/ is a retained dataset kept without limit; this one is for the public demo server, where
 # crawlers and scrapers wrote 27 GB of request logs in one day (2026-12-13) on a 315 GB disk that
 # also has to hold two copies of the database. There the daily archives of archive-logs.sh
-# --daily (about 1 to 3 GB a day) are kept 30 days, then go. The two stay separate files with
+# --daily are kept 14 days, then go (30 days until 2026-12-25: at 0.4 to 0.8 GB a day, that was
+# 12 to 15 GB). A visitor's feedback must be analysed within those 14 days, while the log of its
+# request still exists. The two scripts stay separate files with
 # separate crons, as purge-uploads.sh explains for the same reason.
 #
 # WHAT IT DELETES, AND WHAT IT MUST NEVER REACH
@@ -24,7 +26,7 @@
 #   ./purge-log-archives.sh --days 14 /path/to/fastapi-text2sql/logs/archive
 #
 # Cron on the demo server (daily, 04:40, after archive-logs.sh --daily at 04:10):
-#   40 4 * * * sudo /home/debian/docker/fastapi-text2sql-ops/purge-log-archives.sh \
+#   40 4 * * * sudo /home/debian/docker/fastapi-text2sql-ops/purge-log-archives.sh --days 14 \
 #     >> /home/debian/docker/shared_data/fastapi-text2sql/logs/archive-run.log 2>&1
 
 set -euo pipefail
