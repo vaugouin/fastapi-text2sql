@@ -212,15 +212,12 @@ def open_gemini_collection(chroma_client, strsource):
     if dictmeta.get("embedding_model") != GEMINI_EMBEDDING_MODEL or int(dictmeta.get("embedding_dim") or 0) != GEMINI_EMBEDDING_DIM:
         print(f"[startup] {strname}: metadata {dictmeta} does not name {GEMINI_EMBEDDING_MODEL}@{GEMINI_EMBEDDING_DIM}; {strsource} is searched with OpenAI only.", flush=True)
         return None
-    # get(limit=1) and not count(): in Chroma 1.x count() loads the collection's HNSW index into
-    # memory, and doing it for every copy at startup would warm about 2 GB that most requests never
-    # read (pv8 ran out of memory that way on 2026-12-12). get() reads the SQLite side only.
-    try:
-        boolempty = not collection.get(limit=1, include=[])["ids"]
-    except Exception as exc:
-        print(f"[startup] {strname}: read failed ({exc}); {strsource} is searched with OpenAI only.", flush=True)
-        return None
-    if boolempty:
+    # Emptiness is read from the collection's description, which came with get_collection(): its
+    # dimension stays None until a first record is written. Never count() nor get() here: in Chroma
+    # 1.x both load the collection's whole HNSW index, which is never unloaded. get(limit=1) was
+    # believed to read the SQLite side only; on pv8 on 2026-12-26 it had loaded all the copies at
+    # startup, about 2.2 GB of a 15 GB server that most requests never read.
+    if collection.get_model().dimension is None:
         print(f"[startup] {strname} is empty (backfill not run yet); {strsource} is searched with OpenAI only.", flush=True)
         return None
     print(f"[startup] {strname} ready.", flush=True)
