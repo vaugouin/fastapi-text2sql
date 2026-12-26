@@ -19,7 +19,8 @@ the key alone on its line (read -rs OPENAI_API_KEY && export OPENAI_API_KEY):
 The address of the API and its access key come from the .env of the front (--front-env). The OpenAI
 key is read from the environment only, never from that file, and never printed.
 
-The samples asked are those of GET /samples?passing=true, what the public home page lists. Some can
+The samples asked are those of GET /samples?passing=true, what the public home page lists; with
+--set showcase, those of GET /samples?set=showcase, what the voice agent shows. Some can
 stay missing after a run: the API caches neither an empty first page, nor a question under an open
 thumbs down, nor a bare title or name the stronger model had to date, nor an answer that dropped what
 was asked. The script prints the reason of each refusal and the front keeps those questions hidden.
@@ -61,8 +62,8 @@ def text_questions(categories):
 
 
 class Api:
-    def __init__(self, base, headers):
-        self.base, self.headers = base.rstrip("/"), headers
+    def __init__(self, base, headers, sample_set="sample"):
+        self.base, self.headers, self.sample_set = base.rstrip("/"), headers, sample_set
 
     def call(self, path, payload=None, extra=None, timeout=120):
         data = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -81,7 +82,9 @@ class Api:
             return 0, {"error": type(exc).__name__}
 
     def samples(self, language, cached):
-        query = urllib.parse.urlencode({"ui_language": language, "passing": "true", "simulate": "false",
+        # The voice agent's wall lists its set whatever the evaluation state: same list here.
+        passing = "true" if self.sample_set == "sample" else "false"
+        query = urllib.parse.urlencode({"ui_language": language, "set": self.sample_set, "passing": passing, "simulate": "false",
                                         "cached": "true" if cached else "false"})
         status, answer = self.call("/samples?" + query)
         if status != 200:
@@ -155,6 +158,8 @@ def main():
     parser.add_argument("--front-env", default="~/docker/t2s-front/.env")
     parser.add_argument("--api", default="", help="API address (default: the one of the front, seen from the host)")
     parser.add_argument("--lang", choices=("en", "fr", "both"), default="both")
+    parser.add_argument("--set", choices=("sample", "showcase"), default="sample",
+                        help="sample: the web front's home page (default); showcase: the voice agent's wall and tips")
     parser.add_argument("--limit", type=int, default=0, help="at most this many questions per language")
     parser.add_argument("--max-cost", type=float, default=5.0, help="stop once this many dollars are spent (default 5)")
     parser.add_argument("--workers", type=int, default=2, choices=(1, 2, 3, 4), help="questions at a time")
@@ -169,7 +174,7 @@ def main():
     key = os.environ.get("OPENAI_API_KEY", "").strip()
     if args.run and not key:
         sys.exit("--run needs your OpenAI key in the environment variable OPENAI_API_KEY.")
-    api = Api(base, {env["TEXT2SQL_API_KEY_NAME"]: env["TEXT2SQL_API_KEY_VALUE"], "X-T2S-Client": "cache-fill"})
+    api = Api(base, {env["TEXT2SQL_API_KEY_NAME"]: env["TEXT2SQL_API_KEY_VALUE"], "X-T2S-Client": "cache-fill"}, args.set)
 
     skipped = {}
     if args.skip_file and os.path.exists(args.skip_file):
