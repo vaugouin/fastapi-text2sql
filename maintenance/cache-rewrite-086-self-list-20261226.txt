@@ -1,0 +1,18 @@
+-- cache-rewrite-086-self-list.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-26 13:54:04 +0100
+--
++-----------+
+| REWRITTEN |
++-----------+
+|      1076 |
++-----------+
++---------+
+| RETIRED |
++---------+
+|      24 |
++---------+
++---------------+
+| OLD_LIST_LEFT |
++---------------+
+|             0 |
++---------------+
