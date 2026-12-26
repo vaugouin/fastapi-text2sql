@@ -1,0 +1,93 @@
+-- check-empty-cast-label.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-25 22:47:06 +0100
+--
++----------------+-------------+----------------+---------+--------+
+| IS_DOCUMENTARY | EMPTY_LABEL | IS_SELF_CREDIT | CREDITS | MOVIES |
++----------------+-------------+----------------+---------+--------+
+|              0 |           0 |              0 | 2602457 | 336127 |
+|              0 |           0 |              1 |   51291 |  16493 |
+|              0 |           1 |              0 |  614189 | 144317 |
+|              1 |           0 |              0 |   28131 |  14205 |
+|              1 |           0 |              1 |  175739 |  34504 |
+|              1 |           1 |              0 |   22302 |   7915 |
++----------------+-------------+----------------+---------+--------+
++----------+-------------------------------------------+--------------+------------+---------------+-------------+
+| ID_MOVIE | MOVIE_TITLE                               | RELEASE_YEAR | IMDB_VOTES | EMPTY_CREDITS | FIRST_ORDER |
++----------+-------------------------------------------+--------------+------------+---------------+-------------+
+|    68718 | Django Unchained                          |         2012 |    1933404 |             2 |          64 |
+|   490132 | Green Book                                |         2018 |     716449 |             2 |          19 |
+|      583 | Life of Brian                             |         1979 |     437512 |             1 |          15 |
+|    11216 | Cinema Paradiso                           |         1988 |     324119 |             3 |          18 |
+|     5175 | Rush Hour 2                               |         2001 |     267015 |             1 |          38 |
+|      612 | Munich                                    |         2005 |     257730 |             1 |         126 |
+|      783 | Gandhi                                    |         1982 |     247987 |             1 |         150 |
+|   940721 | Godzilla Minus One                        |         2023 |     245913 |            37 |          12 |
+|   855400 | Jai Bhim                                  |         2021 |     237963 |             1 |          26 |
+|  1826536 | Gravity Falls: Weirdmageddon              |         NULL |     189114 |             1 |           2 |
+|   300671 | 13 Hours: The Secret Soldiers of Benghazi |         2016 |     184632 |             1 |          35 |
+|   679844 | Radhe                                     |         2021 |     182376 |             1 |          15 |
+|   152584 | Blue Is the Warmest Color                 |         2013 |     175826 |             4 |          42 |
+|    97370 | Under the Skin                            |         2014 |     175339 |             6 |           1 |
+|   587412 | K.G.F: Chapter 2                          |         2022 |     174832 |             1 |          35 |
++----------+-------------------------------------------+--------------+------------+---------------+-------------+
++----------+------------------------------------------+--------------+------------+----------+---------------+
+| ID_MOVIE | MOVIE_TITLE                              | RELEASE_YEAR | IMDB_VOTES | IS_MOVIE | EMPTY_CREDITS |
++----------+------------------------------------------+--------------+------------+----------+---------------+
+|    16290 | Jackass 3D                               |         2010 |      72183 |        0 |             6 |
+|    65851 | Jackass 3.5                              |         2011 |      25769 |        0 |            14 |
+|   767663 | 72 Hoorain                               |         2023 |      16500 |        0 |             1 |
+|   857800 | Becoming Led Zeppelin                    |         2025 |      10288 |        0 |             1 |
+|   189215 | The Untold History Of The United States  |         2012 |      10215 |        0 |             1 |
+|      292 | Dave Chappelle's Block Party             |         2005 |       9912 |        0 |             1 |
+|    40440 | Led Zeppelin - The Song Remains the Same |         1976 |       9814 |        0 |             1 |
+|   276918 | America: Imagine the World Without Her   |         2014 |       7278 |        0 |             1 |
+|   392820 | Gimme Danger                             |         2016 |       7127 |        0 |             4 |
+|     1358 | A Brief History of Time                  |         1991 |       6315 |        0 |             1 |
+|   385805 | Betting on Zero                          |         2016 |       5924 |        0 |             1 |
+|    26723 | Imagine: John Lennon                     |         1988 |       5473 |        0 |             5 |
+|   482806 | Wormwood                                 |         2017 |       5183 |        0 |             1 |
+|    46105 | American: The Bill Hicks Story           |         2010 |       5110 |        0 |             1 |
+|    18893 | Joe Strummer: The Future Is Unwritten    |         2007 |       4463 |        0 |             6 |
+|   266442 | Iverson                                  |         2014 |       4218 |        0 |             4 |
+|    15260 | Joy Division                             |         2009 |       4160 |        0 |             2 |
+|   201132 | Antarctica: A Year on Ice                |         2013 |       3917 |        0 |             1 |
+|    21754 | Fahrenhype 9/11                          |         2004 |       3711 |        0 |             7 |
+|    50789 | Sympathy for the Devil                   |         1968 |       3582 |        0 |             4 |
+|    30180 | Hype!                                    |         1996 |       3426 |        0 |            10 |
+|   250643 | Alive Inside                             |         2014 |       3396 |        0 |             2 |
+|    54527 | Into Eternity: A Film for the Future     |         2010 |       3149 |        0 |             1 |
+|  1229898 | MoviePass, MovieCrash                    |         2024 |       3122 |        0 |             1 |
+|    18984 | Scratch                                  |         2001 |       3012 |        0 |             7 |
++----------+------------------------------------------+--------------+------------+----------+---------------+
++----------+-----------------------------------------------------------------------+--------------+----------------+-------------------------------------+-------------+-------------------------------------------------+-------------+
+| ID_MOVIE | MOVIE_TITLE                                                           | RELEASE_YEAR | IS_DOCUMENTARY | BACALL                              | BACALL_SELF | BOGART                                          | BOGART_SELF |
++----------+-----------------------------------------------------------------------+--------------+----------------+-------------------------------------+-------------+-------------------------------------------------+-------------+
+|    22584 | To Have and Have Not                                                  |         1945 |              0 | Marie Browning                      |           0 | Harry Morgan                                    |           0 |
+|   256392 | Two Guys from Milwaukee                                               |         1946 |              0 | Self (uncredited)                   |           1 | Self (uncredited)                               |           1 |
+|      910 | The Big Sleep                                                         |         1946 |              0 | Vivian Sternwood Rutledge           |           0 | Philip Marlowe                                  |           0 |
+|    16227 | Dark Passage                                                          |         1947 |              0 | Irene Jansen                        |           0 | Vincent Parry                                   |           0 |
+|    11016 | Key Largo                                                             |         1948 |              0 | Nora Temple                         |           0 | Frank McCloud                                   |           0 |
+|   787326 | The Petrified Forest                                                  |         1955 |              0 | Gabby Maple                         |           0 | Duke Mantee                                     |           0 |
+|   435713 | Pulp Cinema                                                           |         2001 |              0 | Self (archive footage)              |           1 | Self (archive footage)                          |           1 |
+|   293912 | Classic Movie Bloopers: Uncensored                                    |         2013 |              0 | Self (archive footage)              |           1 | Self (archive footage)                          |           1 |
+|   511860 | Breakdowns of 1944                                                    |         1944 |              1 | Self                                |           1 | Self                                            |           1 |
+|   280405 | Blow-Ups of 1946                                                      |         1946 |              1 | Self                                |           1 | Self                                            |           1 |
+|   511862 | Breakdowns of 1949                                                    |         1949 |              1 | Self                                |           1 | Self                                            |           1 |
+|    34848 | The Hollywood Ten                                                     |         1950 |              1 | Self (archive footage) (uncredited) |           1 |                                                 |           0 |
+|   924917 | Hollywood: The Fabulous Era                                           |         1962 |              1 |                                     |           0 |                                                 |           0 |
+|   150392 | The Men Who Made the Movies: Howard Hawks                             |         1973 |              1 | Self (archive footage)              |           1 | Self (archive footage)                          |           1 |
+|   188991 | Hollywood Out-takes and Rare Footage                                  |         1983 |              1 | Self (archive footage) (uncredited) |           1 | Self (archive footage) (uncredited)             |           1 |
+|   191600 | John Huston: The Man, the Movies, the Maverick                        |         1988 |              1 | Self                                |           1 | Self (archive footage)                          |           1 |
+|   324809 | Bacall on Bogart                                                      |         1988 |              1 | Self                                |           1 | Self (archive footage)                          |           1 |
+|   142671 | You Must Remember This: A Tribute to 'Casablanca'                     |         1992 |              1 | Narrator                            |           0 | Self (archive footage)                          |           1 |
+|   889379 | Bogart: Here's Looking at You, Kid                                    |         1997 |              1 | Self                                |           1 | Self (archive footage)                          |           1 |
+|   255346 | Bogart: The Untold Story                                              |         1997 |              1 | Self                                |           1 | Self (archive footage)                          |           1 |
+|   995894 | Sports on the Silver Screen                                           |         1997 |              1 | Self (archive footage)              |           1 | Self (archive footage)                          |           1 |
+|   324241 | Discovering Treasure: The Story of 'The Treasure of the Sierra Madre' |         2003 |              1 | Various Roles (archive footage)     |           1 | Fred C. Dobbs / Various Roles (archive footage) |           1 |
+|   798446 | Hold Your Breath and Cross Your Fingers: The Story of 'Dark Passage'  |         2003 |              1 | Self (archive footage)              |           1 | Self (archive footage)                          |           1 |
+|   589590 | A Love Story: The Story of 'To Have and Have Not'                     |         2003 |              1 | Self (archive footage)              |           1 | Self (archive footage)                          |           1 |
+|   135330 | Embracing Chaos: Making The African Queen                             |         2010 |              1 | Self (archive footage)              |           1 | Self / Charlie Allnut (archive footage)         |           1 |
+|    76142 | Cameraman: The Life and Work of Jack Cardiff                          |         2010 |              1 | Self – Interviewee                  |           1 | Self (archive footage)                          |           1 |
+|  1297453 | Bogart: Life Comes in Flashes                                         |         2024 |              1 | Self (archive footage)              |           1 | Self (archive footage)                          |           1 |
+|  1410509 | Gene Kelly: An American in Hollywood                                  |         2025 |              1 | Self (archive footage)              |           1 | Self (archive footage)                          |           1 |
++----------+-----------------------------------------------------------------------+--------------+----------------+-------------------------------------+-------------+-------------------------------------------------+-------------+
