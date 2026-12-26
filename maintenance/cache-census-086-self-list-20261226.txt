@@ -1,0 +1,481 @@
+-- cache-census-086-self-list.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-26 13:27:37 +0100
+--
++---------------+-------------+--------------+------------+------------+---------------------+---------------------+
+| IS_ANONYMIZED | READS_MOVIE | READS_SERIES | HAS_COLUMN | CACHE_ROWS | FIRST_UPDATE        | LAST_UPDATE         |
++---------------+-------------+--------------+------------+------------+---------------------+---------------------+
+|             0 |           1 |            0 |          0 |        539 | 2026-11-30 16:04:58 | 2026-12-26 13:23:08 |
+|             0 |           1 |            1 |          0 |         12 | 2026-11-30 17:29:27 | 2026-12-23 18:00:33 |
+|             1 |           1 |            0 |          0 |        537 | 2026-11-30 16:04:58 | 2026-12-23 22:05:24 |
+|             1 |           1 |            1 |          0 |         12 | 2026-11-30 17:29:27 | 2026-12-23 18:00:33 |
++---------------+-------------+--------------+------------+------------+---------------------+---------------------+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------+------------+
+| FORM                                                                                                                                                                                                                                                                                                                                                                                             | READS_SERIES | CACHE_ROWS |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------+------------+
+| CAST_CHARACTER NOT IN ('Self', 'Himself', 'Herself', '(archive footage)', 'Self (archive footage)', 'Self (archive footage) (uncredited)', 'Self (uncredited)')                                                                                                                                                                                                                                  |            0 |        759 |
+| CAST_CHARACTER NOT IN ('Self', 'Himself', 'Herself', '(archive footage)', 'Self (archive footage)', 'Self (archive footage) (uncredited)', 'Self (uncredited)', 'Host', 'Presenter')                                                                                                                                                                                                             |            0 |        315 |
+| CAST_CHARACTER NOT IN ('Self', 'Himself', 'Herself', '(archive footage)', 'Self (archive footage)', 'Self (archive footage) (uncredited)', 'Self (uncredited)', 'Host', 'Presenter')                                                                                                                                                                                                             |            1 |         18 |
+| CAST_CHARACTER NOT IN ('Self', 'Himself', 'Herself', '(archive footage)', 'Self (archive footage)', 'Self (archive footage) (uncredited)', 'Self (uncredited)')                                                                                                                                                                                                                                  |            1 |          6 |
+| CAST_CHARACTER NOT IN ('Self', 'Himself', 'Herself', '(archive footage)', 'Self (archive footage)', 'Self (archive footage) (uncredited)', 'Self (uncredited)', 'archive footage', '(archive footage) (uncredited)', 'Himself (archive footage)', 'Herself (archive footage)', 'Himself (archive footage) (uncredited)', 'Self (archive footage, uncredited)', 'Self (voice) (archive footage)') |            0 |          2 |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------+------------+
++--------+------+------+--------+------------+----------------+---------------------------------------------------------------------------------------------------------------------+
+| ID_ROW | ANON | UI   | SERIES | UPDATED    | REQUEST_SOURCE | QUESTION                                                                                                            |
++--------+------+------+--------+------------+----------------+---------------------------------------------------------------------------------------------------------------------+
+|  34826 |    0 | en   |      0 | 2026-11-30 | NULL           | Which films feature both Robert De Niro and Al Pacino?                                                              |
+|  34827 |    1 | en   |      0 | 2026-11-30 | NULL           | Which films feature both {{Person_name1}} and {{Person_name2}}?                                                     |
+|  34830 |    0 | en   |      0 | 2026-11-30 | NULL           | What character did Harrison Ford play in Star Wars?                                                                 |
+|  34831 |    1 | en   |      0 | 2026-11-30 | NULL           | What character did {{Person_name1}} play in {{Collection_name1}}?                                                   |
+|  34832 |    0 | en   |      0 | 2026-11-30 | NULL           | Which movies are starring Lauren Bacall and Humphrey Bogart?                                                        |
+|  34833 |    1 | en   |      0 | 2026-11-30 | NULL           | Which movies are starring {{Person_name1}} and {{Person_name2}}?                                                    |
+|  34834 |    0 | en   |      0 | 2026-11-30 | NULL           | List movies directed by Sergio Leone and starring Clint Eastwood                                                    |
+|  34835 |    1 | en   |      0 | 2026-11-30 | NULL           | List movies directed by {{Person_name1}} and starring {{Person_name2}}                                              |
+|  34848 |    0 | en   |      0 | 2026-11-30 | NULL           | Who are the actors of the movie le bonheur by Agnès varda?                                                          |
+|  34849 |    1 | en   |      0 | 2026-11-30 | NULL           | Who are the actors of the movie {{Movie_title1}} by {{Person_name1}}?                                               |
+|  34908 |    0 | en   |      0 | 2026-11-30 | NULL           | Display French posters of movies starring Louis de Funès                                                            |
+|  34909 |    1 | en   |      0 | 2026-11-30 | NULL           | Display French posters of movies starring {{Person_name1}}                                                          |
+|  34910 |    0 | en   |      0 | 2026-11-30 | NULL           | Display Russian posters of movies starring Louis de Funès                                                           |
+|  34911 |    1 | en   |      0 | 2026-11-30 | NULL           | Display Russian posters of movies starring {{Person_name1}}                                                         |
+|  34953 |    0 | en   |      0 | 2026-11-30 | NULL           | List all videos about movies starring Humphrey Bogart                                                               |
+|  34954 |    1 | en   |      0 | 2026-11-30 | NULL           | List all videos about movies starring {{Person_name1}}                                                              |
+|  34977 |    0 | en   |      0 | 2026-11-30 | NULL           | Films with Humphrey Bogart and Lauren Bacall                                                                        |
+|  34978 |    1 | en   |      0 | 2026-11-30 | NULL           | Films with {{Person_name1}} and {{Person_name2}}                                                                    |
+|  34983 |    0 | en   |      0 | 2026-11-30 | NULL           | Films with Clint Eastwood directed by Sergio Leone                                                                  |
+|  34984 |    1 | en   |      0 | 2026-11-30 | NULL           | Films with {{Person_name1}} directed by {{Person_name2}}                                                            |
+|  34996 |    0 | en   |      0 | 2026-11-30 | NULL           | films with John Travolta                                                                                            |
+|  34997 |    1 | en   |      0 | 2026-11-30 | NULL           | films with {{Person_name1}}                                                                                         |
+|  35028 |    0 | en   |      0 | 2026-11-30 | NULL           | Which movies starring Audrey Hepburn were released before 1965?                                                     |
+|  35029 |    1 | en   |      0 | 2026-11-30 | NULL           | Which movies starring {{Person_name1}} were released before 1965?                                                   |
+|  35058 |    0 | en   |      0 | 2026-11-30 | NULL           | Character name for Harrison Ford in the Star Wars movie                                                             |
+|  35059 |    1 | en   |      0 | 2026-11-30 | NULL           | Character name for {{Person_name1}} in the {{Collection_name1}} movie                                               |
+|  35072 |    0 | en   |      0 | 2026-11-30 | NULL           | What is the name of Carrie Fisher's character in the movie Star Wars?                                               |
+|  35073 |    1 | en   |      0 | 2026-11-30 | NULL           | What is the name of {{Person_name1}}'s character in the movie {{Movie_title1}}?                                     |
+|  35097 |    0 | en   |      0 | 2026-11-30 | NULL           | Actors of The Big Sleep movie shot in the 40s                                                                       |
+|  35098 |    1 | en   |      0 | 2026-11-30 | NULL           | Actors of {{Movie_title1}} movie shot in the 40s                                                                    |
+|  35103 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie fort Apache with john Wayne                                                                                   |
+|  35104 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  35105 |    0 | en   |      0 | 2026-11-30 | NULL           | List all movies with David Bowie                                                                                    |
+|  35106 |    1 | en   |      0 | 2026-11-30 | NULL           | List all movies with {{Person_name1}}                                                                               |
+|  35113 |    0 | en   |      0 | 2026-11-30 | NULL           | How are the actors of The Big Lebowski movie?                                                                       |
+|  35114 |    1 | en   |      0 | 2026-11-30 | NULL           | How are the actors of {{Movie_title1}} movie?                                                                       |
+|  35130 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Fantomas with Louis de Funès                                                                                  |
+|  35131 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  35166 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie with stan laurel and oliver hardy                                                                             |
+|  35167 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie with {{Person_name1}} and {{Person_name2}}                                                                    |
+|  35168 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie with john cassavetes and gena rowlands                                                                        |
+|  35169 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie with {{Person_name1}} and {{Person_name2}}                                                                    |
+|  35170 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie with bourvil and louis de funes                                                                               |
+|  35171 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie with {{Person_name1}} and {{Person_name2}}                                                                    |
+|  35172 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie taxi driver with robert de niro                                                                               |
+|  35173 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  35174 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies directed by martin scorcese with leonardo di caprio                                                          |
+|  35175 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies directed by {{Person_name1}} with {{Person_name2}}                                                           |
+|  35244 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies directed by martin scorcese with joe pesci                                                                   |
+|  35245 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies directed by {{Person_name1}} with {{Person_name2}}                                                           |
+|  35246 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies directed by christopher nolan with christian bale                                                            |
+|  35247 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies directed by {{Person_name1}} with {{Person_name2}}                                                           |
+|  35248 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies directed by federico fellini with marcello mastroianni                                                       |
+|  35249 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies directed by {{Person_name1}} with {{Person_name2}}                                                           |
+|  35258 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with james Stewart                                                                                           |
+|  35259 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}}                                                                                        |
+|  35260 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with John Wayne                                                                                              |
+|  35261 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}}                                                                                        |
+|  35262 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with anthony perkins                                                                                         |
+|  35263 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}}                                                                                        |
+|  35264 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with john voigt                                                                                              |
+|  35265 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}}                                                                                        |
+|  35338 |    0 | en   |      0 | 2026-11-30 | NULL           | Display Spanish posters of movies starring Louis de Funès                                                           |
+|  35339 |    1 | en   |      0 | 2026-11-30 | NULL           | Display Spanish posters of movies starring {{Person_name1}}                                                         |
+|  35386 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with Antonio Banderas and Melanie Griffith                                                                   |
+|  35387 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}} and {{Person_name2}}                                                                   |
+|  35498 |    0 | en   |      0 | 2026-11-30 | NULL           | What are the most recent movies with omar sy?                                                                       |
+|  35499 |    1 | en   |      0 | 2026-11-30 | NULL           | What are the most recent movies with {{Person_name1}}?                                                              |
+|  35523 |    0 | en   |      0 | 2026-11-30 | NULL           | List movies starring stan laurel and oliver hardy                                                                   |
+|  35524 |    1 | en   |      0 | 2026-11-30 | NULL           | List movies starring {{Person_name1}} and {{Person_name2}}                                                          |
+|  35525 |    0 | en   |      0 | 2026-11-30 | NULL           | List movies starring humphrey bogard and lauren bacall                                                              |
+|  35526 |    1 | en   |      0 | 2026-11-30 | NULL           | List movies starring {{Person_name1}} and {{Person_name2}}                                                          |
+|  35527 |    0 | en   |      0 | 2026-11-30 | NULL           | What are the movies starring marion cotillard and guillaume canet?                                                  |
+|  35528 |    1 | en   |      0 | 2026-11-30 | NULL           | What are the movies starring {{Person_name1}} and {{Person_name2}}?                                                 |
+|  35535 |    0 | en   |      0 | 2026-11-30 | NULL           | Give me all the movies with dwayne jonson                                                                           |
+|  35536 |    1 | en   |      0 | 2026-11-30 | NULL           | Give me all the movies with {{Person_name1}}                                                                        |
+|  35537 |    0 | en   |      0 | 2026-11-30 | NULL           | What are the movies with dwayne jonson?                                                                             |
+|  35538 |    1 | en   |      0 | 2026-11-30 | NULL           | What are the movies with {{Person_name1}}?                                                                          |
+|  35561 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with Edward g Robinson                                                                                       |
+|  35562 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}}                                                                                        |
+|  35563 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies starring Sharon Tate                                                                                         |
+|  35564 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies starring {{Person_name1}}                                                                                    |
+|  35587 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with Hanna Schygulla                                                                                         |
+|  35588 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}}                                                                                        |
+|  35651 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with Laura Antonelli                                                                                         |
+|  35652 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}}                                                                                        |
+|  35789 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with orson Welles and Rita Hayworth                                                                          |
+|  35790 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}} and {{Person_name2}}                                                                   |
+|  35803 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with Michel piccoli, Yves Montand and Catherine allégret                                                     |
+|  35804 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}}, {{Person_name2}} and {{Person_name3}}                                                 |
+|  35807 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie with Michele pfeiffer and al Pacino                                                                           |
+|  35808 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie with {{Person_name1}} and {{Person_name2}}                                                                    |
+|  35809 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie with sydne Rome and Alain Delon                                                                               |
+|  35810 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie with {{Person_name1}} and {{Person_name2}}                                                                    |
+|  35861 |    0 | en   |      0 | 2026-11-30 | NULL           | Comédienne qui joue dans les films suivants : 
+- Le mépris 
+- Et dieu créa la femme                               |
+|  35862 |    1 | en   |      0 | 2026-11-30 | NULL           | Comédienne qui joue dans les films suivants : 
+- {{Movie_title1}} 
+- {{Movie_title2}}                             |
+|  35865 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with Steve coogan                                                                                            |
+|  35866 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}}                                                                                        |
+|  35869 |    0 | en   |      0 | 2026-11-30 | NULL           | List movies starring:
+- Humphrey Bogart
+- Lauren Bacall                                                           |
+|  35870 |    1 | en   |      0 | 2026-11-30 | NULL           | List movies starring:
+- {{Person_name1}}
+- {{Person_name2}}                                                         |
+|  35882 |    0 | en   |      0 | 2026-11-30 | NULL           | Criterion collection movies starring max Von sydow                                                                  |
+|  35883 |    1 | en   |      0 | 2026-11-30 | NULL           | {{Collection_name1}} movies starring {{Person_name1}}                                                               |
+|  35898 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies with John Travolta acting as the bad guy                                                                     |
+|  35899 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies with {{Person_name1}} acting as the bad guy                                                                  |
+|  35900 |    0 | en   |      0 | 2026-11-30 | NULL           | Quelle actrice a joué à la fois dans les films suivants : 
+- Le mépris 
+- Et dieu... créa la femme                |
+|  35901 |    1 | en   |      0 | 2026-11-30 | NULL           | Quelle actrice a joué à la fois dans les films suivants : 
+- {{Movie_title1}} 
+- {{Movie_title2}}                 |
+|  35902 |    0 | en   |      0 | 2026-11-30 | NULL           | What are the movies of the Samurai trilogy starring Toshiro Mifune?                                                 |
+|  35903 |    1 | en   |      0 | 2026-11-30 | NULL           | What are the movies of the {{Collection_name1}} starring {{Person_name1}}?                                          |
+|  35904 |    0 | en   |      0 | 2026-11-30 | NULL           | Movies in the Samurai trilogy with Toshiro Mifune                                                                   |
+|  35905 |    1 | en   |      0 | 2026-11-30 | NULL           | Movies in the {{Collection_name1}} with {{Person_name1}}                                                            |
+|  35908 |    0 | en   |      0 | 2026-11-30 | NULL           | Which actor is playing in both movies: 
+- The Big Lebowski 
+- Tron                                                |
+|  35909 |    1 | en   |      0 | 2026-11-30 | NULL           | Which actor is playing in both movies: 
+- {{Movie_title1}} 
+- {{Movie_title2}}                                      |
+|  35910 |    0 | en   |      0 | 2026-11-30 | NULL           | Which actors are playing in both movies: 
+- La grande vadrouille
+- Le corniaud                                    |
+|  35911 |    1 | en   |      0 | 2026-11-30 | NULL           | Which actors are playing in both movies: 
+- {{Movie_title1}}
+- {{Movie_title2}}                                   |
+|  35946 |    0 | en   |      0 | 2026-11-30 | NULL           | Actors from the film The Big Sleep directed by Howard Hawks                                                         |
+|  35947 |    1 | en   |      0 | 2026-11-30 | NULL           | Actors from the film {{Movie_title1}} directed by {{Person_name1}}                                                  |
+|  36010 |    0 | en   |      0 | 2026-11-30 | NULL           | Which Criterion Collection movies stars Marlon Brando?                                                              |
+|  36011 |    1 | en   |      0 | 2026-11-30 | NULL           | Which {{Collection_name1}} movies stars {{Person_name1}}?                                                           |
+|  36213 |    0 | en   |      0 | 2026-11-30 | NULL           | List movies starring Mel Blanc                                                                                      |
+|  36214 |    1 | en   |      0 | 2026-11-30 | NULL           | List movies starring {{Person_name1}}                                                                               |
+|  36228 |    0 | en   |      0 | 2026-11-30 | NULL           | What was the age of Joan Crawford when she starred in Sudden Fear?                                                  |
+|  36229 |    1 | en   |      0 | 2026-11-30 | NULL           | What was the age of {{Person_name1}} when she starred in {{Movie_title1}}?                                          |
+|  36378 |    0 | en   |      0 | 2026-11-30 | NULL           | Who both directed and acted in the movie Pulp Fiction?                                                              |
+|  36379 |    1 | en   |      0 | 2026-11-30 | NULL           | Who both directed and acted in the movie {{Movie_title1}}?                                                          |
+|  36400 |    0 | en   |      0 | 2026-11-30 | NULL           | List movies directed by Clint Eastwood where he has also a part                                                     |
+|  36401 |    1 | en   |      0 | 2026-11-30 | NULL           | List movies directed by {{Person_name1}} where he has also a part                                                   |
+|  36446 |    0 | en   |      0 | 2026-11-30 | NULL           | The actors Wes Anderson cast most often                                                                             |
+|  36447 |    1 | en   |      0 | 2026-11-30 | NULL           | The actors {{Person_name1}} cast most often                                                                         |
+|  36537 |    0 | en   |      1 | 2026-11-30 | NULL           | Which actors appeared in the most James Bond films? Top 10                                                          |
+|  36538 |    1 | en   |      1 | 2026-11-30 | NULL           | Which actors appeared in the most {{Collection_name1}}? Top 10                                                      |
+|  36688 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Raid with Dany Boon                                                                                           |
+|  36689 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36690 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Ch'tis with Dany Boon                                                                                         |
+|  36691 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36692 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Asterix with Dany Boon                                                                                        |
+|  36693 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36694 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Rings with Viggo Mortensen                                                                                    |
+|  36695 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36696 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Taxi with Samy Naceri                                                                                         |
+|  36697 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36708 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Notting Hill with Grant                                                                                       |
+|  36709 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36710 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Taxi Driver with Foster                                                                                       |
+|  36711 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36712 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Gladiator with Phoenix                                                                                        |
+|  36713 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36714 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie The Visitors with Clavier                                                                                     |
+|  36715 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36716 |    0 | en   |      0 | 2026-11-30 | NULL           | Movie Pulp Fiction with Jackson                                                                                     |
+|  36717 |    1 | en   |      0 | 2026-11-30 | NULL           | Movie {{Movie_title1}} with {{Person_name1}}                                                                        |
+|  36822 |    0 | en   |      0 | 2026-11-30 | NULL           | Who has acted in more films, Robert De Niro or Al Pacino?                                                           |
+|  36823 |    1 | en   |      0 | 2026-11-30 | NULL           | Who has acted in more films, {{Person_name1}} or {{Person_name2}}?                                                  |
+|  36854 |    0 | en   |      0 | 2026-11-30 | NULL           | Was Toshiro Mifune in Yojimbo?                                                                                      |
+|  36855 |    1 | en   |      0 | 2026-11-30 | NULL           | Was {{Person_name1}} in {{Movie_title1}}?                                                                           |
+|  36884 |    0 | en   |      0 | 2026-11-30 | NULL           | What is the gender split of the cast of Oppenheimer?                                                                |
+|  36885 |    1 | en   |      0 | 2026-11-30 | NULL           | What is the gender split of the cast of {{Movie_title1}}?                                                           |
+|  36886 |    0 | en   |      0 | 2026-11-30 | NULL           | What is the gender split of the cast of Barbie (2023)?                                                              |
+|  36887 |    1 | en   |      0 | 2026-11-30 | NULL           | What is the gender split of the cast of {{Movie_title1}} ({{Release_year1}})?                                       |
+|  36900 |    0 | en   |      0 | 2026-11-30 | NULL           | What is the gender split of the cast of Little Women (2019)?                                                        |
+|  36901 |    1 | en   |      0 | 2026-11-30 | NULL           | What is the gender split of the cast of {{Movie_title1}} ({{Release_year1}})?                                       |
+|  36994 |    0 | en   |      0 | 2026-11-30 | NULL           | Graph with the proportion of male/female actors in the Barbie movie                                                 |
+|  36995 |    1 | en   |      0 | 2026-11-30 | NULL           | Graph with the proportion of male/female actors in the {{Movie_title1}} movie                                       |
+|  37064 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels films mettent en vedette à la fois Robert De Niro et Al Pacino ?                                              |
+|  37065 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels films mettent en vedette à la fois {{Person_name1}} et {{Person_name2}} ?                                     |
+|  37068 |    0 | fr   |      1 | 2026-11-30 | NULL           | Quel personnage Harrison Ford a-t-il joué dans Star Wars ?                                                          |
+|  37069 |    1 | fr   |      1 | 2026-11-30 | NULL           | Quel personnage {{Person_name1}} a-t-il joué dans {{Collection_name1}} ?                                            |
+|  37070 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels films mettent en vedette Lauren Bacall et Humphrey Bogart ?                                                   |
+|  37071 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels films mettent en vedette {{Person_name1}} et {{Person_name2}} ?                                               |
+|  37072 |    0 | fr   |      0 | 2026-11-30 | NULL           | Listez les films réalisés par Sergio Leone et mettant en vedette Clint Eastwood.                                    |
+|  37073 |    1 | fr   |      0 | 2026-11-30 | NULL           | Listez les films réalisés par {{Person_name1}} et mettant en vedette {{Person_name2}}.                              |
+|  37086 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les acteurs du film Le Bonheur d'Agnès Varda ?                                                           |
+|  37087 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les acteurs du film {{Movie_title1}} d'{{Person_name1}} ?                                                |
+|  37144 |    0 | fr   |      0 | 2026-11-30 | NULL           | Afficher des affiches françaises de films avec Louis de Funès                                                       |
+|  37145 |    1 | fr   |      0 | 2026-11-30 | NULL           | Afficher des affiches françaises de films avec {{Person_name1}}                                                     |
+|  37146 |    0 | fr   |      0 | 2026-11-30 | NULL           | Afficher des affiches russes de films avec Louis de Funès                                                           |
+|  37147 |    1 | fr   |      0 | 2026-11-30 | NULL           | Afficher des affiches russes de films avec {{Person_name1}}                                                         |
+|  37190 |    0 | fr   |      0 | 2026-11-30 | NULL           | Répertoriez toutes les vidéos sur les films avec Humphrey Bogart.                                                   |
+|  37191 |    1 | fr   |      0 | 2026-11-30 | NULL           | Répertoriez toutes les vidéos sur les films avec {{Person_name1}}.                                                  |
+|  37214 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Humphrey Bogart et Lauren Bacall                                                                         |
+|  37215 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}} et {{Person_name2}}                                                                     |
+|  37220 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Clint Eastwood réalisés par Sergio Leone                                                                 |
+|  37221 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}} réalisés par {{Person_name2}}                                                           |
+|  37233 |    0 | fr   |      0 | 2026-11-30 | NULL           | films avec John Travolta                                                                                            |
+|  37234 |    1 | fr   |      0 | 2026-11-30 | NULL           | films avec {{Person_name1}}                                                                                         |
+|  37265 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels films avec Audrey Hepburn sont sortis avant 1965 ?                                                            |
+|  37266 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels films avec {{Person_name1}} sont sortis avant 1965 ?                                                          |
+|  37292 |    0 | fr   |      0 | 2026-11-30 | NULL           | Nom du personnage de Harrison Ford dans le film Star Wars                                                           |
+|  37293 |    1 | fr   |      0 | 2026-11-30 | NULL           | Nom du personnage de {{Person_name1}} dans le film {{Movie_title1}}                                                 |
+|  37306 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quel est le nom du personnage joué par Carrie Fisher dans le film Star Wars ?                                       |
+|  37307 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quel est le nom du personnage joué par {{Person_name1}} dans le film {{Movie_title1}} ?                             |
+|  37332 |    0 | fr   |      0 | 2026-11-30 | NULL           | Acteurs du film Le Grand Sommeil réalisé dans les années 40                                                         |
+|  37333 |    1 | fr   |      0 | 2026-11-30 | NULL           | Acteurs du film {{Movie_title1}} réalisé dans les années 40                                                         |
+|  37338 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Fort Apache avec John Wayne                                                                                    |
+|  37339 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  37340 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels sont tous les films avec David Bowie ?                                                                        |
+|  37341 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels sont tous les films avec {{Person_name1}} ?                                                                   |
+|  37348 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les acteurs du film The Big Lebowski ?                                                                   |
+|  37349 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les acteurs du film {{Movie_title1}} ?                                                                   |
+|  37363 |    0 | fr   |      0 | 2026-11-30 | NULL           | Le film Fantomas avec Louis de Funès                                                                                |
+|  37364 |    1 | fr   |      0 | 2026-11-30 | NULL           | Le film {{Movie_title1}} avec {{Person_name1}}                                                                      |
+|  37398 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film avec Stan Laurel et Oliver Hardy                                                                               |
+|  37399 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film avec {{Person_name1}} et {{Person_name2}}                                                                      |
+|  37400 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film avec John Cassavetes et Gena Rowlands                                                                          |
+|  37401 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film avec {{Person_name1}} et {{Person_name2}}                                                                      |
+|  37402 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film avec Bourvil et Louis de Funès                                                                                 |
+|  37403 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film avec {{Person_name1}} et {{Person_name2}}                                                                      |
+|  37404 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film taxi driver avec robert de niro                                                                                |
+|  37405 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  37406 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film réalisés par martin scorcese avec leonardo di caprio                                                           |
+|  37407 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film réalisés par {{Person_name1}} avec {{Person_name2}}                                                            |
+|  37475 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film réalisés par martin scorcese avec joe pesci                                                                    |
+|  37476 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film réalisés par {{Person_name1}} avec {{Person_name2}}                                                            |
+|  37477 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films réalisés par christopher nolan avec christian bale                                                            |
+|  37478 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films réalisés par {{Person_name1}} avec {{Person_name2}}                                                           |
+|  37479 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films réalisés par federico fellini avec marcello mastroianni                                                       |
+|  37480 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films réalisés par {{Person_name1}} avec {{Person_name2}}                                                           |
+|  37489 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec James Stewart                                                                                            |
+|  37490 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}}                                                                                         |
+|  37491 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec John Wayne                                                                                               |
+|  37492 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}}                                                                                         |
+|  37493 |    0 | fr   |      0 | 2026-11-30 | NULL           | Des films avec Anthony Perkins                                                                                      |
+|  37494 |    1 | fr   |      0 | 2026-11-30 | NULL           | Des films avec {{Person_name1}}                                                                                     |
+|  37495 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Jon Voight                                                                                               |
+|  37496 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}}                                                                                         |
+|  37569 |    0 | fr   |      0 | 2026-11-30 | NULL           | Afficher des affiches espagnoles de films avec Louis de Funès                                                       |
+|  37570 |    1 | fr   |      0 | 2026-11-30 | NULL           | Afficher des affiches espagnoles de films avec {{Person_name1}}                                                     |
+|  37621 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Antonio Banderas et Melanie Griffith                                                                     |
+|  37622 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}} et {{Person_name2}}                                                                     |
+|  37759 |    0 | fr   |      0 | 2026-11-30 | NULL           | Liste des films avec Stan Laurel et Oliver Hardy                                                                    |
+|  37760 |    1 | fr   |      0 | 2026-11-30 | NULL           | Liste des films avec {{Person_name1}} et {{Person_name2}}                                                           |
+|  37761 |    0 | fr   |      0 | 2026-11-30 | NULL           | Listez les films avec Humphrey Bogart et Lauren Bacall.                                                             |
+|  37762 |    1 | fr   |      0 | 2026-11-30 | NULL           | Listez les films avec {{Person_name1}} et {{Person_name2}}.                                                         |
+|  37763 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les films avec Marion Cotillard et Guillaume Canet ?                                                     |
+|  37764 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les films avec {{Person_name1}} et {{Person_name2}} ?                                                    |
+|  37771 |    0 | fr   |      0 | 2026-11-30 | NULL           | Donne-moi tous les films avec Dwayne Johnson.                                                                       |
+|  37772 |    1 | fr   |      0 | 2026-11-30 | NULL           | Donne-moi tous les films avec {{Person_name1}}.                                                                     |
+|  37773 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les films avec Dwayne Johnson ?                                                                          |
+|  37774 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les films avec {{Person_name1}} ?                                                                        |
+|  37797 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Edward G. Robinson                                                                                       |
+|  37798 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}}                                                                                         |
+|  37799 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Sharon Tate                                                                                              |
+|  37800 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}}                                                                                         |
+|  37823 |    0 | fr   |      0 | 2026-11-30 | NULL           | Des films avec Hanna Schygulla                                                                                      |
+|  37824 |    1 | fr   |      0 | 2026-11-30 | NULL           | Des films avec {{Person_name1}}                                                                                     |
+|  37887 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Laura Antonelli                                                                                          |
+|  37888 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}}                                                                                         |
+|  38026 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Orson Welles et Rita Hayworth                                                                            |
+|  38027 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}} et {{Person_name2}}                                                                     |
+|  38040 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Michel Piccoli, Yves Montand et Catherine Allégret                                                       |
+|  38041 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}}, {{Person_name2}} et {{Person_name3}}                                                   |
+|  38044 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film avec Michelle Pfeiffer et Al Pacino                                                                            |
+|  38045 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film avec {{Person_name1}} et {{Person_name2}}                                                                      |
+|  38046 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film avec Sydne Rome et Alain Delon                                                                                 |
+|  38047 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film avec {{Person_name1}} et {{Person_name2}}                                                                      |
+|  38098 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec Steve Coogan                                                                                             |
+|  38099 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}}                                                                                         |
+|  38102 |    0 | fr   |      0 | 2026-11-30 | NULL           | Liste des films avec :
+- Humphrey Bogart
+- Lauren Bacall                                                          |
+|  38103 |    1 | fr   |      0 | 2026-11-30 | NULL           | Liste des films avec :
+- {{Person_name1}}
+- {{Person_name2}}                                                      |
+|  38115 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films de la collection Criterion avec Max von Sydow                                                                 |
+|  38116 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films de la {{Collection_name1}} avec {{Person_name1}}                                                              |
+|  38131 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films avec John Travolta jouant le méchant                                                                          |
+|  38132 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films avec {{Person_name1}} jouant le méchant                                                                       |
+|  38133 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quelle actrice a joué à la fois dans les films suivants : 
+- Le mépris 
+- Et Dieu... créa la femme                  |
+|  38134 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quelle actrice a joué à la fois dans les films suivants : 
+- {{Movie_title1}} 
+- {{Movie_title2}}                   |
+|  38135 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les films de la trilogie Samurai avec Toshiro Mifune ?                                                   |
+|  38136 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels sont les films de la {{Collection_name1}} avec {{Person_name1}} ?                                             |
+|  38137 |    0 | fr   |      0 | 2026-11-30 | NULL           | Films de la trilogie Samurai avec Toshiro Mifune                                                                    |
+|  38138 |    1 | fr   |      0 | 2026-11-30 | NULL           | Films de la {{Collection_name1}} avec {{Person_name1}}                                                              |
+|  38141 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quel acteur joue dans les deux films : 
+- The Big Lebowski 
+- Tron                                                  |
+|  38142 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quel acteur joue dans les deux films : 
+- {{Movie_title1}} 
+- {{Movie_title2}}                                      |
+|  38143 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels acteurs jouent dans les deux films : 
+- La grande vadrouille
+- Le corniaud                                    |
+|  38144 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels acteurs jouent dans les deux films : 
+- {{Movie_title1}}
+- {{Movie_title2}}                                   |
+|  38179 |    0 | fr   |      0 | 2026-11-30 | NULL           | Acteurs du film Le Grand Sommeil réalisé par Howard Hawks                                                           |
+|  38180 |    1 | fr   |      0 | 2026-11-30 | NULL           | Acteurs du film {{Movie_title1}} réalisé par {{Person_name1}}                                                       |
+|  38247 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quels films de la collection Criterion mettent en vedette Marlon Brando ?                                           |
+|  38248 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quels films de la {{Collection_name1}} mettent en vedette {{Person_name1}} ?                                        |
+|  38438 |    0 | fr   |      0 | 2026-11-30 | NULL           | Répertorier les films avec Mel Blanc                                                                                |
+|  38439 |    1 | fr   |      0 | 2026-11-30 | NULL           | Répertorier les films avec {{Person_name1}}                                                                         |
+|  38455 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quel âge avait Joan Crawford lorsqu'elle a joué dans Sudden Fear ?                                                  |
+|  38456 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quel âge avait {{Person_name1}} lorsqu'elle a joué dans {{Movie_title1}} ?                                          |
+|  38604 |    0 | fr   |      0 | 2026-11-30 | NULL           | Qui a à la fois réalisé et joué dans le film Pulp Fiction ?                                                         |
+|  38605 |    1 | fr   |      0 | 2026-11-30 | NULL           | Qui a à la fois réalisé et joué dans le film {{Movie_title1}} ?                                                     |
+|  38626 |    0 | fr   |      0 | 2026-11-30 | NULL           | Liste les films réalisés par Clint Eastwood dans lesquels il interprète égalent un rôle                             |
+|  38627 |    1 | fr   |      0 | 2026-11-30 | NULL           | Liste les films réalisés par {{Person_name1}} dans lesquels il interprète égalent un rôle                           |
+|  38673 |    0 | fr   |      0 | 2026-11-30 | NULL           | Les acteurs que Wes Anderson a le plus souvent choisis pour ses films                                               |
+|  38674 |    1 | fr   |      0 | 2026-11-30 | NULL           | Les acteurs que {{Person_name1}} a le plus souvent choisis pour ses films                                           |
+|  38764 |    0 | fr   |      1 | 2026-11-30 | NULL           | Quels acteurs sont apparus dans le plus de films James Bond ? Les 10 premiers                                       |
+|  38765 |    1 | fr   |      1 | 2026-11-30 | NULL           | Quels acteurs sont apparus dans le plus de {{Collection_name1}} ? Les 10 premiers                                   |
+|  38915 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Raid avec Dany Boon                                                                                            |
+|  38916 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  38917 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Ch'tis avec Dany Boon                                                                                          |
+|  38918 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  38919 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Astérix avec Dany Boon                                                                                         |
+|  38920 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Collection_name1}} avec {{Person_name1}}                                                                     |
+|  38921 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Rings avec Viggo Mortensen                                                                                     |
+|  38922 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  38923 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Taxi avec Samy Naceri                                                                                          |
+|  38924 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  38935 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Coup de foudre à Notting Hill avec Grant                                                                       |
+|  38936 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  38937 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Taxi Driver avec Foster                                                                                        |
+|  38938 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  38939 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Gladiator avec Phoenix                                                                                         |
+|  38940 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  38941 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Les Visiteurs avec Clavier                                                                                     |
+|  38942 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  38943 |    0 | fr   |      0 | 2026-11-30 | NULL           | Film Pulp Fiction avec Jackson                                                                                      |
+|  38944 |    1 | fr   |      0 | 2026-11-30 | NULL           | Film {{Movie_title1}} avec {{Person_name1}}                                                                         |
+|  39046 |    0 | fr   |      0 | 2026-11-30 | NULL           | Qui a joué dans le plus de films, Robert De Niro ou Al Pacino ?                                                     |
+|  39047 |    1 | fr   |      0 | 2026-11-30 | NULL           | Qui a joué dans le plus de films, {{Person_name1}} ou {{Person_name2}} ?                                            |
+|  39078 |    0 | fr   |      0 | 2026-11-30 | NULL           | Toshiro Mifune a-t-il joué dans Yojimbo ?                                                                           |
+|  39079 |    1 | fr   |      0 | 2026-11-30 | NULL           | {{Person_name1}} a-t-il joué dans {{Movie_title1}} ?                                                                |
+|  39108 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quelle est la répartition hommes-femmes de la distribution d'Oppenheimer ?                                          |
+|  39109 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quelle est la répartition hommes-femmes de la distribution d'{{Movie_title1}} ?                                     |
+|  39110 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quelle est la répartition hommes-femmes de la distribution de Barbie (2023) ?                                       |
+|  39111 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quelle est la répartition hommes-femmes de la distribution de {{Movie_title1}} ({{Release_year1}}) ?                |
+|  39124 |    0 | fr   |      0 | 2026-11-30 | NULL           | Quelle est la répartition hommes-femmes de la distribution des Filles du docteur March (2019) ?                     |
+|  39125 |    1 | fr   |      0 | 2026-11-30 | NULL           | Quelle est la répartition hommes-femmes de la distribution des {{Movie_title1}} ({{Release_year1}}) ?               |
+|  39219 |    0 | fr   |      0 | 2026-11-30 | NULL           | Graphique avec la proportion d'acteurs hommes et femmes dans le film Barbie                                         |
+|  39220 |    1 | fr   |      0 | 2026-11-30 | NULL           | Graphique avec la proportion d'acteurs hommes et femmes dans le film {{Movie_title1}}                               |
+|  39338 |    0 | en   |      0 | 2026-12-04 | NULL           | Mi Amor avec Benoit Magimel                                                                                         |
+|  39339 |    1 | en   |      0 | 2026-12-04 | NULL           | {{Movie_title1}} avec {{Person_name1}}                                                                              |
+|  39347 |    0 | fr   |      0 | 2026-12-05 | NULL           | Quels films Albert Dupontel a-t-il réalisés et dans lesquels Albert Dupontel joue un rôle ?                         |
+|  39348 |    1 | fr   |      0 | 2026-12-05 | NULL           | Quels films {{Person_name1}} a-t-il réalisés et dans lesquels {{Person_name1}} joue un rôle ?                       |
+|  39349 |    0 | fr   |      0 | 2026-12-05 | NULL           | Est-ce qu'Albert Dupontel joue dans des films qu'Albert Dupontel ne réalise pas ?                                   |
+|  39350 |    1 | fr   |      0 | 2026-12-05 | NULL           | Est-ce qu'{{Person_name1}} joue dans des films qu'{{Person_name1}} ne réalise pas ?                                 |
+|  39374 |    0 | en   |      0 | 2026-12-06 | NULL           | Gloria belle avec Julianne Moore                                                                                    |
+|  39484 |    0 | fr   |      0 | 2026-12-08 | NULL           | Qui a le plus de répliques dans le film Casino (1995) ?                                                             |
+|  39485 |    1 | fr   |      0 | 2026-12-08 | NULL           | Qui a le plus de répliques dans le film {{Movie_title1}} ({{Release_year1}}) ?                                      |
+|  39788 |    0 | en   |      0 | 2026-12-12 | NULL           | Which films did David Bowie act in?                                                                                 |
+|  39789 |    1 | en   |      0 | 2026-12-12 | NULL           | Which films did {{Person_name1}} act in?                                                                            |
+|  39790 |    0 | fr   |      0 | 2026-12-12 | NULL           | Dans quels films David Bowie a-t-il joué ?                                                                          |
+|  39791 |    1 | fr   |      0 | 2026-12-12 | NULL           | Dans quels films {{Person_name1}} a-t-il joué ?                                                                     |
+|  39897 |    0 | en   |      0 | 2026-12-15 | NULL           | Dwayne Johnson cast credits released before 2002, with character name, runtime, documentary flag, short film f      |
+|  39898 |    1 | en   |      0 | 2026-12-15 | NULL           | {{Person_name1}} cast credits released before 2002, with character name, runtime, documentary flag, short film      |
+|  39899 |    0 | en   |      0 | 2026-12-16 | NULL           | Actors who worked most often with Martin Scorsese                                                                   |
+|  39900 |    1 | en   |      0 | 2026-12-16 | NULL           | Actors who worked most often with {{Person_name1}}                                                                  |
+|  39901 |    0 | en   |      0 | 2026-12-16 | NULL           | Movies with belmondo and delon                                                                                      |
+|  39958 |    0 | en   |      0 | 2026-12-17 | NULL           | Movies in the Time Trilogy by Sergio Leone                                                                          |
+|  39959 |    1 | en   |      0 | 2026-12-17 | NULL           | Movies in the {{Collection_name1}} by {{Person_name1}}                                                              |
+|  39983 |    0 | fr   |      0 | 2026-12-17 | NULL           | Quels films font partie de la trilogie de l'Imagination de Terry Gilliam ?                                          |
+|  39984 |    1 | fr   |      0 | 2026-12-17 | NULL           | Quels films font partie de la {{Collection_name1}} de {{Person_name1}} ?                                            |
+|  40128 |    0 | en   |      0 | 2026-12-17 | NULL           | Which places of France were Woody Allen's films shot in, grouped by the region they are in?                         |
+|  40129 |    1 | en   |      0 | 2026-12-17 | NULL           | Which places of {{Location_name1}} were {{Person_name1}}'s films shot in, grouped by the region they are in?        |
+|  40130 |    0 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux de France les films de Woody Allen ont-ils été tournés, regroupés par région ?                     |
+|  40131 |    1 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux de {{Location_name1}} les films de {{Person_name1}} ont-ils été tournés, regroupés par région      |
+|  40132 |    0 | en   |      0 | 2026-12-17 | NULL           | In which places of the United States were John Ford's films shot, grouped by state?                                 |
+|  40133 |    1 | en   |      0 | 2026-12-17 | NULL           | In which places of the {{Location_name1}} were {{Person_name1}}'s films shot, grouped by state?                     |
+|  40134 |    0 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux des États-Unis les films de John Ford ont-ils été tournés, regroupés par État ?                    |
+|  40135 |    1 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux des {{Location_name1}} les films de {{Person_name1}} ont-ils été tournés, regroupés par État       |
+|  40197 |    0 | en   |      0 | 2026-12-17 | NULL           | Movies in the Time Trilogy by Sergio Leone                                                                          |
+|  40198 |    1 | en   |      0 | 2026-12-17 | NULL           | Movies in the {{Collection_name1}} by {{Person_name1}}                                                              |
+|  40223 |    0 | en   |      0 | 2026-12-17 | NULL           | What movies are in the Terry Gilliam's Imagination trilogy?                                                         |
+|  40224 |    1 | en   |      0 | 2026-12-17 | NULL           | What movies are in the {{Person_name1}}'s {{Collection_name1}}?                                                     |
+|  40225 |    0 | fr   |      0 | 2026-12-17 | NULL           | Quels films font partie de la trilogie de l'Imagination de Terry Gilliam ?                                          |
+|  40226 |    1 | fr   |      0 | 2026-12-17 | NULL           | Quels films font partie de la {{Collection_name1}} de {{Person_name1}} ?                                            |
+|  40373 |    0 | en   |      0 | 2026-12-17 | NULL           | Which places of France were Woody Allen's films shot in, grouped by the region they are in?                         |
+|  40374 |    1 | en   |      0 | 2026-12-17 | NULL           | Which places of {{Location_name1}} were {{Person_name1}}'s films shot in, grouped by the region they are in?        |
+|  40375 |    0 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux de France les films de Woody Allen ont-ils été tournés, regroupés par région ?                     |
+|  40376 |    1 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux de {{Location_name1}} les films de {{Person_name1}} ont-ils été tournés, regroupés par région      |
+|  40377 |    0 | en   |      0 | 2026-12-17 | NULL           | In which places of the United States were John Ford's films shot, grouped by state?                                 |
+|  40378 |    1 | en   |      0 | 2026-12-17 | NULL           | In which places of the {{Location_name1}} were {{Person_name1}}'s films shot, grouped by state?                     |
+|  40379 |    0 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux des États-Unis les films de John Ford ont-ils été tournés, regroupés par État ?                    |
+|  40380 |    1 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux des {{Location_name1}} les films de {{Person_name1}} ont-ils été tournés, regroupés par État       |
+|  40418 |    0 | en   |      0 | 2026-12-17 | NULL           | Baraka à Beyrouth place le jeu au Liban, et précipite Richard Roundtree dans une partie trouble où chacun avan      |
+|  40419 |    1 | en   |      0 | 2026-12-17 | NULL           | {{Movie_title1}} place le jeu au {{Location_name1}}, et précipite {{Person_name1}} dans une partie trouble où       |
+|  40420 |    0 | en   |      0 | 2026-12-17 | NULL           | MICHAEL POWELL &amp; EMERIC PRESSBURGER : tous leurs films                                                          |
+|  40421 |    1 | en   |      0 | 2026-12-17 | NULL           | {{Person_name1}} &amp; {{Person_name2}} : tous leurs films                                                          |
+|  40422 |    0 | en   |      0 | 2026-12-17 | NULL           | Michael Powell and Emeric Pressburger : all their movies                                                            |
+|  40423 |    1 | en   |      0 | 2026-12-17 | NULL           | {{Person_name1}} and {{Person_name2}} : all their movies                                                            |
+|  40455 |    0 | en   |      0 | 2026-12-17 | NULL           | Movies in the Time Trilogy by Sergio Leone                                                                          |
+|  40456 |    1 | en   |      0 | 2026-12-17 | NULL           | Movies in the {{Collection_name1}} by {{Person_name1}}                                                              |
+|  40477 |    0 | fr   |      0 | 2026-12-17 | NULL           | Quels films font partie de la trilogie de l'Imagination de Terry Gilliam ?                                          |
+|  40478 |    1 | fr   |      0 | 2026-12-17 | NULL           | Quels films font partie de la {{Collection_name1}} de {{Person_name1}} ?                                            |
+|  40621 |    0 | en   |      0 | 2026-12-17 | NULL           | Which places of France were Woody Allen's films shot in, grouped by the region they are in?                         |
+|  40622 |    1 | en   |      0 | 2026-12-17 | NULL           | Which places of {{Location_name1}} were {{Person_name1}}'s films shot in, grouped by the region they are in?        |
+|  40623 |    0 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux de France les films de Woody Allen ont-ils été tournés, regroupés par région ?                     |
+|  40624 |    1 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux de {{Location_name1}} les films de {{Person_name1}} ont-ils été tournés, regroupés par région      |
+|  40625 |    0 | en   |      0 | 2026-12-17 | NULL           | In which places of the United States were John Ford's films shot, grouped by state?                                 |
+|  40626 |    1 | en   |      0 | 2026-12-17 | NULL           | In which places of the {{Location_name1}} were {{Person_name1}}'s films shot, grouped by state?                     |
+|  40627 |    0 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux des États-Unis les films de John Ford ont-ils été tournés, regroupés par État ?                    |
+|  40628 |    1 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux des {{Location_name1}} les films de {{Person_name1}} ont-ils été tournés, regroupés par État       |
+|  40695 |    0 | en   |      0 | 2026-12-17 | NULL           | Movies in the Time Trilogy by Sergio Leone                                                                          |
+|  40696 |    1 | en   |      0 | 2026-12-17 | NULL           | Movies in the {{Collection_name1}} by {{Person_name1}}                                                              |
+|  40720 |    0 | en   |      0 | 2026-12-17 | NULL           | What movies are in the Terry Gilliam's Imagination trilogy?                                                         |
+|  40721 |    1 | en   |      0 | 2026-12-17 | NULL           | What movies are in the {{Person_name1}}'s {{Collection_name1}}?                                                     |
+|  40722 |    0 | fr   |      0 | 2026-12-17 | NULL           | Quels films font partie de la trilogie de l'Imagination de Terry Gilliam ?                                          |
+|  40723 |    1 | fr   |      0 | 2026-12-17 | NULL           | Quels films font partie de la {{Collection_name1}} de {{Person_name1}} ?                                            |
+|  40862 |    0 | en   |      0 | 2026-12-17 | NULL           | Which places of France were Woody Allen's films shot in, grouped by the region they are in?                         |
+|  40863 |    1 | en   |      0 | 2026-12-17 | NULL           | Which places of {{Location_name1}} were {{Person_name1}}'s films shot in, grouped by the region they are in?        |
+|  40864 |    0 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux de France les films de Woody Allen ont-ils été tournés, regroupés par région ?                     |
+|  40865 |    1 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux de {{Location_name1}} les films de {{Person_name1}} ont-ils été tournés, regroupés par région      |
+|  40866 |    0 | en   |      0 | 2026-12-17 | NULL           | In which places of the United States were John Ford's films shot, grouped by state?                                 |
+|  40867 |    1 | en   |      0 | 2026-12-17 | NULL           | In which places of the {{Location_name1}} were {{Person_name1}}'s films shot, grouped by state?                     |
+|  40868 |    0 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux des États-Unis les films de John Ford ont-ils été tournés, regroupés par État ?                    |
+|  40869 |    1 | fr   |      0 | 2026-12-17 | NULL           | Dans quels lieux des {{Location_name1}} les films de {{Person_name1}} ont-ils été tournés, regroupés par État       |
+|  40913 |    0 | en   |      0 | 2026-12-18 | NULL           | Movies with Horst Buchholz and Max von Sydow                                                                        |
+|  40924 |    0 | en   |      0 | 2026-12-19 | NULL           | L'étranger de François ozon                                                                                         |
+|  40925 |    1 | en   |      0 | 2026-12-19 | NULL           | {{Movie_title1}} de {{Person_name1}}                                                                                |
+|  40949 |    0 | en   |      0 | 2026-12-20 | NULL           | Which films feature both Robert De Niro and Al Pacino?                                                              |
++--------+------+------+--------+------------+----------------+---------------------------------------------------------------------------------------------------------------------+
++-----------+-------------------------------------------------------+----------------+
+| ID_PERSON | CAST_CHARACTER                                        | IS_SELF_CREDIT |
++-----------+-------------------------------------------------------+----------------+
+|      8328 | Narrator (voice)                                      |              0 |
+|      1032 | Self                                                  |              1 |
+|     30807 | Self                                                  |              1 |
+|     11494 | Self                                                  |              1 |
+|    109255 | Self                                                  |              1 |
+|      6593 | Self (archive footage)                                |              1 |
+|    938901 | Self                                                  |              1 |
+|   1107781 | Self                                                  |              1 |
+|      2663 | Self (archive footage)                                |              1 |
+|     19020 | Howard (archive footage)                              |              1 |
+|      4110 | Fred C. Dobbs / Various Roles (archive footage)       |              1 |
+|     14517 | Bob Curtin (archive footage)                          |              1 |
+|     30303 | James Cody (archive footage)                          |              1 |
+|     30304 | Gold Hat (archive footage)                            |              1 |
+|      9287 | Mexican Boy Selling Lottery Tickets (archive footage) |              1 |
+|     93910 | Flophouse Bum (archive footage)                       |              1 |
+|      7570 | Various Roles (archive footage)                       |              1 |
++-----------+-------------------------------------------------------+----------------+
