@@ -5812,21 +5812,17 @@ async def search_text2sql(
                 # version bumps. The inner pass has already cached the rewritten question under
                 # its own wording, so nothing is lost. Two belts: the years written in the retry
                 # question, and the year placeholders the inner extraction produced.
-                _year_re = re.compile(r"\b(?:1[89]\d{2}|20\d{2})\b")
-                _original_years = set(_year_re.findall(original_question or ""))
-                _retry_years = set(_year_re.findall(retry_question or ""))
-                _added_years = sorted(_retry_years - _original_years)
-                _inner_extraction = getattr(retry_response, "entity_extraction", None)
-                _added_year_keys = []
-                if isinstance(_inner_extraction, dict) and not _original_years:
-                    _added_year_keys = sorted(
-                        str(k) for k in _inner_extraction if re.match(r"(?:Release|First_air|Birth|Death)_year", str(k))
-                    )
-                _rewrite_added_constraint = ""
-                if _added_years:
-                    _rewrite_added_constraint = "year " + ", ".join(_added_years)
-                elif _added_year_keys:
-                    _rewrite_added_constraint = "year placeholder " + ", ".join(_added_year_keys)
+                # A riddle is the exception: see sql_cache.rewrite_added_constraint. Namesakes the
+                # identity check could not settle stay out of the cache, because a cache hit
+                # would list them without the question asking which one is meant.
+                _rewrite_added_constraint = sql_cache.rewrite_added_constraint(
+                    original_question, retry_question,
+                    getattr(retry_response, "entity_extraction", None),
+                    is_description=(
+                        first_pass_failure_code == "descriptive_identification"
+                        and (not dctcomplexidentity or bool(dctcomplexidentity.get("winner_id_imdb")))
+                    ),
+                )
 
                 # FASTAPI-TEXT2SQL-263. The other way a rewrite betrays the question: not by
                 # narrowing it, but by dropping what it asked. Same cache consequence as -242,

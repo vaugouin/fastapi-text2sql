@@ -510,7 +510,10 @@ rewritten "Movie Pour le plaisir (2004)" from the model's memory, and the year-f
 served every following "Pour le plaisir" for two days, hiding the 2026 film. Since -242 the
 write is skipped when the rewrite carries a four-digit year absent from the original question,
 or (second belt) when the inner extraction produced a `Release_year` / `First_air_year` /
-`Birth_year` / `Death_year` placeholder while the original question holds no year. The decision is written to
+`Birth_year` / `Death_year` placeholder while the original question holds no year. One exception,
+since 2026-12-26: a question classed `descriptive_identification` describes a work or person without
+naming it, so the year in "Movie Cast Away (2000)" dates the answer and narrows nothing; that row is
+stored, unless the identity check left several namesakes unsettled. The decision is written to
 the messages and to `complex_retry_cache_policy`, whose values `README.md` lists. The rewritten
 question stays cached under its own wording by the inner pass, so nothing is lost. Since -454 a
 retry-derived row is marked: it is the only kind that carries `COMPLEX_MODEL`.

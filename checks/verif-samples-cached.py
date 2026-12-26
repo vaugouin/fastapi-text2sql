@@ -109,9 +109,12 @@ class FakeApi:
 
 
 api, spent = FakeApi(200, 1.0), [0.0]
-check("the budget stops the run", (fill.fill(api, "en", list("abcdefgh"), "k", 3.0, spent, 1), api.asked), (False, 3))
+check("the budget stops the run", (fill.fill(api, "en", list("abcdefgh"), "k", 3.0, spent, 1)[0], api.asked), (False, 3))
 api = FakeApi(401, 0)
-check("a refused key stops the run", (fill.fill(api, "en", list("abcd"), "k", 3.0, [0.0], 1), api.asked), (False, 1))
+check("a refused key stops the run", (fill.fill(api, "en", list("abcd"), "k", 3.0, [0.0], 1)[0], api.asked), (False, 1))
+check("the reason comes from the retry policy", fill.refusal({"complex_retry_cache_policy": "skipped:added_constraint (year 1977)"}), "added_constraint (year 1977)")
+check("an empty first pass has a reason", fill.refusal({"messages": [{"text": "0 rows returned; skipping every cache write"}]}), "empty_result")
+check("a cached answer has none", fill.refusal({"complex_retry_cache_policy": "stored", "result": [{}]}), "")
 
 print(f"\n{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

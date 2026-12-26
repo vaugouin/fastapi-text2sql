@@ -309,6 +309,42 @@ def cached_questions(connection, questions, api_version: str, ui_language: str =
     return found
 
 
+_YEAR = re.compile(r"\b(?:1[89]\d{2}|20\d{2})\b")
+# The two ways the stronger model dates the work or person it names: "Movie Big (1988)",
+# "Person Lee Majors born in 1939".
+_IDENTITY_YEAR = re.compile(r"\((1[89]\d{2}|20\d{2})\)|\bborn in (1[89]\d{2}|20\d{2})\b", re.IGNORECASE)
+
+
+def rewrite_added_constraint(original: str, rewritten: str, inner_extraction: Any = None,
+                             *, is_description: bool = False) -> str:
+    """The year a stronger-model rewrite added to the question, "" when the row may be cached.
+
+    A bare title rewritten with a year ("Pour le plaisir" -> "Movie Pour le plaisir (2004)") is
+    narrower than what was asked: cached under the original wording, it hid the 2026 film from
+    everyone (2026-09-08). Two belts: the years written in the rewrite, and the year placeholders
+    the second extraction produced.
+
+    ``is_description``: the first pass read the question as the description of a work or person
+    ("In which film is Tom Hanks stranded on a desert island?" -> "Movie Cast Away (2000)"). The
+    year then dates the answer and narrows nothing, so it is accepted, but only where it dates a
+    named work or person: "Movies released in 2004" is still a filter the user did not state.
+    """
+    original_years = set(_YEAR.findall(original or ""))
+    added = set(_YEAR.findall(rewritten or "")) - original_years
+    if added and is_description:
+        added -= set(_YEAR.findall(rewritten or "")) - set(_YEAR.findall(_IDENTITY_YEAR.sub(" ", rewritten or "")))
+        if not added:
+            return ""
+    if added:
+        return "year " + ", ".join(sorted(added))
+    if isinstance(inner_extraction, dict) and not original_years:
+        keys = sorted(str(k) for k in inner_extraction
+                      if re.match(r"(?:Release|First_air|Birth|Death)_year", str(k)))
+        if keys:
+            return "year placeholder " + ", ".join(keys)
+    return ""
+
+
 def write_sql_cache_entry(
     connection,
     *,
