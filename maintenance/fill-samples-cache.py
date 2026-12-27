@@ -29,6 +29,9 @@ them. A sample whose text differs from a cached one only by case or accents ("Sp
 answered from that row, for free, and nothing is stored under its own text, which the list of samples
 requires: it is asked a second time without reading the cache, so that its exact text is stored.
 --skip-file remembers the refused questions, so that a later run does not pay for them again.
+--only "some words" asks just the missing samples whose text contains these words, even those the
+skip file lists: the way to ask one question again without paying for every known refusal. Repeat it
+to ask several.
 """
 import argparse
 import json
@@ -185,6 +188,8 @@ def main():
     parser.add_argument("--max-cost", type=float, default=5.0, help="stop once this many dollars are spent (default 5)")
     parser.add_argument("--workers", type=int, default=2, choices=(1, 2, 3, 4), help="questions at a time")
     parser.add_argument("--skip-file", default="", help="JSON file of the questions already refused (read, then updated)")
+    parser.add_argument("--only", action="append", default=[], metavar="TEXT",
+                        help="only the missing questions containing TEXT (case ignored), even if the skip file lists them (repeatable)")
     args = parser.parse_args()
 
     env = read_env(args.front_env)
@@ -206,9 +211,13 @@ def main():
         every, missing = api.missing(language)
         print(f"{language}: {len(every)} text samples, {len(every) - len(missing)} in the cache, {len(missing)} missing")
         known = skipped.setdefault(language, {})
-        todo = [q for q in missing if not BARE_ID.fullmatch(q.strip()) and q not in known]
+        todo = [q for q in missing if not BARE_ID.fullmatch(q.strip()) and (args.only or q not in known)]
         if len(todo) < len(missing):
             print(f"{language}: {len(missing) - len(todo)} left out (bare identifiers, or refused before)")
+        if args.only:
+            wanted = [" ".join(text.split()).casefold() for text in args.only]
+            todo = [q for q in todo if any(text in " ".join(q.split()).casefold() for text in wanted)]
+            print(f"{language}: {len(todo)} of them contain the text of --only")
         todo = todo[:args.limit] if args.limit > 0 else todo
         if not args.run:
             for question in todo:
