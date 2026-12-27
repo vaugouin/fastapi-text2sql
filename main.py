@@ -5901,11 +5901,15 @@ async def search_text2sql(
                 if retry_store_allowed:
                     try:
                         retry_connection = get_db_connection()
-                        original_question_hash = hashlib.sha256(original_question.encode('utf-8')).hexdigest()
+                        # Under the text every lookup reads, never the raw wording: a question holding a
+                        # double space, a curly apostrophe or an HTML entity was stored under a hash no
+                        # request computes, so it was paid for again each time (a riddle of the samples,
+                        # asked twice on 2026-12-26, stored twice, never served).
+                        strcachequestion = sql_cache.normalize_question(original_question)
                         sql_cache.write_sql_cache_entry(
                             retry_connection,
-                            question=original_question,
-                            question_hashed=original_question_hash,
+                            question=strcachequestion,
+                            question_hashed=sql_cache.question_hash(strcachequestion),
                             sql_query=getattr(retry_response, "sql_query", "") or "",
                             sql_processed=getattr(retry_response, "sql_query", "") or "",
                             justification=getattr(retry_response, "justification", "") or "",
