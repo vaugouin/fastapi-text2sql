@@ -1,0 +1,20 @@
+-- cache-retire-judge-100-older-20261221.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2026-12-27 08:00:37 +0100
+--
++--------------------+
+| RETIRED_EXPECTED_8 |
++--------------------+
+|                  8 |
++--------------------+
++--------+---------+---------------------+----------------------------------------------------------------------------------------------+
+| ID_ROW | DELETED | TIM_UPDATED         | QUESTION                                                                                     |
++--------+---------+---------------------+----------------------------------------------------------------------------------------------+
+|  43416 |       1 | 2026-12-21 11:29:38 | Which American television series has the most seasons?                                       |
+|  43429 |       1 | 2026-12-21 11:35:14 | Which movie has the biggest budget of all time?                                              |
+|  43442 |       1 | 2026-12-21 11:40:14 | What was the last film John Wayne made before his death?                                     |
+|  43443 |       1 | 2026-12-21 11:40:14 | What was the last film {{Person_name1}} made before his death?                               |
+|  43444 |       1 | 2026-12-21 11:41:09 | How old was Dwayne Johnson in his first movie?                                               |
+|  43445 |       1 | 2026-12-21 11:41:09 | How old was {{Person_name1}} in his first movie?                                             |
+|  46004 |       1 | 2026-12-21 21:08:23 | Quelle est la série TV la plus longue, en saisons et en nombre d'épisodes, hors soaps ?      |
+|  46005 |       1 | 2026-12-21 21:08:23 | Quelle est la série TV la plus longue, en saisons et en nombre d'épisodes, hors {{Serie_ge   |
++--------+---------+---------------------+----------------------------------------------------------------------------------------------+
