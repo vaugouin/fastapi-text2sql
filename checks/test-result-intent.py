@@ -674,5 +674,26 @@ check("cover flow view words", [ri.rules_requested_view(q) for q in (
       ["cover-flow", "cover-flow", "cover-flow", "cards"])
 check("cover flow wins over the classifier's cards", ri.core_intent("Show the Pixar films as a cover flow",
       {"task": "list", "focus": [], "requested_view": "cards", "source": "llm"})["requested_view"], "cover-flow")
+
+# Occupations (FASTAPI-TEXT2SQL-458): the stored PERSON_COUNT is a sort key on occupation rows,
+# a count the model computed is a measure, and other entities keep their PERSON_COUNT ranking.
+def occupation_rows(**more):
+    return [{"index": i, "data": {"ID_OCCUPATION": 10 + i, "OCCUPATION_NAME": f"Trade {i}",
+                                  "WIKIPEDIA_MAIN_IMAGE_URL": f"https://x/{i}.jpg", "PERSON_COUNT": 900 - i, **more}} for i in range(7)]
+
+
+OCC_SQL = "SELECT o.ID_OCCUPATION, o.OCCUPATION_NAME, o.PERSON_COUNT FROM T_WC_T2S_OCCUPATION o ORDER BY o.PERSON_COUNT DESC"
+OCC_COMPUTED = ("SELECT o.ID_OCCUPATION, o.OCCUPATION_NAME, o.PERSON_COUNT, COUNT(DISTINCT po.ID_PERSON) AS OCCUPATION_PERSON_COUNT "
+                "FROM T_WC_T2S_OCCUPATION o GROUP BY o.ID_OCCUPATION ORDER BY OCCUPATION_PERSON_COUNT DESC")
+RANK_COUNT = {"task": "rank", "focus": ["count"], "requested_view": "", "source": "llm"}
+occ = rs.classify_result(OCC_SQL, occupation_rows(), "occupation", intent=CF_LIST)
+check("occupations by stored PERSON_COUNT: cards", occ["representation"], "card-grid")
+check("occupations by stored PERSON_COUNT: no bars offered", "ranked-bars" in occ["representation_options"], False)
+check("occupations by a computed count: bars", rs.classify_result(OCC_COMPUTED, occupation_rows(OCCUPATION_PERSON_COUNT=5),
+      "occupation", intent=RANK_COUNT)["representation"], "ranked-bars")
+check("most common occupations of all, stored count named: bars", rs.classify_result(OCC_SQL, occupation_rows(),
+      "occupation", intent=RANK_COUNT)["representation"], "ranked-bars")
+check("groups by stored PERSON_COUNT: still bars", rs.classify_result("SELECT ... FROM T_WC_T2S_GROUP ORDER BY PERSON_COUNT DESC",
+      [{"ID_GROUP": i, "GROUP_NAME": f"G{i}", "PERSON_COUNT": 9 - i} for i in range(4)], "group", intent=CF_LIST)["representation"], "ranked-bars")
 print(f"\n{'all ok' if not failures else f'{failures} FAILED'}")
 sys.exit(1 if failures else 0)

@@ -265,6 +265,23 @@ def _is_computed_alias(sql, name):
                      re.IGNORECASE) is not None
 
 
+def _is_default_sort_key(sql, name, columns):
+    """Tell whether the metric `name` is a sort key of the projection, not a measure asked for.
+
+    PERSON_COUNT is one on occupation rows only (FASTAPI-TEXT2SQL-458): there it is a stored
+    column, the number of persons of the whole database who hold the occupation, and the model
+    orders on it or on the name as it likes. On 2026-12-26 "Which occupations do Agnès Varda and
+    Stanley Kubrick have in common?" gave cards in English (by name) and bars in French (by
+    PERSON_COUNT). Groups, deaths and awards store a PERSON_COUNT too, and keep their ranking.
+    """
+    if _is_computed_alias(sql, name):
+        return False
+    upper = str(name or "").upper()
+    if upper == "PERSON_COUNT":
+        return any(c["name"].upper() == "ID_OCCUPATION" for c in columns)
+    return upper in _DEFAULT_ENTITY_METRICS
+
+
 def _is_numeric(value):
     """Tell whether a cell holds a number (int, float or a DB Decimal), not a bool."""
     return isinstance(value, (int, float, Decimal, Number)) and not isinstance(value, bool)
@@ -376,14 +393,15 @@ def _is_entity_ranking(sql, order_col, columns, result_entity):
     one metric" missed every "highest grossing" or "most seasons" question). All must hold:
     the outer ORDER BY resolves to a projected column (`order_col`), that column has the
     metric role, it is not a default sort key (POPULARITY, IMDB_RATING_WEIGHTED, a stored
-    MOVIE_COUNT...) unless the model computed it, and the rows are not images.
+    MOVIE_COUNT, the PERSON_COUNT of an occupation...) unless the model computed it, and the
+    rows are not images.
     """
     if not order_col:
         return False
     column = next((c for c in columns if c["name"] == order_col), None)
     if column is None or column["role"] != "metric":
         return False
-    if order_col.upper() in _DEFAULT_ENTITY_METRICS and not _is_computed_alias(sql, order_col):
+    if _is_default_sort_key(sql, order_col, columns):
         return False
     names = {c["name"].upper() for c in columns}
     if str(result_entity or "").lower().endswith("_image") or {"ID_ROW", "TYPE_IMAGE"} <= names:
@@ -427,14 +445,14 @@ def _value_column(sql, columns, focus, order_col):
     if focus:
         return focus[0]
     by_name = {c["name"]: c for c in columns}
-    if order_col and by_name.get(order_col, {}).get("role") == "metric" and (
-            order_col.upper() not in _DEFAULT_ENTITY_METRICS or _is_computed_alias(sql, order_col)):
+    if order_col and by_name.get(order_col, {}).get("role") == "metric" and not _is_default_sort_key(
+            sql, order_col, columns):
         return order_col
     for c in columns:
         if c["role"] != "metric":
             continue
-        name = c["name"].upper()
-        if _is_computed_alias(sql, c["name"]) or (name not in _DEFAULT_ENTITY_METRICS and name != "RUNTIME"):
+        if _is_computed_alias(sql, c["name"]) or (
+                not _is_default_sort_key(sql, c["name"], columns) and c["name"].upper() != "RUNTIME"):
             return c["name"]
     return None
 
@@ -1476,8 +1494,8 @@ def classify_result(sql_query, result_rows, result_entity="", id_columns=None, i
     # default sort key ("the Godfather trilogy in order" offers no bars of IMDB_RATING_WEIGHTED).
     if by_name.get(value_col, {}).get("role") == "metric":
         bar_col = value_col
-    elif by_name.get(order_col, {}).get("role") == "metric" and (
-            order_col.upper() not in _DEFAULT_ENTITY_METRICS or _is_computed_alias(sql, order_col)):
+    elif by_name.get(order_col, {}).get("role") == "metric" and not _is_default_sort_key(
+            sql, order_col, columns):
         bar_col = order_col
     else:
         bar_col = None
@@ -1560,8 +1578,7 @@ def classify_result(sql_query, result_rows, result_entity="", id_columns=None, i
     # released?" (eleven films named Vertigo).
     fact_col = None
     if task == "value" and focus and family in ("entity_one", "entity_many"):
-        default_order = order_col is None or (
-            order_col.upper() in _DEFAULT_ENTITY_METRICS and not _is_computed_alias(sql, order_col))
+        default_order = order_col is None or _is_default_sort_key(sql, order_col, columns)
         if family == "entity_one" or (_same_label(rows, columns) and default_order and not ranking):
             fact_col = next(iter(_compare_columns(focus, None, by_name)), None)
     # verdict: a yes/no question the rows answer without reading the question again. Entity
