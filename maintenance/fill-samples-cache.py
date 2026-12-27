@@ -25,7 +25,10 @@ stay missing after a run: the API caches neither an empty first page, nor a ques
 thumbs down, nor a bare title or name the stronger model had to date, nor an answer that dropped what
 was asked. The script prints the reason of each refusal and the front keeps those questions hidden.
 Bare identifiers (tt0033467) are never asked: the API answers them without a model and never caches
-them. --skip-file remembers the refused questions, so that a later run does not pay for them again.
+them. A sample whose text differs from a cached one only by case or accents ("Spine", "spine") is
+answered from that row, for free, and nothing is stored under its own text, which the list of samples
+requires: it is asked a second time without reading the cache, so that its exact text is stored.
+--skip-file remembers the refused questions, so that a later run does not pay for them again.
 """
 import argparse
 import json
@@ -118,6 +121,17 @@ def refusal(answer):
     return "empty_result" if answer.get("result") == [] else ""
 
 
+def served_by_near_twin(answer):
+    """True when the answer comes from the cached row of another spelling (case, accents).
+
+    The API looks a question up by its hash, then by its text under the collation of the table, which
+    ignores case and accents; GET /samples?cached=true accepts the exact text only. A question asked
+    here is missing from that list, so an exact hit can only be such a neighbour. A rewrite by the
+    stronger model also reports an exact hit, that of the rewritten question: it has a cache policy.
+    """
+    return bool(answer.get("cached_exact_question")) and not answer.get("complex_retry_cache_policy")
+
+
 def cost_of(answer):
     """Dollars at list prices, 0 when the API gives none."""
     cost = answer.get("llm_cost")
@@ -132,12 +146,19 @@ def fill(api, language, questions, key, max_cost, spent, workers):
     def ask(question):
         if stop.is_set():
             return
-        status, answer = api.call("/search/text2sql", {
-            "question": question, "page": 1, "ui_language": language,
-            "retrieve_from_cache": True, "store_to_cache": True, "complex_question_processing": True,
-        }, {"X-OpenAI-Key": key})
+        def search(from_cache):
+            return api.call("/search/text2sql", {
+                "question": question, "page": 1, "ui_language": language,
+                "retrieve_from_cache": from_cache, "store_to_cache": True, "complex_question_processing": True,
+            }, {"X-OpenAI-Key": key})
+
+        status, answer = search(True)
+        cost = cost_of(answer)
+        if status == 200 and served_by_near_twin(answer):
+            status, answer = search(False)
+            cost += cost_of(answer)
         with lock:
-            spent[0] += cost_of(answer)
+            spent[0] += cost
             reasons[question] = refusal(answer) if status == 200 else f"HTTP {status}"
             print(f"  {status} ${spent[0]:.3f} {language} {' '.join(question.split())[:90]}", flush=True)
             if status == 401:
