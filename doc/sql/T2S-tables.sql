@@ -1592,6 +1592,7 @@ CREATE TABLE `T_WC_T2S_MOVIE_AWARD` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'wikidata' COMMENT 'wikidata: P166 of the movie. wikipedia: result read by Claude in an awards section (T_WC_T2S_WIKIPEDIA_AWARD)',
   PRIMARY KEY (`ID_ROW`),
   KEY `ID_MOVIE` (`ID_MOVIE`),
   KEY `ID_AWARD` (`ID_AWARD`),
@@ -1603,7 +1604,8 @@ CREATE TABLE `T_WC_T2S_MOVIE_AWARD` (
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
   KEY `DAT_CREAT` (`DAT_CREAT`),
   KEY `ID_STATEMENT` (`ID_STATEMENT`),
-  KEY `AWARD_YEAR` (`AWARD_YEAR`)
+  KEY `AWARD_YEAR` (`AWARD_YEAR`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -1945,6 +1947,7 @@ CREATE TABLE `T_WC_T2S_MOVIE_NOMINATION` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'wikidata' COMMENT 'wikidata: P1411 of the movie. wikipedia: result read by Claude in an awards section (T_WC_T2S_WIKIPEDIA_AWARD)',
   PRIMARY KEY (`ID_ROW`),
   KEY `ID_MOVIE` (`ID_MOVIE`),
   KEY `ID_NOMINATION` (`ID_NOMINATION`),
@@ -1954,7 +1957,8 @@ CREATE TABLE `T_WC_T2S_MOVIE_NOMINATION` (
   KEY `ID_CREATOR` (`ID_CREATOR`),
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
-  KEY `DAT_CREAT` (`DAT_CREAT`)
+  KEY `DAT_CREAT` (`DAT_CREAT`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -2774,6 +2778,7 @@ CREATE TABLE `T_WC_T2S_PERSON_AWARD` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'wikidata' COMMENT 'wikidata: P166 of the person. wikipedia: result read by Claude in an awards section (T_WC_T2S_WIKIPEDIA_AWARD)',
   PRIMARY KEY (`ID_ROW`),
   KEY `ID_PERSON` (`ID_PERSON`),
   KEY `ID_AWARD` (`ID_AWARD`),
@@ -2787,7 +2792,8 @@ CREATE TABLE `T_WC_T2S_PERSON_AWARD` (
   KEY `ID_STATEMENT` (`ID_STATEMENT`),
   KEY `AWARD_YEAR` (`AWARD_YEAR`),
   KEY `ID_MOVIE_FOR` (`ID_MOVIE_FOR`),
-  KEY `ID_SERIE_FOR` (`ID_SERIE_FOR`)
+  KEY `ID_SERIE_FOR` (`ID_SERIE_FOR`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3011,6 +3017,7 @@ CREATE TABLE `T_WC_T2S_PERSON_NOMINATION` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'wikidata' COMMENT 'wikidata: P1411 of the person. wikipedia: result read by Claude in an awards section (T_WC_T2S_WIKIPEDIA_AWARD)',
   PRIMARY KEY (`ID_ROW`),
   KEY `ID_PERSON` (`ID_PERSON`),
   KEY `ID_NOMINATION` (`ID_NOMINATION`),
@@ -3020,7 +3027,8 @@ CREATE TABLE `T_WC_T2S_PERSON_NOMINATION` (
   KEY `ID_CREATOR` (`ID_CREATOR`),
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
-  KEY `DAT_CREAT` (`DAT_CREAT`)
+  KEY `DAT_CREAT` (`DAT_CREAT`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3487,6 +3495,7 @@ CREATE TABLE `T_WC_T2S_SERIE_AWARD` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'wikidata' COMMENT 'wikidata: P166 of the series. wikipedia: result read by Claude in an awards section (T_WC_T2S_WIKIPEDIA_AWARD)',
   PRIMARY KEY (`ID_ROW`),
   KEY `ID_SERIE` (`ID_SERIE`),
   KEY `ID_AWARD` (`ID_AWARD`),
@@ -3498,7 +3507,8 @@ CREATE TABLE `T_WC_T2S_SERIE_AWARD` (
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
   KEY `DAT_CREAT` (`DAT_CREAT`),
   KEY `ID_STATEMENT` (`ID_STATEMENT`),
-  KEY `AWARD_YEAR` (`AWARD_YEAR`)
+  KEY `AWARD_YEAR` (`AWARD_YEAR`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3806,6 +3816,7 @@ CREATE TABLE `T_WC_T2S_SERIE_NOMINATION` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'wikidata' COMMENT 'wikidata: P1411 of the series. wikipedia: result read by Claude in an awards section (T_WC_T2S_WIKIPEDIA_AWARD)',
   PRIMARY KEY (`ID_ROW`),
   KEY `ID_SERIE` (`ID_SERIE`),
   KEY `ID_NOMINATION` (`ID_NOMINATION`),
@@ -3815,7 +3826,8 @@ CREATE TABLE `T_WC_T2S_SERIE_NOMINATION` (
   KEY `ID_CREATOR` (`ID_CREATOR`),
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
-  KEY `DAT_CREAT` (`DAT_CREAT`)
+  KEY `DAT_CREAT` (`DAT_CREAT`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -4560,6 +4572,51 @@ CREATE TABLE `T_WC_T2S_WATCH_PROVIDER_WORK` (
   `MONETIZATION_TYPES` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`ID_PROVIDER`,`CONTENT_TYPE`,`COUNTRY_CODE`,`ID_WORK`),
   KEY `PAGE_ORDER` (`ID_PROVIDER`,`CONTENT_TYPE`,`COUNTRY_CODE`,`POPULARITY`,`ID_WORK`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_WIKIPEDIA_AWARD` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_WIKIDATA` varchar(20) NOT NULL COMMENT 'the work or person whose page states the result',
+  `ITEM_TYPE` varchar(10) NOT NULL COMMENT 'movie, serie or person',
+  `ID_MOVIE` int(11) DEFAULT NULL,
+  `ID_SERIE` int(11) DEFAULT NULL,
+  `ID_PERSON` int(11) DEFAULT NULL,
+  `LANG` varchar(2) NOT NULL COMMENT 'language of the page that gave the row',
+  `ROW_KEY` char(40) NOT NULL COMMENT 'SHA-1 of the normalised award, category, outcome and recipients',
+  `AWARD_NAME` varchar(300) NOT NULL COMMENT 'body, ceremony or festival, as the page writes it',
+  `AWARD_LINK` varchar(300) DEFAULT NULL COMMENT 'title of the Wikipedia page the award is linked to',
+  `CATEGORY_NAME` varchar(300) DEFAULT NULL COMMENT 'category or prize, as the page writes it',
+  `CATEGORY_LINK` varchar(300) DEFAULT NULL COMMENT 'title of the Wikipedia page the category is linked to',
+  `CEREMONY_LINK` varchar(300) DEFAULT NULL COMMENT 'title of the Wikipedia page of the ceremony or edition',
+  `AWARD_YEAR` smallint(6) DEFAULT NULL COMMENT 'year of the ceremony or edition, when the page gives it',
+  `RECIPIENTS` varchar(1000) DEFAULT NULL COMMENT 'persons or companies named, as written, separated by " ; "; NULL when the work itself is rewarded',
+  `RESULT_CODE` varchar(10) NOT NULL COMMENT 'won, nominated, other',
+  `RESULT_TEXT` varchar(100) DEFAULT NULL COMMENT 'the outcome as the page writes it',
+  `EVIDENCE` text DEFAULT NULL,
+  `AWARD_ID_WIKIDATA` varchar(20) DEFAULT NULL COMMENT 'the award item, once matched',
+  `CEREMONY_ID_WIKIDATA` varchar(20) DEFAULT NULL,
+  `MATCH_ROUTE` varchar(30) DEFAULT NULL,
+  `ID_AWARD` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_AWARD, for a win matched to an award we hold',
+  `ID_NOMINATION` int(11) DEFAULT NULL COMMENT 'T_WC_T2S_NOMINATION, for a nomination matched to one we hold',
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_PAGE_LANG_ROW` (`ID_WIKIDATA`,`LANG`,`ROW_KEY`),
+  KEY `ID_MOVIE` (`ID_MOVIE`),
+  KEY `ID_SERIE` (`ID_SERIE`),
+  KEY `ID_PERSON` (`ID_PERSON`),
+  KEY `AWARD_ID_WIKIDATA` (`AWARD_ID_WIKIDATA`),
+  KEY `ID_AWARD` (`ID_AWARD`),
+  KEY `ID_NOMINATION` (`ID_NOMINATION`),
+  KEY `RESULT_CODE` (`RESULT_CODE`),
+  KEY `TIM_UPDATED` (`TIM_UPDATED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
