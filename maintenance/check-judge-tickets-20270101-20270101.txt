@@ -1,0 +1,270 @@
+-- check-judge-tickets-20270101.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-01 16:14:29 +0100
+--
++----------+-------------------------------------+-------------+---------+----------+----------------+---------------+------------+
+| ID_MOVIE | MOVIE_TITLE                         | DAT_RELEASE | RUNTIME | IS_MOVIE | IS_DOCUMENTARY | IS_SHORT_FILM | IMDB_VOTES |
++----------+-------------------------------------+-------------+---------+----------+----------------+---------------+------------+
+|     1734 | The Mummy Returns                   | 2001-05-04  |     130 |        1 |              0 |             0 |     374299 |
+|    12584 | The Shootist                        | 1976-07-21  |     100 |        1 |              0 |             0 |      30028 |
+|   212650 | WWE Survivor Series 1996            | 1996-11-17  |     174 |        1 |              0 |             0 |        426 |
+|   750953 | The Shootist                        | 1989-08-17  |      97 |        1 |              0 |             0 |          7 |
+|  1218915 | Bob Hope's Comedy Christmas Special | 1976-12-13  |      90 |        1 |              0 |             0 |         14 |
+|  1253625 | The Shootist                        | 2023-01-01  |       0 |        1 |              0 |             0 |       NULL |
++----------+-------------------------------------+-------------+---------+----------+----------------+---------------+------------+
++----------+--------+
+| IS_MOVIE | FILMS  |
++----------+--------+
+|        0 | 123572 |
+|        1 | 584134 |
++----------+--------+
++----------+-------+
+| ID_GENRE | FILMS |
++----------+-------+
+|    10770 | 29121 |
++----------+-------+
++----------+----------------------+-------+
+| ID_TOPIC | TOPIC_NAME           | FILMS |
++----------+----------------------+-------+
+|    19064 | dog                  |   849 |
+|    25218 | cartoon dog          |   139 |
+|    19435 | death of father      |   123 |
+|    19553 | death of mother      |    98 |
+|    19207 | underdog             |    94 |
+|    31180 | dog hero             |    77 |
+|    27251 | death of wife        |    60 |
+|    22450 | talking dog          |    57 |
+|    25058 | death of husband     |    52 |
+|    24374 | death of parent      |    43 |
+|    29972 | death of a child     |    42 |
+|    23907 | death of son         |    39 |
+|    24387 | death of brother     |    39 |
+|    23846 | boy and dog          |    36 |
+|    24463 | death of daughter    |    26 |
+|    26692 | stray dog            |    22 |
+|    23720 | death of sister      |    21 |
+|    25092 | bulldog drummond     |    21 |
+|    29447 | death of a loved one |    21 |
+|    23480 | police dog           |    20 |
+|    23576 | dead dog             |    19 |
+|    27481 | death of best friend |    19 |
+|    23961 | killing a dog        |    18 |
+|    23511 | sled dogs            |    17 |
+|    28296 | bulldog              |    16 |
+|    22641 | death of lover       |    15 |
+|    23019 | death of family      |    14 |
+|    24499 | guard dog            |    13 |
+|    24647 | hot dog              |    13 |
+|    30106 | death of friend      |    13 |
+|    22155 | dog fighting         |    12 |
+|    20437 | pet shop             |    12 |
+|    27114 | puppet film          |    12 |
+|    26723 | trumpet player       |    11 |
+|    23894 | dog attack           |    10 |
+|    23839 | dog sled             |    10 |
+|    24180 | dog trainer          |    10 |
+|    25920 | hunting dog          |    10 |
+|    26239 | family dog           |     9 |
+|    23998 | guide dog            |     9 |
+|    23706 | animal death         |     9 |
+|    24507 | puppet show          |     9 |
+|    31944 | death of grandmother |     9 |
+|    30786 | death of sibling     |     8 |
+|    30179 | dog man friendship   |     8 |
+|    21521 | dog-sledding race    |     8 |
+|    27377 | lost dog             |     8 |
+|    26238 | war dog              |     8 |
+|    27999 | death of spouse      |     7 |
+|    24594 | dog show             |     7 |
+|    21345 | dogsitter            |     7 |
+|    27919 | chihuahua dog        |     7 |
+|    32395 | shaggy dog story     |     7 |
+|    27635 | death of boyfriend   |     7 |
+|    27016 | death of girlfriend  |     7 |
+|    25106 | death of pet         |     6 |
+|    25094 | barking dog          |     6 |
+|    23750 | pet cemetery         |     6 |
+|    27862 | pet monkey           |     6 |
+|    23841 | cat vs dog           |     6 |
++----------+----------------------+-------+
++---------------+----------------------------------------------------------+-------------+
+| ID_NOMINATION | NOMINATION_NAME                                          | PERSON_ROWS |
++---------------+----------------------------------------------------------+-------------+
+|           153 | Academy Award for Best Picture                           |         642 |
+|           668 | Academy Award for Best Writing, Adapted Screenplay       |         568 |
+|         14975 | Academy Award for Best Writing, Original Screenplay      |         553 |
+|         11733 | Academy Award for Best Production Design                 |         515 |
+|          1170 | Academy Award for Best Original Song                     |         375 |
+|          3412 | Academy Award for Best Live Action Short Film            |         363 |
+|         22308 | Academy Award for Best Sound                             |         357 |
+|          1053 | Academy Award for Best Documentary Feature Film          |         351 |
+|         14800 | Academy Award for Best Visual Effects                    |         348 |
+|           532 | Academy Award for Best Supporting Actress                |         343 |
+|           530 | Academy Award for Best Supporting Actor                  |         341 |
+|          4415 | Academy Award for Best Documentary (Short Subject)       |         340 |
+|         11895 | Academy Award for Best Film Editing                      |         330 |
+|         23188 | Academy Award for Best Animated Short Film               |         292 |
+|           220 | Academy Award for Best Director                          |         255 |
+|           254 | Academy Award for Best Actor                             |         252 |
+|           235 | Academy Award for Best Actress                           |         246 |
+|         16327 | Academy Award for Best Original Score                    |         233 |
+|          3327 | Academy Award for Best Cinematography                    |         225 |
+|         16274 | Academy Award for Best Makeup and Hairstyling            |         200 |
+|         11727 | Academy Award for Best Costume Design                    |         176 |
+|           613 | Academy Award for Best Animated Feature                  |         173 |
+|         16671 | Academy Award for Best Story                             |         157 |
+|          9519 | Academy Award for Best Art Direction, Color              |         150 |
+|          9520 | Academy Award for Best Art Direction, Black and White    |         147 |
+|         16326 | Academy Award for Best Sound Editing                     |          94 |
+|          8969 | Academy Award for Best Cinematography, Black-and-White   |          77 |
+|          8968 | Academy Award for Best Cinematography, Color             |          75 |
+|         15788 | Academy Award for Best Original Musical Score            |          74 |
+|          9791 | Academy Award for Best Special Effects                   |          72 |
+|          9721 | Academy Award for Best Score, Adaptation or Treatment    |          69 |
+|          9722 | Academy Award for Best Original Dramatic or Comedy Score |          62 |
+|          9626 | Academy Award for Best Original Song Score               |          55 |
+|          9502 | Academy Award for Best Original Dramatic Score           |          46 |
+|          9451 | Academy Award for Best Costume Design, Color             |          44 |
+|          9452 | Academy Award for Best Costume Design, Black-and-White   |          40 |
+|         16613 | Academy Award for Best Assistant Director                |          25 |
+|           399 | Academy Award for Best International Feature Film        |          25 |
+|          4273 | Academy Award for Best Short Subject, Two-reel           |          23 |
+|          9591 | Academy Award for Best Live Action Short Film, One-Reel  |          20 |
++---------------+----------------------------------------------------------+-------------+
++--------+-------------+---------------+-------------+---------------------+------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------+
+| ID_ROW | API_VERSION | IS_ANONYMIZED | UI_LANGUAGE | TIM_UPDATED         | QUESTION                                                                                                   | ANSWER                                                                                                                              |
++--------+-------------+---------------+-------------+---------------------+------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------+
+|  34888 | 001.001.021 |             0 | en          | 2026-11-30 16:07:48 | List movies in the Sight and Sound list                                                                    | Here are the movies in Sight & Sound 2022.                                                                                          |
+|  34935 | 001.001.021 |             0 | en          | 2026-11-30 16:10:13 | Cinematographer Darius Khondji                                                                             | Here’s the profile for Darius Khondji, described as working in Camera.                                                              |
+|  35125 | 001.001.021 |             0 | en          | 2026-11-30 16:19:30 | Tous les films Sight and Sound 2022                                                                        | Here are the films in Sight & Sound 2022.                                                                                           |
+|  35418 | 001.001.021 |             0 | en          | 2026-11-30 16:33:21 | Writer oscar wilde                                                                                         | Here’s the profile for Oscar Wilde, described as Writing.                                                                           |
+|  35671 | 001.001.021 |             0 | en          | 2026-11-30 16:43:58 | What are the movies in the Sight &amp; Sound list?                                                         | Here are the movies in Sight & Sound 2022, in list order.                                                                           |
+|  35833 | 001.001.021 |             0 | en          | 2026-11-30 16:49:50 | What are the movies in the Sight &amp; Sound list?                                                         | Here are the movies in Sight & Sound 2022, in list order.                                                                           |
+|  36000 | 001.001.021 |             0 | en          | 2026-11-30 16:57:25 | Which movies are both in the Sight &amp; Sound list and in the Criterion Collection?                       | Here are the movies in both Sight & Sound 2022 and The Criterion Collection.                                                        |
+|  36002 | 001.001.021 |             0 | en          | 2026-11-30 16:57:29 | Which movies are both in the Sight &amp; Sound list and in the IMDb Top 250 list?                          | Here are the movies that appear in both Sight & Sound 2022 and IMDb Top 250 movies.                                                 |
+|  36008 | 001.001.021 |             0 | en          | 2026-11-30 16:57:57 | List all documentaries in the Sight and Sound list                                                         | Here are the documentaries in Sight & Sound 2022.                                                                                   |
+|  36956 | 001.001.021 |             0 | en          | 2026-11-30 17:57:06 | Show on a map the countries of birth of the directors of Palme d'Or winners                                | Here are the available countries. I couldn’t narrow them to the birth countries of Directing Palme d'Or winners.                    |
+|  37123 | 001.001.021 |             0 | fr          | 2026-11-30 18:53:50 | Répertorier les films dans la liste Sight and Sound                                                        | Voici les films de la liste Sight & Sound 2022, dans l’ordre de la liste.                                                           |
+|  37358 | 001.001.021 |             0 | fr          | 2026-11-30 19:05:19 | Tous les films Sight and Sound 2022                                                                        | Voici tous les films de la liste Sight & Sound 2022, dans l’ordre.                                                                  |
+|  37907 | 001.001.021 |             0 | fr          | 2026-11-30 19:27:45 | List Sight & Sound                                                                                         | Voici les informations sur la liste Sight & Sound 2022.                                                                             |
+|  37909 | 001.001.021 |             0 | fr          | 2026-11-30 19:27:45 | Quels sont les films du classement Sight &amp; Sound ?                                                     | Voici les informations sur la liste Sight & Sound 2022.                                                                             |
+|  38068 | 001.001.021 |             0 | fr          | 2026-11-30 19:33:59 | Quels sont les films du classement Sight &amp; Sound ?                                                     | Voici les films du classement Sight & Sound 2022, dans l’ordre de la liste.                                                         |
+|  38234 | 001.001.021 |             0 | fr          | 2026-11-30 19:41:59 | Quels films figurent à la fois dans la liste Sight & Sound et dans la Collection Criterion ?               | Voici les films qui figurent à la fois dans la liste Sight & Sound 2022 et dans la collection The Criterion Collection.             |
+|  38236 | 001.001.021 |             0 | fr          | 2026-11-30 19:42:35 | Quels films figurent à la fois dans la liste Sight & Sound et dans la liste IMDb Top 250 ?                 | Voici les films qui figurent dans les deux listes, Sight & Sound 2022 et IMDb Top 250 movies.                                       |
+|  38238 | 001.001.021 |             0 | fr          | 2026-11-30 19:42:35 | Quels films figurent à la fois dans la liste Sight & Sound et dans la liste des 250 meilleurs films        | Voici les films qui figurent dans les deux listes, Sight & Sound 2022 et IMDb Top 250 movies.                                       |
+|  38245 | 001.001.021 |             0 | fr          | 2026-11-30 19:42:55 | Dressez la liste de tous les documentaires dans la liste Sight and Sound.                                  | Voici tous les documentaires de la liste Sight & Sound 2022.                                                                        |
+|  39181 | 001.001.021 |             0 | fr          | 2026-11-30 20:44:02 | Montre sur une carte les pays de naissance des réalisateurs lauréats de la Palme d'or                      | Voici les pays disponibles, mais je ne peux pas les limiter aux pays de naissance des Directing lauréats de la Palme d'Or.          |
+|  40021 | 001.001.021 |             0 | en          | 2026-12-17 09:27:43 | Who are the directors or writers who commited suicide?                                                     | Here are people known for Directing or Writing whose recorded death is associated with suicide.                                     |
+|  40023 | 001.001.021 |             0 | fr          | 2026-12-17 09:27:56 | Quels réalisateurs ou scénaristes sont morts par suicide ?                                                 | Voici les Directing ou Writing morts par suicide.                                                                                   |
+|  40025 | 001.001.021 |             0 | fr          | 2026-12-17 09:27:56 | Quels sont les réalisateurs ou scénaristes qui se sont suicidés ?                                          | Voici les Directing ou Writing morts par suicide.                                                                                   |
+|  40263 | 001.001.021 |             0 | en          | 2026-12-17 10:07:13 | Who are the directors or writers who commited suicide?                                                     | Here are the Directing and Writing associated with suicide.                                                                         |
+|  40265 | 001.001.021 |             0 | fr          | 2026-12-17 10:07:27 | Quels sont les réalisateurs ou scénaristes qui se sont suicidés ?                                          | Voici les Directing ou Writing associés à suicide.                                                                                  |
+|  40267 | 001.001.021 |             0 | fr          | 2026-12-17 10:07:27 | Quels sont les réalisateurs ou scénaristes qui se sont suicidés ?                                          | Voici les Directing ou Writing associés à suicide.                                                                                  |
+|  40515 | 001.001.021 |             0 | en          | 2026-12-17 11:06:47 | Who are the directors or writers who commited suicide?                                                     | Here are people known for Directing or Writing whose recorded death is associated with suicide.                                     |
+|  40760 | 001.001.021 |             0 | en          | 2026-12-17 11:30:50 | Who are the directors or writers who commited suicide?                                                     | Here are the Directing and Writing associated with suicide.                                                                         |
+|  40762 | 001.001.021 |             0 | fr          | 2026-12-17 11:30:55 | Quels sont les réalisateurs ou scénaristes qui se sont suicidés ?                                          | Voici les Directing ou Writing dont le décès correspond à suicide.                                                                  |
+|  41018 | 001.001.021 |             0 | en          | 2026-12-20 21:25:14 | List movies in the Sight and Sound list                                                                    | Here are the movies from Sight & Sound 2022.                                                                                        |
+|  41026 | 001.001.021 |             0 | en          | 2026-12-20 21:26:24 | List the movie directors with the most movies in the Criterion collection and tell how many movies f       | Here are the Directing with the most movies in The Criterion Collection, ranked by the number of films directed.                    |
+|  41044 | 001.001.021 |             0 | en          | 2026-12-20 21:30:13 | List of movies with Terry Southern writing credit                                                          | Here are the movies with Writing credits for Terry Southern.                                                                        |
+|  41069 | 001.001.021 |             0 | en          | 2026-12-20 21:34:17 | Movies with cinematographer Raoul Coutard                                                                  | Here are the movies featuring Raoul Coutard in the Camera department.                                                               |
+|  41121 | 001.001.021 |             0 | en          | 2026-12-20 21:45:03 | List of Japanese directors                                                                                 | Here are Japanese Directing, ranked by popularity.                                                                                  |
+|  41177 | 001.001.021 |             0 | en          | 2026-12-20 21:54:36 | Which cinematographers worked on the most Academy Award for Best Picture winners?                          | Here are the Camera who worked on the most Academy Award for Best Picture winning films.                                            |
+|  41179 | 001.001.021 |             0 | en          | 2026-12-20 21:54:36 | Which cinematographers worked on the most Best Picture winners?                                            | Here are the Camera who worked on the most Academy Award for Best Picture winning films.                                            |
+|  41256 | 001.001.021 |             0 | en          | 2026-12-20 22:06:02 | Tous les films Sight and Sound 2022                                                                        | Here are the movies featured in Sight & Sound 2022.                                                                                 |
+|  41263 | 001.001.021 |             0 | en          | 2026-12-20 22:07:07 | Liste the directors with the most movies in the Sight and Sound list                                       | Here are the Directing with the most movies in Sight & Sound 2022.                                                                  |
+|  41275 | 001.001.021 |             0 | en          | 2026-12-20 22:09:03 | Who are the directors with the most movies in the Criterion Collection and give the count of movies        | Here are the Directing with the most movies in The Criterion Collection, ranked by their movie count.                               |
+|  41285 | 001.001.021 |             0 | en          | 2026-12-20 22:10:51 | Who are the French movie directors with more cumulated revenue on movies they directed?                    | Here are the French movie Directing ranked by the cumulative box office revenue of the movies they directed.                        |
+|  41476 | 001.001.021 |             0 | en          | 2026-12-20 22:33:30 | List French cinematographers                                                                               | Here are French Camera.                                                                                                             |
+|  41807 | 001.001.021 |             0 | en          | 2026-12-20 23:12:23 | What are the movies in the Sight &amp; Sound list?                                                         | Here are the movies featured in Sight & Sound 2022.                                                                                 |
+|  41969 | 001.001.021 |             0 | en          | 2026-12-20 23:26:47 | What are the movies in the Sight &amp; Sound list?                                                         | Here are the movies featured in Sight & Sound 2022.                                                                                 |
+|  42140 | 001.001.021 |             0 | en          | 2026-12-20 23:46:49 | Which movies are both in the Sight &amp; Sound list and in the Criterion Collection?                       | Here are the movies featured in both the Sight & Sound 2022 list and the The Criterion Collection collection.                       |
+|  42142 | 001.001.021 |             0 | en          | 2026-12-20 23:47:29 | Which movies are both in the Sight &amp; Sound list and in the IMDb Top 250 list?                          | Here are the movies featured in both Sight & Sound 2022 and IMDb Top 250 movies.                                                    |
+|  42146 | 001.001.021 |             0 | en          | 2026-12-20 23:48:04 | list drama movies from the Sight and Sound list that were released in the 70s                              | Here are the Drama movies from Sight & Sound 2022 released in the 1970s.                                                            |
+|  42150 | 001.001.021 |             0 | en          | 2026-12-20 23:48:32 | List all documentaries in the Sight and Sound list                                                         | Here are the documentaries included in the Sight & Sound 2022 list.                                                                 |
+|  42160 | 001.001.021 |             0 | en          | 2026-12-20 23:49:45 | List Japanese directors                                                                                    | Here are Japanese Directing.                                                                                                        |
+|  42219 | 001.001.021 |             0 | en          | 2026-12-20 23:58:36 | Who are the directors or writers who commited suicide?                                                     | Here are the Directing or Writing who committed suicide.                                                                            |
+|  42242 | 001.001.021 |             0 | en          | 2026-12-21 00:05:09 | Which movie directors died in 2025?                                                                        | Here are the movie Directing who died in 2025.                                                                                      |
+|  42244 | 001.001.021 |             0 | en          | 2026-12-21 00:05:48 | List movie directors that were born in the nineteenth century                                              | Here are the movie Directing born in the nineteenth century.                                                                        |
+|  42246 | 001.001.021 |             0 | en          | 2026-12-21 00:06:16 | List directors that were born before the 20th century                                                      | Here are Directing who were born before the 20th century, sorted by popularity.                                                     |
+|  42358 | 001.001.021 |             0 | en          | 2026-12-21 00:30:44 | Directors                                                                                                  | Here are people known for Directing.                                                                                                |
+|  42477 | 001.001.021 |             0 | en          | 2026-12-21 00:55:41 | List movie directors born in the fifties                                                                   | Here are movie Directing born in the fifties.                                                                                       |
+|  42484 | 001.001.021 |             0 | en          | 2026-12-21 00:57:14 | Movies still in production                                                                                 | Here are the movies currently In Production.                                                                                        |
+|  42486 | 001.001.021 |             0 | en          | 2026-12-21 00:57:26 | Movies in post-production                                                                                  | Here are the movies currently in Post Production.                                                                                   |
+|  42512 | 001.001.021 |             0 | en          | 2026-12-21 01:03:14 | Directors who died in 2010                                                                                 | Here are the Directing who passed away in 2010.                                                                                     |
+|  42530 | 001.001.021 |             0 | en          | 2026-12-21 01:06:42 | Who is the cinematographer of the movie Taxi Driver with Robert De Niro?                                   | Here is the Camera of Taxi Driver starring Robert De Niro.                                                                          |
+|  42706 | 001.001.021 |             0 | en          | 2026-12-21 08:12:28 | Which directors have made the most feature films? Top 20                                                   | Here are the top 20 Directing who have directed the most feature films.                                                             |
+|  43053 | 001.001.021 |             0 | en          | 2026-12-21 09:42:22 | What is the gender split of the directors of the films on the Sight & Sound 2022 list?                     | Here is the gender breakdown of the directors of the films on Sight & Sound 2022.                                                   |
+|  43225 | 001.001.021 |             1 | en          | 2026-12-21 10:38:39 | Which films had {{Production_label1}}? [values: Production_label1=8+hint]                                  | Here are the films that had {{Production_label1}}.                                                                                  |
+|  43227 | 001.001.021 |             1 | en          | 2026-12-21 10:38:51 | Which films had their {{Production_label1}} during production? [values: Production_label1=2]               | Here are the films that had a {{Production_label1}} during production.                                                              |
+|  43229 | 001.001.021 |             1 | en          | 2026-12-21 10:39:10 | Which {{Person_name1}} films had {{Production_label1}}? [values: Production_label1=1]                      | Here are the films of {{Person_name1}} that had {{Production_label1}}.                                                              |
+|  43231 | 001.001.021 |             1 | en          | 2026-12-21 10:39:28 | Which {{Movie_genre1}} films had a {{Production_label1}}? [values: Movie_genre1=27; Production_label       | Here are {{Movie_genre1}} films that had a {{Production_label1}}.                                                                   |
+|  43233 | 001.001.021 |             1 | en          | 2026-12-21 10:40:13 | How many films were {{Production_label1}}? [values: Production_label1=5]                                   | Here is the number of films that were {{Production_label1}}.                                                                        |
+|  43235 | 001.001.021 |             1 | en          | 2026-12-21 10:40:31 | Which {{Person_name1}} films used {{Production_label1}}? [values: Production_label1=12]                    | Here are the films of {{Person_name1}} that used {{Production_label1}}.                                                             |
+|  43237 | 001.001.021 |             1 | en          | 2026-12-21 10:40:45 | Which films were {{Production_label1}}? [values: Production_label1=11]                                     | Here are the movies that were {{Production_label1}}.                                                                                |
+|  43239 | 001.001.021 |             1 | en          | 2026-12-21 10:40:58 | Which 1970s films had {{Production_label1}}? [values: Production_label1=10]                                | Here are the films from the 1970s known for {{Production_label1}}.                                                                  |
+|  43291 | 001.001.021 |             0 | en          | 2026-12-21 10:50:44 | Which movies from 1975 have a female director?                                                             | Here are the movies from 1975 with a female Directing.                                                                              |
+|  43319 | 001.001.021 |             0 | en          | 2026-12-21 11:08:17 | Which actor and director have worked together the most?                                                    | Here are the actor and Directing pairs who have collaborated the most.                                                              |
+|  43321 | 001.001.021 |             0 | en          | 2026-12-21 11:09:18 | Is there an actor who appeared in every movie by one director?                                             | Here are the actors who have appeared in every movie directed by a single Directing.                                                |
+|  43397 | 001.001.021 |             0 | en          | 2026-12-21 11:24:07 | Which film directors starred in more than one of their own movies?                                         | Here are the film Directing who starred in more than one of their own movies.                                                       |
+|  43566 | 001.001.021 |             0 | fr          | 2026-12-21 12:26:04 | Répertorier les films dans la liste Sight and Sound                                                        | Voici les films figurant dans la liste Sight & Sound 2022.                                                                          |
+|  43670 | 001.001.021 |             0 | fr          | 2026-12-21 12:45:14 | Liste des réalisateurs japonais                                                                            | Voici les Directing nés au Japon, classés par popularité.                                                                           |
+|  43724 | 001.001.021 |             0 | fr          | 2026-12-21 12:53:46 | Quels directeurs de la photographie ont travaillé sur le plus de films lauréats de l'Oscar du meille       | Voici les membres du département Camera ayant collaboré au plus grand nombre de films récompensés par l'Oscar du meilleur film.     |
+|  43794 | 001.001.021 |             0 | fr          | 2026-12-21 13:06:02 | Quels sont les 10 réalisateurs ayant le plus de films dans la collection Criterion ?                       | Voici les 10 Directing ayant le plus de films dans la The Criterion Collection.                                                     |
+|  43802 | 001.001.021 |             0 | fr          | 2026-12-21 13:08:46 | Tous les films Sight and Sound 2022                                                                        | Voici les films de la liste Sight & Sound 2022.                                                                                     |
+|  43809 | 001.001.021 |             0 | fr          | 2026-12-21 13:10:02 | Listez les réalisateurs ayant le plus de films dans la liste Sight and Sound.                              | Voici les Directing ayant le plus de films dans la liste Sight & Sound 2022.                                                        |
+|  43831 | 001.001.021 |             0 | fr          | 2026-12-21 13:13:48 | Quels sont les réalisateurs français ayant généré le plus de revenus cumulés avec les films qu'ils o       | Voici les Directing français ayant généré le plus de revenus cumulés au box-office avec les films qu'ils ont réalisés.              |
+|  44020 | 001.001.021 |             0 | fr          | 2026-12-21 13:38:53 | Films avec le directeur de la photographie Darius Khondji                                                  | Voici les films avec le Camera Darius Khondji.                                                                                      |
+|  44022 | 001.001.021 |             0 | fr          | 2026-12-21 13:39:06 | Liste des directeurs de la photographie français                                                           | Voici les Camera français les plus populaires.                                                                                      |
+|  44354 | 001.001.021 |             0 | fr          | 2026-12-21 14:22:06 | Quels sont les films du classement Sight &amp; Sound ?                                                     | Voici les films figurant dans le classement Sight & Sound 2022.                                                                     |
+|  44514 | 001.001.021 |             0 | fr          | 2026-12-21 14:41:39 | List Sight & Sound                                                                                         | Voici les films de la liste Sight & Sound 2022.                                                                                     |
+|  44516 | 001.001.021 |             0 | fr          | 2026-12-21 14:41:39 | Quels sont les films du classement Sight &amp; Sound ?                                                     | Voici les films de la liste Sight & Sound 2022.                                                                                     |
+|  44685 | 001.001.021 |             0 | fr          | 2026-12-21 15:10:31 | Quels films figurent à la fois dans la liste Sight & Sound et dans la liste Criterion Collection ?         | Voici les films qui figurent à la fois dans la liste Sight & Sound 2022 et dans la collection The Criterion Collection.             |
+|  44687 | 001.001.021 |             0 | fr          | 2026-12-21 15:10:31 | Quels films figurent à la fois dans la liste Sight & Sound et dans la Collection Criterion ?               | Voici les films qui figurent à la fois dans la liste Sight & Sound 2022 et dans la collection The Criterion Collection.             |
+|  44688 | 001.001.021 |             0 | fr          | 2026-12-21 15:11:50 | Which movies are in both the Sight & Sound list and the IMDb Top 250 list?                                 | Voici les films qui figurent à la fois dans les listes Sight & Sound 2022 et IMDb Top 250 movies.                                   |
+|  44690 | 001.001.021 |             0 | fr          | 2026-12-21 15:11:50 | Quels films figurent à la fois dans la liste Sight & Sound et dans la liste des 250 meilleurs films        | Voici les films qui figurent à la fois dans les listes Sight & Sound 2022 et IMDb Top 250 movies.                                   |
+|  44693 | 001.001.021 |             0 | fr          | 2026-12-21 15:12:31 | Listez les films dramatiques de la liste Sight and Sound sortis dans les années 70.                        | Voici les films Drama de la liste Sight & Sound 2022 sortis dans les années 70.                                                     |
+|  44697 | 001.001.021 |             0 | fr          | 2026-12-21 15:13:48 | Dressez la liste de tous les documentaires dans la liste Sight and Sound.                                  | Voici les documentaires figurant dans la liste Sight & Sound 2022.                                                                  |
+|  44705 | 001.001.021 |             0 | fr          | 2026-12-21 15:15:51 | Dressez une liste de réalisateurs japonais.                                                                | Voici une sélection de Directing japonais, classés par popularité.                                                                  |
+|  44764 | 001.001.021 |             0 | fr          | 2026-12-21 15:27:20 | Quels sont les réalisateurs ou scénaristes qui se sont suicidés ?                                          | Voici les Directing ou Writing qui se sont suicide.                                                                                 |
+|  44788 | 001.001.021 |             0 | fr          | 2026-12-21 15:35:06 | Quels réalisateurs de films sont décédés en 2025 ?                                                         | Voici les Directing de films décédés en 2025.                                                                                       |
+|  44790 | 001.001.021 |             0 | fr          | 2026-12-21 15:35:46 | Listez les réalisateurs de films nés au XIXe siècle.                                                       | Voici les Directing nés au XIXe siècle.                                                                                             |
+|  44792 | 001.001.021 |             0 | fr          | 2026-12-21 15:36:07 | Listez les réalisateurs nés avant le 20e siècle.                                                           | Voici les personnalités du département Directing nées avant le 20e siècle.                                                          |
+|  44900 | 001.001.021 |             0 | fr          | 2026-12-21 16:06:11 | Réalisateurs                                                                                               | Voici les personnalités les plus populaires dans le domaine Directing.                                                              |
+|  45019 | 001.001.021 |             0 | fr          | 2026-12-21 16:34:21 | Listez les réalisateurs de films nés dans les années 50                                                    | Voici les Directing de films nés dans les années 1950.                                                                              |
+|  45026 | 001.001.021 |             0 | fr          | 2026-12-21 16:36:22 | Films encore en production                                                                                 | Voici les films dont le statut est actuellement In Production.                                                                      |
+|  45028 | 001.001.021 |             0 | fr          | 2026-12-21 16:36:37 | Films en post-production                                                                                   | Voici les films actuellement en Post Production.                                                                                    |
+|  45054 | 001.001.021 |             0 | fr          | 2026-12-21 16:42:43 | Réalisateurs morts en 2010                                                                                 | Voici les Directing décédés en 2010.                                                                                                |
+|  45072 | 001.001.021 |             0 | fr          | 2026-12-21 16:48:42 | Qui est le directeur de la photographie du film Taxi Driver avec Robert De Niro ?                          | Voici la personne chargée de Camera pour le film Taxi Driver avec Robert De Niro.                                                   |
+|  45237 | 001.001.021 |             0 | fr          | 2026-12-21 17:35:39 | Quels réalisateurs ont fait le plus de longs métrages ? Les 20 premiers                                    | Voici les 20 Directing ayant réalisé le plus de longs métrages.                                                                     |
+|  45581 | 001.001.021 |             0 | fr          | 2026-12-21 19:05:32 | Quelle est la répartition hommes-femmes des réalisateurs des films de la liste Sight & Sound 2022 ?        | Voici la répartition hommes-femmes des Directing des films de la liste Sight & Sound 2022.                                          |
+|  45652 | 001.001.021 |             0 | fr          | 2026-12-21 19:29:22 | Montre sur une carte les pays de naissance des réalisateurs lauréats de la Palme d'or                      | Voici les pays de naissance des Directing dont les films ont remporté la Palme d'Or.                                                |
+|  45762 | 001.001.021 |             1 | fr          | 2026-12-21 20:02:08 | Quels films ont connu un {{Production_label1}} ? [values: Production_label1=8+hint]                        | Voici les films qui ont connu un {{Production_label1}}.                                                                             |
+|  45764 | 001.001.021 |             1 | fr          | 2026-12-21 20:02:27 | Quels films ont {{Production_label1}} en cours de production ? [values: Production_label1=2]               | Voici les films qui ont {{Production_label1}} en cours de production :                                                              |
+|  45766 | 001.001.021 |             1 | fr          | 2026-12-21 20:02:51 | Quels films de {{Person_name1}} ont eu des {{Production_label1}} ? [values: Production_label1=1]           | Voici les films de {{Person_name1}} qui ont connu des {{Production_label1}}.                                                        |
+|  45768 | 001.001.021 |             1 | fr          | 2026-12-21 20:03:09 | Quels films d'{{Movie_genre1}} ont eu un {{Production_label1}} ? [values: Movie_genre1=27; Productio       | Voici les films de {{Movie_genre1}} ayant connu un {{Production_label1}}.                                                           |
+|  45770 | 001.001.021 |             1 | fr          | 2026-12-21 20:03:40 | Combien de films sont restés {{Production_label1}} ? [values: Production_label1=5]                         | Voici le nombre de films restés {{Production_label1}}.                                                                              |
+|  45772 | 001.001.021 |             1 | fr          | 2026-12-21 20:04:02 | Quels films de {{Person_name1}} ont privilégié les {{Production_label1}} ? [values: Production_label       | Voici les films de {{Person_name1}} ayant privilégié les {{Production_label1}}.                                                     |
+|  45774 | 001.001.021 |             1 | fr          | 2026-12-21 20:04:17 | Quels films ont été {{Production_label1}} ? [values: Production_label1=11]                                 | Voici les films qui ont été {{Production_label1}}.                                                                                  |
+|  45776 | 001.001.021 |             1 | fr          | 2026-12-21 20:04:32 | Quels films des années 1970 ont des {{Production_label1}} ? [values: Production_label1=10]                 | Voici les films des années 1970 ayant comporté des {{Production_label1}}.                                                           |
+|  45828 | 001.001.021 |             0 | fr          | 2026-12-21 20:14:00 | Quels films de 1975 ont une réalisatrice ?                                                                 | Voici les films de 1975 ayant une Directing.                                                                                        |
+|  45858 | 001.001.021 |             0 | fr          | 2026-12-21 20:31:05 | Quel acteur et quel réalisateur ont le plus travaillé ensemble ?                                           | Voici le groupe réunissant un acteur et un Directing ayant le plus collaboré au cinéma.                                             |
+|  45860 | 001.001.021 |             0 | fr          | 2026-12-21 20:31:45 | Y a-t-il un acteur qui a joué dans tous les films d'un même réalisateur ?                                  | Voici les acteurs qui ont joué dans tous les films notables d'un même Directing.                                                    |
+|  45936 | 001.001.021 |             0 | fr          | 2026-12-21 20:48:44 | Quels réalisateurs ont joué dans plusieurs de leurs propres films ?                                        | Voici les Directing qui ont joué dans plusieurs de leurs propres films.                                                             |
+|  45981 | 001.001.021 |             0 | fr          | 2026-12-21 21:01:53 | Quels réalisateurs ont gagné deux fois la Palme d'or ?                                                     | Voici les Directing qui ont remporté au moins deux fois la Palme d'Or.                                                              |
+|  45991 | 001.001.021 |             0 | fr          | 2026-12-21 21:06:04 | Y a-t-il des réalisateurs qui n'ont fait qu'un seul film, et qu'il était vraiment bon ?                    | Voici les films remarquables réalisés par des Directing qui n'ont signé qu'un seul film.                                            |
+|  46180 | 001.001.021 |             0 | en          | 2026-12-23 20:28:34 | Show me the movies in the Sight and Sound list.                                                            | Here are the movies in Sight & Sound 2022, in list order.                                                                           |
+|  46184 | 001.001.021 |             0 | en          | 2026-12-23 20:29:10 | Show only the drama movies from the 1970s in the Sight & Sound 2022 list.                                  | Here are the Drama movies from the 1970s in Sight & Sound 2022.                                                                     |
+|  46186 | 001.001.021 |             0 | en          | 2026-12-23 20:29:32 | Which movies are both in the Sight and Sound list and in the Criterion Collection?                         | Here are the movies featured in both the Sight & Sound 2022 list and the The Criterion Collection collection.                       |
+|  46336 | 001.001.021 |             0 | fr          | 2026-12-25 18:58:02 | Quels points communs entre Agnès Varda et Stanley Kubrick comme réalisateurs ?                             | Voici les personnes qui ont travaillé avec Agnès Varda et Stanley Kubrick sur leurs films en tant que Directing.                    |
+|  46344 | 001.001.021 |             0 | en          | 2026-12-26 07:58:49 | Which movies are both in the Sight & Sound list and in the Criterion Collection?                           | Here are the movies featured in both the Sight & Sound 2022 list and the The Criterion Collection collection.                       |
+|  46460 | 001.001.021 |             0 | en          | 2026-12-26 13:23:07 | Which actor and director have worked together the most?                                                    | Here’s the actor and Directing who have worked together on the most notable feature films, along with their shared film count.      |
+|  46483 | 001.001.021 |             0 | en          | 2026-12-26 13:23:24 | Are there directors who made only one film, and it was really good?                                        | Here are Directing who directed just one film—and it earned a strong rating from a substantial audience.                            |
+|  46488 | 001.001.021 |             0 | en          | 2026-12-26 13:23:28 | Which film directors starred in more than one of their own movies?                                         | Here are the Directing who appeared in more than one film they directed, ranked by the number of films.                             |
+|  46534 | 001.001.021 |             0 | en          | 2026-12-26 13:23:53 | Which directors have won the Palme d'Or twice?                                                             | Here are the Directing whose films have won Palme d'Or at least twice.                                                              |
+|  46637 | 001.001.021 |             0 | en          | 2026-12-26 13:24:55 | Which actor and director have worked together the most?                                                    | Here’s the actor and Directing pair who have worked together on the most notable feature films.                                     |
+|  46664 | 001.001.021 |             0 | en          | 2026-12-26 13:25:23 | Which film directors starred in more than one of their own movies?                                         | Here are the Directing who acted in more than one of their own notable feature films.                                               |
+|  46698 | 001.001.021 |             0 | en          | 2026-12-26 13:25:41 | Are there directors who made only one film, and it was really good?                                        | Yes—here are Directing with just one feature film, rated highly by a substantial IMDb audience.                                     |
+|  46832 | 001.001.021 |             0 | en          | 2026-12-26 13:27:14 | Which actor and director have worked together the most?                                                    | Here’s the actor and Directing who have worked together on the most notable feature films.                                          |
+|  46845 | 001.001.021 |             0 | en          | 2026-12-26 13:27:25 | Are there directors who made only one film, and it was really good?                                        | Here are Directing whose only feature film was highly rated by a substantial audience.                                              |
+|  46865 | 001.001.021 |             0 | en          | 2026-12-26 13:27:34 | Which directors have won the Palme d'Or twice?                                                             | Here are the Directing who directed at least two films that won Palme d'Or.                                                         |
+|  46879 | 001.001.021 |             0 | en          | 2026-12-26 13:27:44 | Which film directors starred in more than one of their own movies?                                         | Here are the Directing who acted in more than one film they directed, with their film counts.                                       |
++--------+-------------+---------------+-------------+---------------------+------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------+
