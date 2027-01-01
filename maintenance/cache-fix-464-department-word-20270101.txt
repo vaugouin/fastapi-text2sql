@@ -1,0 +1,86 @@
+-- cache-fix-464-department-word.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-01 17:00:42 +0100
+--
++-----------------------+
+| CORRECTED_EXPECTED_74 |
++-----------------------+
+|                    74 |
++-----------------------+
++--------+---------+-------------+------------------------------------------------------------------------------------------------------------------------------------+
+| ID_ROW | DELETED | UI_LANGUAGE | ANSWER                                                                                                                             |
++--------+---------+-------------+------------------------------------------------------------------------------------------------------------------------------------+
+|  34935 |       0 | en          | Here’s the profile for Darius Khondji, cinematographer.                                                                            |
+|  35418 |       0 | en          | Here’s the profile for Oscar Wilde, writer.                                                                                        |
+|  36956 |       0 | en          | Here are the available countries. I couldn’t narrow them to the birth countries of the directors of Palme d'Or winners.            |
+|  39181 |       0 | fr          | Voici les pays disponibles, mais je ne peux pas les limiter aux pays de naissance des réalisateurs lauréats de la Palme d'Or.      |
+|  40021 |       0 | en          | Here are people known for directing or writing whose recorded death is associated with suicide.                                    |
+|  40023 |       0 | fr          | Voici les réalisateurs ou scénaristes morts par suicide.                                                                           |
+|  40025 |       0 | fr          | Voici les réalisateurs ou scénaristes morts par suicide.                                                                           |
+|  40263 |       0 | en          | Here are the directors and writers whose death is associated with suicide.                                                         |
+|  40265 |       0 | fr          | Voici les réalisateurs ou scénaristes morts par suicide.                                                                           |
+|  40267 |       0 | fr          | Voici les réalisateurs ou scénaristes morts par suicide.                                                                           |
+|  40515 |       0 | en          | Here are people known for directing or writing whose recorded death is associated with suicide.                                    |
+|  40760 |       0 | en          | Here are the directors and writers whose death is associated with suicide.                                                         |
+|  40762 |       0 | fr          | Voici les réalisateurs ou scénaristes morts par suicide.                                                                           |
+|  41026 |       0 | en          | Here are the directors with the most movies in The Criterion Collection, ranked by the number of films directed.                   |
+|  41044 |       0 | en          | Here are the movies with writing credits for Terry Southern.                                                                       |
+|  41069 |       0 | en          | Here are the movies with Raoul Coutard as cinematographer.                                                                         |
+|  41121 |       0 | en          | Here are Japanese directors, ranked by popularity.                                                                                 |
+|  41177 |       0 | en          | Here are the cinematographers who worked on the most Academy Award for Best Picture winning films.                                 |
+|  41179 |       0 | en          | Here are the cinematographers who worked on the most Academy Award for Best Picture winning films.                                 |
+|  41263 |       0 | en          | Here are the directors with the most movies in Sight & Sound 2022.                                                                 |
+|  41275 |       0 | en          | Here are the directors with the most movies in The Criterion Collection, ranked by their movie count.                              |
+|  41285 |       0 | en          | Here are the French movie directors ranked by the cumulative box office revenue of the movies they directed.                       |
+|  41476 |       0 | en          | Here are French cinematographers.                                                                                                  |
+|  42160 |       0 | en          | Here are Japanese directors.                                                                                                       |
+|  42219 |       0 | en          | Here are the directors or writers who committed suicide.                                                                           |
+|  42242 |       0 | en          | Here are the movie directors who died in 2025.                                                                                     |
+|  42244 |       0 | en          | Here are the movie directors born in the nineteenth century.                                                                       |
+|  42246 |       0 | en          | Here are directors who were born before the 20th century, sorted by popularity.                                                    |
+|  42358 |       0 | en          | Here are people known for directing.                                                                                               |
+|  42477 |       0 | en          | Here are movie directors born in the fifties.                                                                                      |
+|  42512 |       0 | en          | Here are the directors who passed away in 2010.                                                                                    |
+|  42530 |       0 | en          | Here is the cinematographer of Taxi Driver starring Robert De Niro.                                                                |
+|  42706 |       0 | en          | Here are the top 20 directors who have directed the most feature films.                                                            |
+|  43291 |       0 | en          | Here are the movies from 1975 with a female director.                                                                              |
+|  43319 |       0 | en          | Here are the actor and director pairs who have collaborated the most.                                                              |
+|  43321 |       0 | en          | Here are the actors who have appeared in every movie directed by a single director.                                                |
+|  43397 |       0 | en          | Here are the film directors who starred in more than one of their own movies.                                                      |
+|  43670 |       0 | fr          | Voici les réalisateurs nés au Japon, classés par popularité.                                                                       |
+|  43724 |       0 | fr          | Voici les directeurs de la photographie ayant collaboré au plus grand nombre de films récompensés par l'Oscar du meilleur film.    |
+|  43794 |       0 | fr          | Voici les 10 réalisateurs ayant le plus de films dans la The Criterion Collection.                                                 |
+|  43809 |       0 | fr          | Voici les réalisateurs ayant le plus de films dans la liste Sight & Sound 2022.                                                    |
+|  43831 |       0 | fr          | Voici les réalisateurs français ayant généré le plus de revenus cumulés au box-office avec les films qu'ils ont réalisés.          |
+|  44020 |       0 | fr          | Voici les films avec le directeur de la photographie Darius Khondji.                                                               |
+|  44022 |       0 | fr          | Voici les directeurs de la photographie français les plus populaires.                                                              |
+|  44705 |       0 | fr          | Voici une sélection de réalisateurs japonais, classés par popularité.                                                              |
+|  44764 |       0 | fr          | Voici les réalisateurs ou scénaristes qui se sont suicidés.                                                                        |
+|  44788 |       0 | fr          | Voici les réalisateurs de films décédés en 2025.                                                                                   |
+|  44790 |       0 | fr          | Voici les réalisateurs nés au XIXe siècle.                                                                                         |
+|  44792 |       0 | fr          | Voici les réalisateurs nés avant le 20e siècle.                                                                                    |
+|  44900 |       0 | fr          | Voici les réalisateurs les plus populaires.                                                                                        |
+|  45019 |       0 | fr          | Voici les réalisateurs de films nés dans les années 1950.                                                                          |
+|  45054 |       0 | fr          | Voici les réalisateurs décédés en 2010.                                                                                            |
+|  45072 |       0 | fr          | Voici le directeur de la photographie du film Taxi Driver avec Robert De Niro.                                                     |
+|  45237 |       0 | fr          | Voici les 20 réalisateurs ayant réalisé le plus de longs métrages.                                                                 |
+|  45581 |       0 | fr          | Voici la répartition hommes-femmes des réalisateurs des films de la liste Sight & Sound 2022.                                      |
+|  45652 |       0 | fr          | Voici les pays de naissance des réalisateurs dont les films ont remporté la Palme d'Or.                                            |
+|  45828 |       0 | fr          | Voici les films de 1975 ayant une réalisatrice.                                                                                    |
+|  45858 |       0 | fr          | Voici le groupe réunissant un acteur et un réalisateur ayant le plus collaboré au cinéma.                                          |
+|  45860 |       0 | fr          | Voici les acteurs qui ont joué dans tous les films notables d'un même réalisateur.                                                 |
+|  45936 |       0 | fr          | Voici les réalisateurs qui ont joué dans plusieurs de leurs propres films.                                                         |
+|  45981 |       0 | fr          | Voici les réalisateurs qui ont remporté au moins deux fois la Palme d'Or.                                                          |
+|  45991 |       0 | fr          | Voici les films remarquables réalisés par des réalisateurs qui n'ont signé qu'un seul film.                                        |
+|  46336 |       0 | fr          | Voici les personnes qui ont travaillé avec Agnès Varda et Stanley Kubrick sur leurs films en tant que réalisateurs.                |
+|  46460 |       0 | en          | Here’s the actor and director who have worked together on the most notable feature films, along with their shared film count.      |
+|  46483 |       0 | en          | Here are directors who directed just one film—and it earned a strong rating from a substantial audience.                           |
+|  46488 |       0 | en          | Here are the directors who appeared in more than one film they directed, ranked by the number of films.                            |
+|  46534 |       0 | en          | Here are the directors whose films have won Palme d'Or at least twice.                                                             |
+|  46637 |       0 | en          | Here’s the actor and director pair who have worked together on the most notable feature films.                                     |
+|  46664 |       0 | en          | Here are the directors who acted in more than one of their own notable feature films.                                              |
+|  46698 |       0 | en          | Yes—here are directors with just one feature film, rated highly by a substantial IMDb audience.                                    |
+|  46832 |       0 | en          | Here’s the actor and director who have worked together on the most notable feature films.                                          |
+|  46845 |       0 | en          | Here are directors whose only feature film was highly rated by a substantial audience.                                             |
+|  46865 |       0 | en          | Here are the directors who directed at least two films that won Palme d'Or.                                                        |
+|  46879 |       0 | en          | Here are the directors who acted in more than one film they directed, with their film counts.                                      |
++--------+---------+-------------+------------------------------------------------------------------------------------------------------------------------------------+
