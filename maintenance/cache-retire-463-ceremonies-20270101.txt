@@ -1,0 +1,26 @@
+-- cache-retire-463-ceremonies.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-01 18:30:57 +0100
+--
++---------------------+
+| RETIRED_EXPECTED_14 |
++---------------------+
+|                  14 |
++---------------------+
++--------+---------+---------------------+--------------------------------------------------------------------------------------+
+| ID_ROW | DELETED | TIM_UPDATED         | QUESTION                                                                             |
++--------+---------+---------------------+--------------------------------------------------------------------------------------+
+|  42338 |       1 | 2026-12-21 00:27:29 | List persons rewarded at the 84th Academy Awards                                     |
+|  42340 |       1 | 2026-12-21 00:27:47 | List movies rewarded at the 84th Academy Awards                                      |
+|  42346 |       1 | 2026-12-21 00:28:43 | Which persons did win at the 1st academy awards?                                     |
+|  42348 |       1 | 2026-12-21 00:29:07 | Which movies did win at the 1st academy awards?                                      |
+|  44882 |       1 | 2026-12-21 16:00:42 | Liste des personnes récompensées lors de la 84e cérémonie des Oscars                 |
+|  44883 |       1 | 2026-12-21 16:00:42 | Liste des personnes récompensées lors de la 84e cérémonie des {{Award_name1}}        |
+|  44884 |       1 | 2026-12-21 16:01:26 | Liste des films récompensés lors de la 84e cérémonie des Oscars                      |
+|  44885 |       1 | 2026-12-21 16:01:26 | Liste des films récompensés lors de la 84e cérémonie des {{Award_name1}}             |
+|  44888 |       1 | 2026-12-21 16:04:02 | Quelles personnes ont remporté la 1ère cérémonie des Oscars ?                        |
+|  44889 |       1 | 2026-12-21 16:04:02 | Quelles personnes ont remporté la 1ère cérémonie des {{Award_name1}} ?               |
+|  44890 |       1 | 2026-12-21 16:04:32 | Quels films ont remporté la 1ère cérémonie des Oscars ?                              |
+|  44891 |       1 | 2026-12-21 16:04:32 | Quels films ont remporté la 1ère cérémonie des {{Award_name1}} ?                     |
+|  47012 |       1 | 2026-12-26 22:49:35 | Quels films ont été récompensés lors de la 1re cérémonie des Oscars ?                |
+|  47013 |       1 | 2026-12-26 22:49:35 | Quels films ont été récompensés lors de la 1re cérémonie des {{Award_name1}} ?       |
++--------+---------+---------------------+--------------------------------------------------------------------------------------+
