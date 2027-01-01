@@ -1,0 +1,82 @@
++-----------------------+
+| CORRECTED_EXPECTED_68 |
++-----------------------+
+|                    68 |
++-----------------------+
++--------+-------------+------------------------------------------------------------------------------------------------------------------------------------------------+
+| ID_ROW | UI_LANGUAGE | ANSWER                                                                                                                                         |
++--------+-------------+------------------------------------------------------------------------------------------------------------------------------------------------+
+|  34849 | en          | Here are the directors who starred in more than one of their own films.                                                                        |
+|  34923 | en          | Here are the directors who have won Palme d'Or twice.                                                                                          |
+|  34953 | en          | Here are directors credited on just one film that earned an IMDb rating of at least 7.                                                         |
+|  35115 | en          | Here are the directors with the most movies in The Criterion Collection, along with each person's movie count.                                 |
+|  35133 | en          | Here are the movies with a writing credit for Terry Southern.                                                                                  |
+|  35154 | en          | Here’s the profile for Darius Khondji, cinematographer.                                                                                        |
+|  35156 | en          | Here are movies with Raoul Coutard as cinematographer.                                                                                         |
+|  35209 | en          | Here are directors born in Japan.                                                                                                              |
+|  35265 | en          | Here’s the cinematographer who worked on the most films that won the Academy Award for Best Picture.                                           |
+|  35267 | en          | Here’s the cinematographer who worked on the most films that won the Academy Award for Best Picture.                                           |
+|  35336 | en          | Here are the 10 directors with the most films in The Criterion Collection.                                                                     |
+|  35338 | en          | Here are the cinematographers credited on Le Mépris.                                                                                           |
+|  35351 | en          | Here are the directors with the most movies in Sight & Sound 2022, ranked by film count.                                                       |
+|  35363 | en          | Here are the directors with the most movies in The Criterion Collection, along with each person’s movie count.                                 |
+|  35373 | en          | Here are French movie directors ranked by the combined box-office revenue of the movies they directed.                                         |
+|  35545 | en          | Here’s Steve McQueen, if they’re known for directing.                                                                                          |
+|  35561 | en          | Here are movies with Darius Khondji as cinematographer.                                                                                        |
+|  35563 | en          | Here are cinematographers born in France.                                                                                                      |
+|  35635 | en          | Here’s the profile for Oscar Wilde, writer.                                                                                                    |
+|  36223 | en          | Here are directors born in Japan.                                                                                                              |
+|  36281 | en          | Here are directors or writers whose deaths are associated with suicide.                                                                        |
+|  36304 | en          | Here are directors who died in 2025.                                                                                                           |
+|  36306 | en          | Here are directors who were born in the nineteenth century.                                                                                    |
+|  36308 | en          | Here are directors who were born before the 20th century.                                                                                      |
+|  36405 | en          | Here are people known for directing.                                                                                                           |
+|  36520 | en          | Here are movie directors born in the 1950s.                                                                                                    |
+|  36558 | en          | Here are directors who died in 2010.                                                                                                           |
+|  36576 | en          | Here’s the cinematographer of Taxi Driver with Robert De Niro.                                                                                 |
+|  36731 | en          | Here are the 20 directors credited on the most feature films.                                                                                  |
+|  37071 | en          | Here’s the gender breakdown of the directors credited on films in Sight & Sound 2022.                                                          |
+|  37099 | en          | Here are the most common recorded countries of birth among the directors of films that won Palme d'Or.                                         |
+|  37139 | en          | Here are the available countries. I couldn’t narrow them to the birth countries of the directors of Palme d'Or winners.                        |
+|  37312 | fr          | Voici les réalisateurs ayant le plus de films dans la The Criterion Collection, avec le nombre de films pour chaque personne.                  |
+|  37354 | fr          | Voici les films dont Raoul Coutard est le directeur de la photographie.                                                                        |
+|  37408 | fr          | Voici les réalisateurs nés au Japon.                                                                                                           |
+|  37462 | fr          | Voici les directeurs de la photographie classés selon le nombre de films lauréats de l’Oscar du meilleur film auxquels ils ont travaillé.      |
+|  37533 | fr          | Voici les 10 réalisateurs ayant participé au plus grand nombre de films de la The Criterion Collection.                                        |
+|  37546 | fr          | Voici les réalisateurs ayant le plus de films dans la liste Sight & Sound 2022, classés par nombre de films.                                   |
+|  37558 | fr          | Voici les réalisateurs ayant le plus de films dans la The Criterion Collection, avec le nombre de films pour chacun.                           |
+|  37568 | fr          | Voici les réalisateurs nés en France, classés selon les revenus cumulés de leurs films.                                                        |
+|  37756 | fr          | Voici les films dont Darius Khondji est le directeur de la photographie.                                                                       |
+|  37758 | fr          | Voici les directeurs de la photographie nés en France.                                                                                         |
+|  38424 | fr          | Voici les réalisateurs nés au Japon.                                                                                                           |
+|  38483 | fr          | Voici les réalisateurs ou scénaristes qui se sont suicidés.                                                                                    |
+|  38504 | fr          | Voici les réalisateurs décédés en 2025.                                                                                                        |
+|  38506 | fr          | Voici les réalisateurs de films nés au XIXe siècle.                                                                                            |
+|  38508 | fr          | Voici les réalisateurs nés avant le XXe siècle.                                                                                                |
+|  38599 | fr          | Voici les personnes connues comme réalisateurs.                                                                                                |
+|  38717 | fr          | Voici les réalisateurs de films nés dans les années 50.                                                                                        |
+|  38755 | fr          | Voici les réalisateurs décédés en 2010.                                                                                                        |
+|  38772 | fr          | Voici le directeur de la photographie du film Taxi Driver avec Robert De Niro.                                                                 |
+|  38819 | fr          | Voici les réalisateurs qui ont travaillé sur plus de trois films avec Tom Hanks.                                                               |
+|  38932 | fr          | Voici les 20 réalisateurs ayant participé au plus grand nombre de longs métrages.                                                              |
+|  39274 | fr          | Voici la répartition entre femmes et hommes des réalisateurs ayant travaillé sur les films de la liste Sight & Sound 2022.                     |
+|  39303 | fr          | Voici les pays de naissance les plus fréquents parmi les réalisateurs lauréats de la Palme d'Or.                                               |
+|  39343 | fr          | Voici les pays disponibles, mais je ne peux pas les limiter aux pays de naissance des réalisateurs lauréats de la Palme d'Or.                  |
+|  39429 | en          | Here’s the gender breakdown of the directors credited on films in Sight & Sound 2022.                                                          |
+|  39684 | en          | Here are the 1975 movies with a woman as director.                                                                                             |
+|  43332 | fr          | Voici les réalisateurs ou scénaristes morts par suicide.                                                                                       |
+|  43403 | en          | Here are the cinematographers who worked on the most Academy Award for Best Picture winning films.                                             |
+|  43784 | fr          | Voici les films de 1975 ayant une réalisatrice.                                                                                                |
+|  43932 | fr          | Voici les réalisateurs qui ont remporté au moins deux fois la Palme d'Or.                                                                      |
+|  43942 | fr          | Voici les films remarquables réalisés par des réalisateurs qui n'ont signé qu'un seul film.                                                    |
+|  44272 | fr          | Voici les personnes qui ont travaillé avec Agnès Varda et Stanley Kubrick sur leurs films en tant que réalisateurs.                            |
+|  44394 | en          | Here’s the actor and director who have worked together on the most notable feature films.                                                      |
+|  44475 | fr          | Voici le groupe réunissant un acteur et un réalisateur ayant le plus collaboré au cinéma.                                                      |
+|  44477 | fr          | Voici les acteurs qui ont joué dans tous les films notables d'un même réalisateur.                                                             |
+|  44481 | fr          | Voici les réalisateurs qui ont joué dans plusieurs de leurs propres films.                                                                     |
++--------+-------------+------------------------------------------------------------------------------------------------------------------------------------------------+
++------------------------+
+| STILL_WRONG_EXPECTED_0 |
++------------------------+
+|                      0 |
++------------------------+
