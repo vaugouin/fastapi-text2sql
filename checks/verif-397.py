@@ -49,13 +49,16 @@ check("the Award_name entry declares its rewrites", isinstance(RULES, list) and 
 for value in ("Oscar", "Oscars", "the Oscars", "OSCAR", "Academy Award", "Academy Awards",
               "les Oscars", "l'Oscar", "l’Oscar", "Oscars du cinéma", "cérémonie des Oscars"):
     check(f"family: {value!r}", rewrite(RULES, value), "Academy Awards")
+# The French Cesar has the same gap: "César" alone is no AWARD_NAME, so it matched nothing.
+for value in ("César", "césars", "les César", "Césars du cinéma", "César Awards", "cérémonie des César"):
+    check(f"family: {value!r}", rewrite(RULES, value), "César Award")
 # --- a category -------------------------------------------------------------------------------
 check("Oscar for Best Actress", rewrite(RULES, "Oscar for Best Actress"), "Academy Award for Best Actress")
 check("the Oscar for the Best Picture", rewrite(RULES, "the Oscar for the Best Picture"), "Academy Award for Best Picture")
 check("Best Director Oscar", rewrite(RULES, "Best Director Oscar"), "Academy Award for Best Director")
 # --- left alone: stored names, other awards, near spellings -----------------------------------
 for value in ("Oscar de la meilleure actrice", "Oscar d'honneur", "Student Academy Award", "Osgar",
-              "Ophir Award", "César", "Oscar Wilde Award"):
+              "Ophir Award", "César du meilleur film", "César d'honneur", "Oscar Wilde Award"):
     check(f"left alone: {value!r}", rewrite(RULES, value), None)
 # A stored category name may come back unchanged: entity.py acts only when the value changes.
 check("a stored category name is kept", rewrite(RULES, "Academy Award for Best Actress") in (None, "Academy Award for Best Actress"), True)
