@@ -1331,8 +1331,15 @@ def plan_entity_resolutions(
                         continue
 
                     canonical_sql = _sql_escape_literal(str(canonical))
+                    # The SQL takes the stored department, the sentence takes the user's own word.
+                    # A department names a field of work ("Directing"), not the people in it: put
+                    # in the sentence it gave "Here are the Directing who starred in their own
+                    # movies" (2026-12-26). The word of the question also keeps its number and its
+                    # language ("director", "directors", "réalisateurs"). Status and series type
+                    # keep the stored label, which reads well in a sentence.
+                    text_value = raw_value if entity_name == "Department_name" else str(canonical)
                     planned.resolve_with(
-                        _substitute_literal(placeholder, f"'{canonical_sql}'", str(canonical)),
+                        _substitute_literal(placeholder, f"'{canonical_sql}'", text_value),
                         final_message=f"Entity resolution: {placeholder} -> {canonical} ({raw_value}) ({entity_name})",
                     )
                     continue
