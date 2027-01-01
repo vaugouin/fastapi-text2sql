@@ -1,0 +1,18 @@
+-- check-463-missing-84th.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-01 15:51:37 +0100
+--
++-----------+---------------+------------+----------------------+----------+---------------------------------------+-----------------+-------------+
+| ID_PERSON | PERSON_NAME   | AWARD_YEAR | ID_CEREMONY_WIKIDATA | SOURCE   | AWARD_NAME                            | ID_AWARD_PARENT | MOVIE_TITLE |
++-----------+---------------+------------+----------------------+----------+---------------------------------------+-----------------+-------------+
+|     13309 | Oprah Winfrey |       2011 | NULL                 | wikidata | Genesis Award                         |            NULL | NULL        |
+|     13309 | Oprah Winfrey |       2013 | NULL                 | wikidata | Presidential Medal of Freedom         |            NULL | NULL        |
+|     13309 | Oprah Winfrey |       2011 | Q180675              | wikidata | Jean Hersholt Humanitarian Award      |            NULL | NULL        |
+|     13309 | Oprah Winfrey |       2013 | NULL                 | wikidata | honorary doctor of Harvard University |            NULL | NULL        |
+|     13309 | Oprah Winfrey |       2012 | NULL                 | wikidata | Time 100                              |            NULL | NULL        |
++-----------+---------------+------------+----------------------+----------+---------------------------------------+-----------------+-------------+
++----------+------------------------------------------+-----------------+--------------+------+
+| ID_AWARD | AWARD_NAME                               | ID_AWARD_PARENT | PERSON_COUNT | WINS |
++----------+------------------------------------------+-----------------+--------------+------+
+|    11307 | Jean Hersholt Humanitarian Award         |            NULL |           36 |   36 |
+|    44007 | Africa Movie Academy Award for Best Film |           19130 |            7 |    1 |
++----------+------------------------------------------+-----------------+--------------+------+

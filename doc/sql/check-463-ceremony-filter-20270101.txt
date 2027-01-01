@@ -1,0 +1,101 @@
+-- check-463-ceremony-filter.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-01 15:50:52 +0100
+--
++-----------------------------+----+----------------+
+| T                           | N  | EXPECTED_FOUND |
++-----------------------------+----+----------------+
+| 84th, persons (25 expected) | 39 |             24 |
++-----------------------------+----+----------------+
++----------------------------+----+-------------------------------------------------------------------------------------+
+| T                          | N  | IDS                                                                                 |
++----------------------------+----+-------------------------------------------------------------------------------------+
+| 84th, movies (14 expected) | 14 | 44826,44896,50014,55347,59436,60243,65057,65754,71688,74643,82620,86412,89191,92965 |
++----------------------------+----+-------------------------------------------------------------------------------------+
++--------------------------------------------------------+-----------+-------------------------+----------------------------------------------------+-----------+
+| T                                                      | ID_PERSON | PERSON_NAME             | AWARD_NAME                                         | SOURCE    |
++--------------------------------------------------------+-----------+-------------------------+----------------------------------------------------+-----------+
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |     14855 | Frank Borzage           | Academy Award for Best Director                    | wikipedia |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |      9088 | Janet Gaynor            | Academy Award for Best Actress                     | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |      2895 | Emil Jannings           | Academy Award for Best Actor                       | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |     89045 | Benjamin Glazer         | Academy Award for Best Writing, Adapted Screenplay | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |      9080 | Charles Rosher          | Academy Award for Best Cinematography              | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |      9081 | Karl Struss             | Academy Award for Best Cinematography              | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |     14855 | Frank Borzage           | Academy Award for Best Director (Dramatic Picture) | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |     11489 | William Cameron Menzies | Academy Award for Best Production Design           | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |      2000 | Lewis Milestone         | Academy Award for Best Director (Comedy Picture)   | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |   1173151 | Roy Pomeroy             | Academy Award for Best Engineering Effects         | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |   1173151 | Roy Pomeroy             | Academy Award for Best Visual Effects              | wikipedia |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |      4341 | Ben Hecht               | Academy Award for Best Story                       | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |     13848 | Charlie Chaplin         | Academy Honorary Award                             | wikidata  |
+| 1st, persons: 2000 11489 14855 2895 9080 4341 expected |     29965 | Joseph Farnham          | Academy Award for Best Title Writing               | wikidata  |
++--------------------------------------------------------+-----------+-------------------------+----------------------------------------------------+-----------+
++----------------------------------------------------------------------+----------+-------------------------------+----------------------------------------------------+----------+
+| T                                                                    | ID_MOVIE | MOVIE_TITLE                   | AWARD_NAME                                         | SOURCE   |
++----------------------------------------------------------------------+----------+-------------------------------+----------------------------------------------------+----------+
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    28966 | Wings                         | Academy Award for Best Picture                     | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |      631 | Sunrise: A Song of Two Humans | Academy Award for Best Actress                     | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    82474 | 7th Heaven                    | Academy Award for Best Actress                     | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    28391 | Street Angel                  | Academy Award for Best Actress                     | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    52679 | The Last Command              | Academy Award for Best Actor                       | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    85499 | The Way of All Flesh          | Academy Award for Best Actor                       | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    82474 | 7th Heaven                    | Academy Award for Best Writing, Adapted Screenplay | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |      631 | Sunrise: A Song of Two Humans | Academy Award for Best Cinematography              | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    82474 | 7th Heaven                    | Academy Award for Best Director (Dramatic Picture) | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    79760 | The Dove                      | Academy Award for Best Production Design           | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    79757 | Tempest                       | Academy Award for Best Production Design           | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |   102384 | Two Arabian Knights           | Academy Award for Best Director (Comedy Picture)   | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    28966 | Wings                         | Academy Award for Best Engineering Effects         | wikidata |
+| 1st, movies: 28966 631 82474 42565 102384 85499 52679 28391 expected |    42565 | Underworld                    | Academy Award for Best Story                       | wikidata |
++----------------------------------------------------------------------+----------+-------------------------------+----------------------------------------------------+----------+
++-------------+---------------------------+--------------------------------------+-----------------------------------------------------------------+
+| ID_WIKIDATA | ITEM_LABEL                | ITEM_LABEL_FR                        | ALIASES                                                         |
++-------------+---------------------------+--------------------------------------+-----------------------------------------------------------------+
+| Q1089696    | 2000 Cannes Film Festival | Festival de Cannes 2000              |                                                                 |
+| Q538736     | 2001 Cannes Film Festival | Festival de Cannes 2001              |                                                                 |
+| Q1045972    | 2002 Cannes Film Festival | Festival de Cannes 2002              |                                                                 |
+| Q1073282    | 2003 Cannes Film Festival | Festival de Cannes 2003              |                                                                 |
+| Q919233     | 2004 Cannes Film Festival | Festival de Cannes 2004              |                                                                 |
+| Q548316     | 2005 Cannes Film Festival | Festival de Cannes 2005              |                                                                 |
+| Q945315     | 2006 Cannes Film Festival | Festival de Cannes 2006              |                                                                 |
+| Q1091419    | 2007 Cannes Film Festival | Festival de Cannes 2007              |                                                                 |
+| Q1088627    | 2008 Cannes Film Festival | Festival de Cannes 2008              |                                                                 |
+| Q304736     | 2009 Cannes Film Festival | Festival de Cannes 2009              | |Cannes Film Festival 2009|Film Festival Cannes 2009|           |
+| Q553210     | 2010 Cannes Film Festival | Festival de Cannes 2010              | |Cannes Film Festival 2010|                                     |
+| Q510527     | 2011 Cannes Film Festival | Festival de Cannes 2011              | |Cannes Film Festival 2011|                                     |
+| Q841363     | 2012 Cannes Film Festival | Festival de Cannes 2012              |                                                                 |
+| Q2891443    | 2013 Cannes Film Festival | Festival de Cannes 2013              |                                                                 |
+| Q15303094   | 2014 Cannes Film Festival | Festival de Cannes 2014              |                                                                 |
+| Q18348657   | 2015 Cannes Film Festival | Festival de Cannes 2015              |                                                                 |
+| Q21061237   | 2016 Cannes Film Festival | Festival de Cannes 2016              |                                                                 |
+| Q24204092   | 2017 Cannes Film Festival | Festival de Cannes 2017              | |Cannes Film Festival 2017|                                     |
+| Q43119724   | 2018 Cannes Film Festival | Festival de Cannes 2018              |                                                                 |
+| Q55436055   | 2019 Cannes Film Festival | Festival de Cannes 2019              | |Cannes 2019|                                                   |
+| Q64655317   | 2020 Cannes Film Festival | Festival de Cannes 2020              |                                                                 |
+| Q100231227  | 2021 Cannes Film Festival | Festival de Cannes 2021              | |Cannes 2021|Festival de Cannes 2021|Cannes Film Festival 2021| |
+| Q107526152  | 2022 Cannes Film Festival | Festival de Cannes 2022              |                                                                 |
+| Q115484744  | 2023 Cannes Film Festival | Festival de Cannes 2023              | |Cannes Film Festival 2023|                                     |
+| Q119141934  | 2024 Cannes Film Festival | Festival de Cannes 2024              |                                                                 |
+| Q126101704  | 2025 Cannes Film Festival | Festival de Cannes 2025              |                                                                 |
+| Q138481168  | 2026 Cannes Film Festival | Festival de Cannes 2026              | |Cannes Film Festival 2026|                                     |
+| Q1231623    | Satellite Awards 2005     | 10e cérémonie des Satellite Awards   |                                                                 |
+| Q1959196    | Satellite Awards 2006     | 11e cérémonie des Satellite Awards   |                                                                 |
+| Q1716894    | Satellite Awards 2007     | 12e cérémonie des Satellite Awards   |                                                                 |
+| Q2061948    | Satellite Awards 2008     | 13e cérémonie des Satellite Awards   |                                                                 |
+| Q2092755    | Satellite Awards 2009     | 14e cérémonie des Satellite Awards   |                                                                 |
+| Q2095114    | Satellite Awards 2010     | 15e cérémonie des Satellite Awards   |                                                                 |
+| Q406686     | Satellite Awards 2011     | 16e cérémonie des Satellite Awards   |                                                                 |
+| Q500655     | Satellite Awards 2012     | 17e cérémonie des Satellite Awards   | |The 17th Satellite Awards|                                     |
++-------------+---------------------------+--------------------------------------+-----------------------------------------------------------------+
++--------+----------------+
+| ITEMS  | DISTINCT_ITEMS |
++--------+----------------+
+| 691326 |         691326 |
++--------+----------------+
++-----------------------------+------------------------+---------+------+
+| AWARD_NAME                  | DATED_WITHOUT_CEREMONY | NEITHER | WINS |
++-----------------------------+------------------------+---------+------+
+| Golden Globes               |                   1148 |     398 | 2133 |
+| César Award                 |                    740 |     173 | 1717 |
+| Academy Awards              |                    298 |     201 | 6149 |
+| British Academy Film Awards |                    739 |     404 | 2097 |
++-----------------------------+------------------------+---------+------+

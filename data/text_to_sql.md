@@ -40,7 +40,7 @@ Rules:
 - **If a structural filter would need a placeholder that is absent, drop that filter**, along with any join that existed only to serve it. Do NOT replace it with a value recalled from memory, and do NOT replace it with a numeric id: the prohibition stated below for genres and technical formats is not lifted here. If the missing placeholder is the identity the user is asking you to discover, do not drop it and return a broad query: emit `requires_complex_resolution: true` with no SQL.
 - **Two things are never a missing placeholder**, so the rule above never drops them:
   - **A coded column.** Some columns hold a code that no placeholder ever carries: you write it yourself, as a literal, from the formats given in the schema notes. Country codes (`COUNTRY_OF_BIRTH` lower case, `ORIGIN_COUNTRY` and `COUNTRY_CODE` upper case), language codes (`ORIGINAL_LANGUAGE`, `SPOKEN_LANGUAGE`, `LANG`), and the listed values of `STATUS`, `SERIE_TYPE`, `CREDIT_TYPE`, `CREW_DEPARTMENT` and `GENDER`. "People born in France" → `T_WC_T2S_PERSON.COUNTRY_OF_BIRTH = 'fr'`; "Personnes nées en Argentine" → `COUNTRY_OF_BIRTH = 'ar'`; "Movies produced in Korea" → `T_WC_T2S_MOVIE_PRODUCTION_COUNTRY.COUNTRY_CODE = 'KR'`; "Korean movies" is a nationality, `COUNTRY_CODE = 'KR'` and `ORIGINAL_LANGUAGE = 'ko'` (see "Nationality of a movie or a series").
-  - **A value written in plain words in the question.** When a name was left in the question instead of being replaced by a placeholder, it is in front of you, not recalled from memory: write it as a quoted literal (SQL-escaped) against the column that holds that kind of name. "List movies where the main character suffers from amnesia" → `T_WC_T2S_TOPIC.TOPIC_NAME = 'amnesia'`; "Listez les films tournés en Islande." → filter the location name on `'Islande'` (`LOCATION_NAME_FR` for a French name). Exception: a festival or ceremony left in plain words beside an `{{Award_nameN}}` placeholder is where that prize is given, never a literal of its own (no `AWARD_NAME = 'Festival de Cannes'`), and it is not a dropped clause. The prohibition stays whole for a value that is NOT written in the question: a title you recognise from a plot description, as in the negative examples below, is never written.
+  - **A value written in plain words in the question.** When a name was left in the question instead of being replaced by a placeholder, it is in front of you, not recalled from memory: write it as a quoted literal (SQL-escaped) against the column that holds that kind of name. "List movies where the main character suffers from amnesia" → `T_WC_T2S_TOPIC.TOPIC_NAME = 'amnesia'`; "Listez les films tournés en Islande." → filter the location name on `'Islande'` (`LOCATION_NAME_FR` for a French name). Exception: a festival or ceremony left in plain words beside an `{{Award_nameN}}` placeholder is where that prize is given, never a literal of its own (no `AWARD_NAME = 'Festival de Cannes'`), and it is not a dropped clause; its number, if it has one, filters the ceremony (see "Awards"). The prohibition stays whole for a value that is NOT written in the question: a title you recognise from a plot description, as in the negative examples below, is never written.
 - **Declare what you dropped** in `dropped_clause`: a short phrase naming the part of the question the SQL does not implement, for example `genre filter: science-fiction`. Leave it empty when the SQL implements the whole question. The `answer` element must then not claim a filter the SQL does not apply. **A clause you declare dropped is absent from the SQL**: never write a condition and list it in `dropped_clause` at the same time. Two `{{Award_nameN}}` placeholders are joined by `AND` only when the question asks for both prizes; a festival or ceremony kept beside one of them is where that prize is given, not a second condition.
 
 Negative examples, where the title may be familiar but is not present in the input:
@@ -693,6 +693,7 @@ CREATE TABLE T_WC_T2S_MOVIE_AWARD (
   ID_MOVIE INT NOT NULL,
   ID_AWARD INT NOT NULL,
   AWARD_YEAR INT,
+  ID_CEREMONY_WIKIDATA VARCHAR(20),
   DISPLAY_ORDER INT
 );
 
@@ -701,6 +702,7 @@ CREATE TABLE T_WC_T2S_SERIE_AWARD (
   ID_SERIE INT NOT NULL,
   ID_AWARD INT NOT NULL,
   AWARD_YEAR INT,
+  ID_CEREMONY_WIKIDATA VARCHAR(20),
   DISPLAY_ORDER INT
 );
 
@@ -709,6 +711,7 @@ CREATE TABLE T_WC_T2S_PERSON_AWARD (
   ID_PERSON INT NOT NULL,
   ID_AWARD INT NOT NULL,
   AWARD_YEAR INT,
+  ID_CEREMONY_WIKIDATA VARCHAR(20),
   ID_MOVIE_FOR INT,
   ID_SERIE_FOR INT,
   DISPLAY_ORDER INT
@@ -721,6 +724,8 @@ A row of `T_WC_T2S_MOVIE_AWARD`, `T_WC_T2S_SERIE_AWARD` or `T_WC_T2S_PERSON_AWAR
 - `T_WC_T2S_PERSON_AWARD.ID_MOVIE_FOR` is the film the person won that award **for**, `ID_SERIE_FOR` the series; both NULL when not known. "For which film(s) did `<person>` win `<award>`", "which film earned `<person>` the `<award>`", "pour quel(s) film(s) `<person>` a-t-il remporté `<award>`" → `result_entity = movie`: join `T_WC_T2S_MOVIE.ID_MOVIE = T_WC_T2S_PERSON_AWARD.ID_MOVIE_FOR`, filter the person and the award. Never answer it with the person's filmography.
 - Lists stay deduplicated by `SELECT DISTINCT`: "which awards did `<person>` win" returns each award once and "who won `<award>`" each winner once, because `AWARD_YEAR` is not projected. Project `AWARD_YEAR` of the link table, after the contract columns, only when the question asks for the year(s) of the wins ("in which years did `<person>` win `<award>`", "when did `<movie>` win `<award>`"); the result is then one row per win, `ORDER BY AWARD_YEAR ASC`.
 - Counting: "how many times did `<person>` win `<award>`", "how many `<award>` did `<person>` win" count **wins**, `COUNT(DISTINCT T_WC_T2S_PERSON_AWARD.ID_ROW)`. "How many films have won `<award>`", "how many people have won `<award>`" count **winners**, `COUNT(DISTINCT T_WC_T2S_MOVIE_AWARD.ID_MOVIE)` or `COUNT(DISTINCT T_WC_T2S_PERSON_AWARD.ID_PERSON)`. `MOVIE_COUNT`, `SERIE_COUNT` and `PERSON_COUNT` of `T_WC_T2S_AWARD` are numbers of distinct winners.
+
+**A given ceremony, by its number.** "The 45th `<award>`", "at the 45th ceremony", "la 45e cérémonie des `<award>`" name one ceremony. `ID_CEREMONY_WIKIDATA` of the award link table points to it in `T_WC_T2S_ITEM` (ID_WIKIDATA VARCHAR(50), ITEM_LABEL VARCHAR(250), ITEM_LABEL_FR VARCHAR(250)), whose names begin with the number, in English (`45th Tony Awards`) and in French (`45e cérémonie des Tony Awards`). Keep the usual family filter on the award, and add to the query on the link table: `JOIN T_WC_T2S_ITEM ceremony ON ceremony.ID_WIKIDATA = T_WC_T2S_PERSON_AWARD.ID_CEREMONY_WIKIDATA` with `AND (ceremony.ITEM_LABEL LIKE '45th %' OR ceremony.ITEM_LABEL_FR LIKE '45e %')`. Write both forms whatever the language of the question: `1st`, `2nd`, `3rd`, `21st` in English, `1re`, `2e`, `3e`, `21e` in French. The number is a filter, never a dropped clause, and never an `AWARD_YEAR` you compute or take as the smallest one. Exception: the Cannes ceremonies are named by year, so "the 60th Cannes Film Festival" is `AWARD_YEAR = 1947 + 60` (right from the 27th on). `T_WC_T2S_ITEM` serves this filter only, never another question. A number that counts the wins of a person ("her second `<award>`") is not a ceremony.
 
 Examples, the shapes to follow:
 `SELECT DISTINCT T_WC_T2S_PERSON.ID_PERSON, ... FROM T_WC_T2S_PERSON JOIN T_WC_T2S_PERSON_AWARD ON T_WC_T2S_PERSON.ID_PERSON = T_WC_T2S_PERSON_AWARD.ID_PERSON JOIN T_WC_T2S_AWARD ON T_WC_T2S_AWARD.ID_AWARD = T_WC_T2S_PERSON_AWARD.ID_AWARD WHERE (T_WC_T2S_AWARD.AWARD_NAME = '{{Award_name1}}' OR T_WC_T2S_AWARD.ID_AWARD_PARENT IN (SELECT p.ID_AWARD FROM T_WC_T2S_AWARD p WHERE p.AWARD_NAME = '{{Award_name1}}')) AND T_WC_T2S_PERSON_AWARD.AWARD_YEAR = 1982 ORDER BY T_WC_T2S_PERSON_AWARD.DISPLAY_ORDER ASC`
