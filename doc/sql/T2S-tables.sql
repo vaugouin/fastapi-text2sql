@@ -253,6 +253,8 @@ CREATE TABLE `T_WC_T2S_CHARACTER_ITEM` (
   `IS_MAIN` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 for the item whose Q-id is the identity of the character',
   `ITEM_NAME` varchar(250) DEFAULT NULL COMMENT 'English label of the item',
   `WORK_COUNT` int(11) DEFAULT NULL COMMENT 'T2S works Wikidata ties to this item',
+  `TOP_MOVIES` varchar(100) DEFAULT NULL COMMENT 'Ids of the five most popular T2S movies tied to this item, comma-separated, most popular first',
+  `TOP_SERIES` varchar(100) DEFAULT NULL COMMENT 'Ids of the five most popular T2S series tied to this item, comma-separated, most popular first',
   `DELETED` int(5) DEFAULT NULL,
   `DAT_CREAT` date DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
@@ -2843,6 +2845,7 @@ CREATE TABLE `T_WC_T2S_PERSON_DEATH` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'wikidata' COMMENT 'wikidata: P509 or P1196 of the person. wikipedia: cause read by Claude (T_WC_T2S_WIKIPEDIA_DEATH)',
   PRIMARY KEY (`ID_ROW`),
   KEY `ID_PERSON` (`ID_PERSON`),
   KEY `ID_DEATH` (`ID_DEATH`),
@@ -2852,7 +2855,8 @@ CREATE TABLE `T_WC_T2S_PERSON_DEATH` (
   KEY `ID_CREATOR` (`ID_CREATOR`),
   KEY `ID_USER_UPDATED` (`ID_USER_UPDATED`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
-  KEY `DAT_CREAT` (`DAT_CREAT`)
+  KEY `DAT_CREAT` (`DAT_CREAT`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -3742,6 +3746,7 @@ CREATE TABLE `T_WC_T2S_SERIE_LOCATION` (
   `ID_OWNER` int(5) DEFAULT NULL,
   `TIM_UPDATED` datetime DEFAULT NULL,
   `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  `SOURCE` varchar(20) NOT NULL DEFAULT 'wikidata' COMMENT 'wikidata: P840 or P915 of the series. wikipedia: filming place read by Claude (T_WC_T2S_WIKIPEDIA_PLACE)',
   PRIMARY KEY (`ID_ROW`),
   UNIQUE KEY `UK_T2S_SERIE_LOCATION` (`ID_SERIE`,`ID_LOCATION`,`LOCATION_ROLE`),
   KEY `IDX_LOCATION_ROLE` (`ID_LOCATION`,`LOCATION_ROLE`),
@@ -3750,7 +3755,8 @@ CREATE TABLE `T_WC_T2S_SERIE_LOCATION` (
   KEY `DELETED` (`DELETED`),
   KEY `DISPLAY_ORDER` (`DISPLAY_ORDER`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`),
-  KEY `DAT_CREAT` (`DAT_CREAT`)
+  KEY `DAT_CREAT` (`DAT_CREAT`),
+  KEY `SOURCE` (`SOURCE`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -4592,6 +4598,9 @@ CREATE TABLE `T_WC_T2S_WIKIPEDIA_AWARD` (
   `CEREMONY_LINK` varchar(300) DEFAULT NULL COMMENT 'title of the Wikipedia page of the ceremony or edition',
   `AWARD_YEAR` smallint(6) DEFAULT NULL COMMENT 'year of the ceremony or edition, when the page gives it',
   `RECIPIENTS` varchar(1000) DEFAULT NULL COMMENT 'persons or companies named, as written, separated by " ; "; NULL when the work itself is rewarded',
+  `WORK_NAME` varchar(300) DEFAULT NULL COMMENT 'person pages: the work the prize was for, as written',
+  `WORK_LINK` varchar(300) DEFAULT NULL COMMENT 'title of the Wikipedia page the work is linked to',
+  `WORK_ID_WIKIDATA` varchar(20) DEFAULT NULL COMMENT 'item of that page',
   `RESULT_CODE` varchar(10) NOT NULL COMMENT 'won, nominated, other',
   `RESULT_TEXT` varchar(100) DEFAULT NULL COMMENT 'the outcome as the page writes it',
   `EVIDENCE` text DEFAULT NULL,
@@ -4616,6 +4625,34 @@ CREATE TABLE `T_WC_T2S_WIKIPEDIA_AWARD` (
   KEY `ID_AWARD` (`ID_AWARD`),
   KEY `ID_NOMINATION` (`ID_NOMINATION`),
   KEY `RESULT_CODE` (`RESULT_CODE`),
+  KEY `TIM_UPDATED` (`TIM_UPDATED`),
+  KEY `WORK_ID_WIKIDATA` (`WORK_ID_WIKIDATA`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_WIKIPEDIA_DEATH` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_WIKIDATA` varchar(50) NOT NULL COMMENT 'the person whose page states the cause',
+  `ITEM_TYPE` varchar(10) NOT NULL COMMENT 'person',
+  `LANG` varchar(2) NOT NULL COMMENT 'language of the page that gave the row',
+  `ROW_KEY` char(40) NOT NULL COMMENT 'SHA-1 of the entry of the closed list, else of the cause as written',
+  `CAUSE_NAME` varchar(300) NOT NULL COMMENT 'the cause as the page writes it',
+  `CAUSE_LINK` varchar(300) DEFAULT NULL COMMENT 'title of the Wikipedia page the cause is linked to',
+  `CAUSE_LINK_ID_WIKIDATA` varchar(20) DEFAULT NULL,
+  `EVIDENCE` text DEFAULT NULL,
+  `DEATH_ID_WIKIDATA` varchar(20) DEFAULT NULL COMMENT 'item of the T_WC_T2S_DEATH row, NULL when no entry fits',
+  `DEATH_SOURCE` varchar(20) DEFAULT NULL COMMENT 'P509 or P1196, as T_WC_T2S_DEATH.DEATH_SOURCE',
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_PAGE_LANG_ROW` (`ID_WIKIDATA`,`LANG`,`ROW_KEY`),
+  KEY `DEATH_ID_WIKIDATA` (`DEATH_ID_WIKIDATA`,`DEATH_SOURCE`),
   KEY `TIM_UPDATED` (`TIM_UPDATED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -4641,6 +4678,37 @@ CREATE TABLE `T_WC_T2S_WIKIPEDIA_LLM_READ` (
   UNIQUE KEY `UQ_TASK_WIKIDATA_LANG` (`TASK`,`ID_WIKIDATA`,`LANG`),
   KEY `ID_WIKIDATA` (`ID_WIKIDATA`),
   KEY `TIM_READ` (`TIM_READ`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `T_WC_T2S_WIKIPEDIA_PLACE` (
+  `ID_ROW` int(11) NOT NULL AUTO_INCREMENT,
+  `ID_WIKIDATA` varchar(50) NOT NULL COMMENT 'the work whose page states the place',
+  `ITEM_TYPE` varchar(10) NOT NULL COMMENT 'movie or serie',
+  `LANG` varchar(2) NOT NULL COMMENT 'language of the page that gave the row',
+  `ROW_KEY` char(40) NOT NULL COMMENT 'SHA-1 of the normalised place and larger place',
+  `PLACE_NAME` varchar(300) NOT NULL COMMENT 'the place as the page writes it',
+  `PLACE_LINK` varchar(300) DEFAULT NULL COMMENT 'title of the Wikipedia page the place is linked to',
+  `WITHIN_NAME` varchar(300) DEFAULT NULL COMMENT 'the larger place the text puts it in',
+  `WITHIN_LINK` varchar(300) DEFAULT NULL,
+  `PLACE_KIND` varchar(10) NOT NULL COMMENT 'location or studio',
+  `EVIDENCE` text DEFAULT NULL,
+  `PLACE_ID_WIKIDATA` varchar(20) DEFAULT NULL COMMENT 'item of the page the place is linked to, held in T2S or not',
+  `LOCATION_ID_WIKIDATA` varchar(20) DEFAULT NULL COMMENT 'item of the T_WC_T2S_LOCATION row, once matched',
+  `MATCH_ROUTE` varchar(30) DEFAULT NULL,
+  `DELETED` int(5) DEFAULT NULL,
+  `DISPLAY_ORDER` int(5) DEFAULT NULL,
+  `ID_CREATOR` int(5) DEFAULT NULL,
+  `DAT_CREAT` date DEFAULT NULL,
+  `ID_OWNER` int(5) DEFAULT NULL,
+  `TIM_UPDATED` datetime DEFAULT NULL,
+  `ID_USER_UPDATED` int(5) DEFAULT NULL,
+  PRIMARY KEY (`ID_ROW`),
+  UNIQUE KEY `UQ_PAGE_LANG_ROW` (`ID_WIKIDATA`,`LANG`,`ROW_KEY`),
+  KEY `LOCATION_ID_WIKIDATA` (`LOCATION_ID_WIKIDATA`),
+  KEY `PLACE_ID_WIKIDATA` (`PLACE_ID_WIKIDATA`),
+  KEY `TIM_UPDATED` (`TIM_UPDATED`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
