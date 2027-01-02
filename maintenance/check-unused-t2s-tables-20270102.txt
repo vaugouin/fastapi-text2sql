@@ -1,0 +1,40 @@
+-- check-unused-t2s-tables.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-02 07:29:35 +0100
+--
++------------------------------------+-------------+--------------------------------------------------+
+| T                                  | CACHED_LIVE | EXAMPLE                                          |
++------------------------------------+-------------+--------------------------------------------------+
+| T_WC_T2S_ITEM                      |          18 | List movies rewarded at the 84th {{Award_name1}} |
+| T_WC_T2S_WIKIPEDIA_AWARD           |           0 | NULL                                             |
+| T_WC_T2S_WIKIPEDIA_LLM_READ        |           0 | NULL                                             |
+| T_WC_T2S_MOVIE_ORIGIN_COUNTRY      |           0 | NULL                                             |
+| T_WC_T2S_SERIE_ORIGIN_COUNTRY      |           0 | NULL                                             |
+| T_WC_T2S_CHARACTER_VERDICT         |           0 | NULL                                             |
+| T_WC_T2S_CHARACTER_ITEM            |           0 | NULL                                             |
+| T_WC_T2S_SOURCE_WORK_CLASS         |           0 | NULL                                             |
+| T_WC_T2S_LOCATION_CLASS            |           0 | NULL                                             |
+| T_WC_T2S_AWARD_CLASS               |           0 | NULL                                             |
+| T_WC_T2S_MOVIE_PRODUCTION_READ     |           0 | NULL                                             |
+| T_WC_T2S_TOPIC_TWIN                |           0 | NULL                                             |
+| T_WC_T2S_EVALUATION_EXECUTION      |           0 | NULL                                             |
+| T_WC_T2S_SYNTHETIC_DESCRIPTION     |           0 | NULL                                             |
+| T_WC_T2S_REPRESENTATION            |           0 | NULL                                             |
+| T_WC_T2S_SOURCE_CLAIM              |           0 | NULL                                             |
+| T_WC_T2S_CLAIM_ATTRIBUTE           |           0 | NULL                                             |
+| T_WC_T2S_VOCAB_MAP                 |           0 | NULL                                             |
+| T_WC_T2S_FEEDBACK_HUB              |           0 | NULL                                             |
+| T_WC_T2S_FEEDBACK_HUB_COPY         |           0 | NULL                                             |
+| T_WC_WIKIDATA_MEDIA_RESOURCE_CHECK |           0 | NULL                                             |
++------------------------------------+-------------+--------------------------------------------------+
++-------------------------+
+| ITEMS_CITED_AS_CEREMONY |
++-------------------------+
+|                    3820 |
++-------------------------+
++-----------------------+
+| TABLE_NAME            |
++-----------------------+
+| T_WC_T2S_MOVIE_AWARD  |
+| T_WC_T2S_PERSON_AWARD |
+| T_WC_T2S_SERIE_AWARD  |
++-----------------------+
