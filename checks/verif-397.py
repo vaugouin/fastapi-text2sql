@@ -52,13 +52,25 @@ for value in ("Oscar", "Oscars", "the Oscars", "OSCAR", "Academy Award", "Academ
 # The French Cesar has the same gap: "César" alone is no AWARD_NAME, so it matched nothing.
 for value in ("César", "césars", "les César", "Césars du cinéma", "César Awards", "cérémonie des César"):
     check(f"family: {value!r}", rewrite(RULES, value), "César Award")
+# The BAFTAs, the Golden Globes and the Emmys have the same gap: "BAFTA" took the Britannia Awards
+# ("BAFTA/LA" in French), the others matched nothing (FASTAPI-TEXT2SQL-462).
+for value in ("bafta", "BAFTA", "BAFTAs", "les BAFTA", "a BAFTA Award", "BAFTA Film Awards"):
+    check(f"family: {value!r}", rewrite(RULES, value), "British Academy Film Awards")
+for value in ("Golden Globe", "golden globes", "the Golden Globes", "Golden Globe Award", "un Golden Globe"):
+    check(f"family: {value!r}", rewrite(RULES, value), "Golden Globes")
+for value in ("Emmy", "Emmys", "an Emmy", "Emmy Award", "Emmy Awards"):
+    check(f"family: {value!r}", rewrite(RULES, value), "Emmy Award")
+for value in ("Primetime Emmy", "Primetime Emmys", "Primetime Emmy Awards"):
+    check(f"family: {value!r}", rewrite(RULES, value), "Primetime Emmy Award")
 # --- a category -------------------------------------------------------------------------------
 check("Oscar for Best Actress", rewrite(RULES, "Oscar for Best Actress"), "Academy Award for Best Actress")
 check("the Oscar for the Best Picture", rewrite(RULES, "the Oscar for the Best Picture"), "Academy Award for Best Picture")
 check("Best Director Oscar", rewrite(RULES, "Best Director Oscar"), "Academy Award for Best Director")
 # --- left alone: stored names, other awards, near spellings -----------------------------------
 for value in ("Oscar de la meilleure actrice", "Oscar d'honneur", "Student Academy Award", "Osgar",
-              "Ophir Award", "César du meilleur film", "César d'honneur", "Oscar Wilde Award"):
+              "Ophir Award", "BAFTA Fellowship", "BAFTA Cymru", "BAFTA/LA", "BAFTA Award for Best Film",
+              "Golden Globe Award for Best Director", "Miss Golden Globe", "Daytime Emmy Award",
+              "International Emmy Award", "Primetime Emmy Award for Outstanding Drama Series", "César du meilleur film", "César d'honneur", "Oscar Wilde Award"):
     check(f"left alone: {value!r}", rewrite(RULES, value), None)
 # A stored category name may come back unchanged: entity.py acts only when the value changes.
 check("a stored category name is kept", rewrite(RULES, "Academy Award for Best Actress") in (None, "Academy Award for Best Actress"), True)
@@ -104,6 +116,10 @@ with open(os.path.join(ROOT, "main.py"), encoding="utf-8") as handle:
 check("main.py tells the classifier", "resolution_doubtful=_resolution_doubtful" in main_src, True)
 with open(os.path.join(ROOT, "data", "text_to_sql.md"), encoding="utf-8") as handle:
     prompt = handle.read()
+# A family of families (Emmy Award > Primetime Emmy Award > its categories) needs the second level
+# in every copy of the filter: the model follows the worked examples before the rule.
+check("every family filter of the prompt goes down two levels",
+      prompt.count("ID_AWARD_PARENT IN (SELECT"), prompt.count("LEFT JOIN T_WC_T2S_AWARD g ON g.ID_AWARD = p.ID_AWARD_PARENT"))
 check("the prompt matches an award through its categories", "ID_AWARD_PARENT IN (SELECT" in prompt, True)
 
 print("OK" if failures == 0 else f"{failures} FAILURE(S)")
