@@ -1,0 +1,146 @@
+-- check-468-credited-role-fallback.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-02 15:40:30 +0100
+--
++--------+
+| LOOKUP |
++--------+
+| Ugarte |
++--------+
++-----------+------------------+------------+----------------------+------------+------------+----------------------------------+
+| ID_PERSON | PERSON_NAME      | POPULARITY | KNOWN_FOR_DEPARTMENT | BIRTH_YEAR | DEATH_YEAR | PROFILE_PATH                     |
++-----------+------------------+------------+----------------------+------------+------------+----------------------------------+
+|      2094 | Peter Lorre      |     1.0519 | Acting               |       1904 |       1964 | /hgum7XGkYgiJ8jkFr4MC03PCnD4.jpg |
+|    118206 | Pepón Nieto      |     1.0468 | Acting               |       1967 |       NULL | /9UZ9SJ0e1M6vlzkCBFJAe32XakS.jpg |
+|   2368525 | Bernardo Velasco |     0.4658 | Acting               |       NULL |       NULL | /vw1qhN0Jsx3F3GiDuoKj88HklTy.jpg |
++-----------+------------------+------------+----------------------+------------+------------+----------------------------------+
++-----------------+
+| LOOKUP          |
++-----------------+
+| Jules Winnfield |
++-----------------+
++--------------+-----------------+-------------+
+| ID_CHARACTER | CHARACTER_NAME  | MOVIE_COUNT |
++--------------+-----------------+-------------+
+|        21057 | Jules Winnfield |           1 |
++--------------+-----------------+-------------+
++-----------+-------------------+------------+----------------------+------------+------------+----------------------------------+
+| ID_PERSON | PERSON_NAME       | POPULARITY | KNOWN_FOR_DEPARTMENT | BIRTH_YEAR | DEATH_YEAR | PROFILE_PATH                     |
++-----------+-------------------+------------+----------------------+------------+------------+----------------------------------+
+|      2231 | Samuel L. Jackson |     7.1695 | Acting               |       1948 |       NULL | /qdfRtvPCj51C9Uy5VEgjgj69JyV.jpg |
++-----------+-------------------+------------+----------------------+------------+------------+----------------------------------+
++-----------+
+| LOOKUP    |
++-----------+
+| Louis XIV |
++-----------+
++--------------+----------------+-------------+
+| ID_CHARACTER | CHARACTER_NAME | MOVIE_COUNT |
++--------------+----------------+-------------+
+|        49912 | Louis XIV      |           1 |
++--------------+----------------+-------------+
++-----------+----------------+------------+----------------------+------------+------------+----------------------------------+
+| ID_PERSON | PERSON_NAME    | POPULARITY | KNOWN_FOR_DEPARTMENT | BIRTH_YEAR | DEATH_YEAR | PROFILE_PATH                     |
++-----------+----------------+------------+----------------------+------------+------------+----------------------------------+
+|   1256160 | George Blagden |     2.1095 | Acting               |       1989 |       NULL | /6wHqrUQoadDuh0lxLNw7Pnl4ABl.jpg |
+|      6104 | Julian Sands   |     1.8979 | Acting               |       1958 |       2023 | /8TYtEyKZle2B3cUYT7FBM9HJRtZ.jpg |
+|      5847 | David Kross    |     1.3628 | Acting               |       1990 |       NULL | /9usBpwmmOnHYMdrILeLHiwoio9v.jpg |
++-----------+----------------+------------+----------------------+------------+------------+----------------------------------+
++---------------------+
+| LOOKUP              |
++---------------------+
+| Louis XIV of France |
++---------------------+
++--------------+---------------------+-------------+
+| ID_CHARACTER | CHARACTER_NAME      | MOVIE_COUNT |
++--------------+---------------------+-------------+
+|        54994 | Louis XIV of France |          48 |
++--------------+---------------------+-------------+
++-----------+----------------+------------+----------------------+------------+------------+----------------------------------+
+| ID_PERSON | PERSON_NAME    | POPULARITY | KNOWN_FOR_DEPARTMENT | BIRTH_YEAR | DEATH_YEAR | PROFILE_PATH                     |
++-----------+----------------+------------+----------------------+------------+------------+----------------------------------+
+|    118616 | Robert Sheehan |     1.2273 | Acting               |       1988 |       NULL | /1lCAN0FZeUhXZo5goabMxk5mYDl.jpg |
++-----------+----------------+------------+----------------------+------------+------------+----------------------------------+
++-----------+
+| LOOKUP    |
++-----------+
+| Cleopatra |
++-----------+
++--------------+----------------+-------------+
+| ID_CHARACTER | CHARACTER_NAME | MOVIE_COUNT |
++--------------+----------------+-------------+
+|        49594 | Cleopatra      |          19 |
++--------------+----------------+-------------+
++-----------+-------------------+------------+----------------------+------------+------------+----------------------------------+
+| ID_PERSON | PERSON_NAME       | POPULARITY | KNOWN_FOR_DEPARTMENT | BIRTH_YEAR | DEATH_YEAR | PROFILE_PATH                     |
++-----------+-------------------+------------+----------------------+------------+------------+----------------------------------+
+|     35341 | Geneviève Bujold  |     4.3804 | Acting               |       1942 |       2026 | /xw2l2FByJKCN4qWUpeVLU7p6CvN.jpg |
+|      2598 | Sophie Okonedo    |     2.5447 | Acting               |       1968 |       NULL | /tG5XragN8l5Npg6viwEmvVKwt2r.jpg |
+|    120931 | Tamsin Greig      |     2.0887 | Acting               |       1966 |       NULL | /qU1ccKUdy9Qlc9OJ0y1spPMQWx7.jpg |
++-----------+-------------------+------------+----------------------+------------+------------+----------------------------------+
++-------------+
+| LOOKUP      |
++-------------+
+| Elizabeth I |
++-------------+
++-----------+----------------+------------+----------------------+------------+------------+----------------------------------+
+| ID_PERSON | PERSON_NAME    | POPULARITY | KNOWN_FOR_DEPARTMENT | BIRTH_YEAR | DEATH_YEAR | PROFILE_PATH                     |
++-----------+----------------+------------+----------------------+------------+------------+----------------------------------+
+|       112 | Cate Blanchett |      6.702 | Acting               |       1969 |       NULL | /vUuEHiAR0eD3XEJhg2DWIjymUAA.jpg |
+|     15735 | Helen Mirren   |     5.6968 | Acting               |       1945 |       NULL | /y56z4xzud2UEO4uWsiUgUPfXx7t.jpg |
+|     47644 | Frances Barber |     1.4996 | Acting               |       1958 |       NULL | /j4vvOB1GPVDqFJYEp56v23CF0CW.jpg |
++-----------+----------------+------------+----------------------+------------+------------+----------------------------------+
++-----------------+
+| LOOKUP          |
++-----------------+
+| Sherlock Holmes |
++-----------------+
++--------------+-----------------+-------------+
+| ID_CHARACTER | CHARACTER_NAME  | MOVIE_COUNT |
++--------------+-----------------+-------------+
+|        41996 | Sherlock Holmes |         194 |
++--------------+-----------------+-------------+
++-----------+-------------------+------------+----------------------+------------+------------+----------------------------------+
+| ID_PERSON | PERSON_NAME       | POPULARITY | KNOWN_FOR_DEPARTMENT | BIRTH_YEAR | DEATH_YEAR | PROFILE_PATH                     |
++-----------+-------------------+------------+----------------------+------------+------------+----------------------------------+
+|      3223 | Robert Downey Jr. |    17.7547 | Acting               |       1965 |       NULL | /5qHNjhtjMD4YWH3UP0rm4tKwxCL.jpg |
+|     73968 | Henry Cavill      |    11.3778 | Acting               |       1983 |       NULL | /kN3A5oLgtKYAxa9lAkpsIGYKYVo.jpg |
+|      8727 | Basil Rathbone    |    10.4105 | Acting               |       1892 |       1967 | /kwDz2jfV06m2ljpTHfaC509FAmJ.jpg |
++-----------+-------------------+------------+----------------------+------------+------------+----------------------------------+
++--------------+
+| QUESTION     |
++--------------+
+| 10 voiced en |
++--------------+
++--------------+--------------------+----------------+-------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+-------------+-------------+--------------+--------------------+--------------------+------------+
+| ID_CHARACTER | CHARACTER_NAME     | IS_REAL_PERSON | WIKIPEDIA_MAIN_IMAGE_URL                                                                                    | OVERVIEW                                                                                 | MOVIE_COUNT | SERIE_COUNT | PERSON_COUNT | IMDB_RATING        | POPULARITY         | FILM_COUNT |
++--------------+--------------------+----------------+-------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+-------------+-------------+--------------+--------------------+--------------------+------------+
+|        22371 | Bugs Bunny         |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/1/17/Bugs_Bunny.svg/250px-Bugs_Bunny.svg.png                 | Warner Bros. cartoon character                                                           |          90 |           2 |            7 |  6.950549450549452 | 1.8407402173913037 |         68 |
+|        57337 | Porky Pig          |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/8/88/Porky_Pig.svg/250px-Porky_Pig.svg.png                   | Warner Bros. cartoon character                                                           |          65 |           6 |            5 | 6.3774647887323965 | 3.3772760563380277 |         46 |
+|        33997 | Daffy Duck         |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/f/f4/Daffy_Duck.svg/330px-Daffy_Duck.svg.png                 | Fictional Warner Bros. character                                                         |          45 |           3 |            7 |  6.570833333333334 | 1.6522208333333335 |         30 |
+|        48664 | Pepé Le Pew        |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/9/9a/Pep%C3%A9_Le_Pew.svg/330px-Pep%C3%A9_Le_Pew.svg.png     | fictional character                                                                      |          21 |           1 |            6 |  6.827272727272727 |  4.447845454545455 |         13 |
+|        54247 | Woody Woodpecker   |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/e/e4/Woody_Woodpecker.svg/330px-Woody_Woodpecker.svg.png     | fictional bird                                                                           |         160 |           2 |            8 |   6.28703703703704 | 0.9947000000000004 |         13 |
+|         3501 | Sylvester          |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/8/82/Sylvester_the_Cat.svg/250px-Sylvester_the_Cat.svg.png   | fictional anthropomorphic cat in the Looney Tunes and Merrie Melodies series of cartoons |          21 |           1 |            5 |  6.749999999999999 | 1.8188636363636361 |         12 |
+|        48739 | Barney Rubble      |              0 | https://upload.wikimedia.org/wikipedia/en/e/e2/Barney_Rubble.png                                            | fictional human                                                                          |          20 |           5 |            6 | 6.0760000000000005 | 3.5604280000000004 |         12 |
+|        49249 | Tweety             |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/0/02/Tweety.svg/250px-Tweety.svg.png                         | Warner Bros. theatrical cartoon character                                                |          13 |           1 |            5 |  6.835714285714287 |  5.866235714285715 |          6 |
+|        56884 | Speedy Gonzales    |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/f/fe/Speedy_Gonzales.svg/330px-Speedy_Gonzales.svg.png       | fictional cartoon mouse                                                                  |          10 |           1 |            3 |               6.13 |             3.9145 |          5 |
+|        57586 | Marvin the Martian |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/d/d5/Marvin_the_Martian.svg/250px-Marvin_the_Martian.svg.png | Looney Tunes/Merrie Melodies character                                                   |           8 |           2 |            3 |  6.970000000000001 |            7.67568 |          5 |
++--------------+--------------------+----------------+-------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+-------------+-------------+--------------+--------------------+--------------------+------------+
++--------------+
+| QUESTION     |
++--------------+
+| 10 voiced fr |
++--------------+
++--------------+--------------------+----------------+-------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+-------------+-------------+--------------+--------------------+--------------------+------------+
+| ID_CHARACTER | CHARACTER_NAME     | IS_REAL_PERSON | WIKIPEDIA_MAIN_IMAGE_URL                                                                                    | OVERVIEW                                                                                 | MOVIE_COUNT | SERIE_COUNT | PERSON_COUNT | IMDB_RATING        | POPULARITY         | FILM_COUNT |
++--------------+--------------------+----------------+-------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+-------------+-------------+--------------+--------------------+--------------------+------------+
+|        22371 | Bugs Bunny         |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/1/17/Bugs_Bunny.svg/250px-Bugs_Bunny.svg.png                 | Warner Bros. cartoon character                                                           |          90 |           2 |            7 |  6.950549450549452 | 1.8407402173913037 |         68 |
+|        57337 | Porky Pig          |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/8/88/Porky_Pig.svg/250px-Porky_Pig.svg.png                   | Warner Bros. cartoon character                                                           |          65 |           6 |            5 | 6.3774647887323965 | 3.3772760563380277 |         46 |
+|        33997 | Daffy Duck         |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/f/f4/Daffy_Duck.svg/330px-Daffy_Duck.svg.png                 | Fictional Warner Bros. character                                                         |          45 |           3 |            7 |  6.570833333333334 | 1.6522208333333335 |         30 |
+|        48664 | Pepé Le Pew        |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/9/9a/Pep%C3%A9_Le_Pew.svg/330px-Pep%C3%A9_Le_Pew.svg.png     | fictional character                                                                      |          21 |           1 |            6 |  6.827272727272727 |  4.447845454545455 |         13 |
+|        54247 | Woody Woodpecker   |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/e/e4/Woody_Woodpecker.svg/330px-Woody_Woodpecker.svg.png     | fictional bird                                                                           |         160 |           2 |            8 |   6.28703703703704 | 0.9947000000000004 |         13 |
+|         3501 | Sylvester          |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/8/82/Sylvester_the_Cat.svg/250px-Sylvester_the_Cat.svg.png   | fictional anthropomorphic cat in the Looney Tunes and Merrie Melodies series of cartoons |          21 |           1 |            5 |  6.749999999999999 | 1.8188636363636361 |         12 |
+|        48739 | Barney Rubble      |              0 | https://upload.wikimedia.org/wikipedia/en/e/e2/Barney_Rubble.png                                            | fictional human                                                                          |          20 |           5 |            6 | 6.0760000000000005 | 3.5604280000000004 |         12 |
+|        49249 | Tweety             |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/0/02/Tweety.svg/250px-Tweety.svg.png                         | Warner Bros. theatrical cartoon character                                                |          13 |           1 |            5 |  6.835714285714287 |  5.866235714285715 |          6 |
+|        56884 | Speedy Gonzales    |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/f/fe/Speedy_Gonzales.svg/330px-Speedy_Gonzales.svg.png       | fictional cartoon mouse                                                                  |          10 |           1 |            3 |               6.13 |             3.9145 |          5 |
+|        57586 | Marvin the Martian |              0 | https://thumb.wikimedia.org/wikipedia/en/thumb/d/d5/Marvin_the_Martian.svg/250px-Marvin_the_Martian.svg.png | Looney Tunes/Merrie Melodies character                                                   |           8 |           2 |            3 |  6.970000000000001 |            7.67568 |          5 |
++--------------+--------------------+----------------+-------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+-------------+-------------+--------------+--------------------+--------------------+------------+
