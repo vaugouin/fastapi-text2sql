@@ -1,0 +1,56 @@
+-- check-468-character-sheet.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-02 08:35:41 +0100
+--
++--------------+-----------------+-------------------+-------------+------------------+-------------+-------------+--------------+------------+-----------+-------------------+
+| ID_CHARACTER | CHARACTER_NAME  | CHARACTER_NAME_FR | ID_WIKIDATA | CHARACTER_SOURCE | MOVIE_COUNT | SERIE_COUNT | PERSON_COUNT | ITEM_COUNT | ID_PERSON | ID_T2S_COLLECTION |
++--------------+-----------------+-------------------+-------------+------------------+-------------+-------------+--------------+------------+-----------+-------------------+
+|        28956 | Batman          | Batman            | Q2695156    | wikidata         |         111 |          27 |           37 |         10 |      NULL |              NULL |
+|         9188 | Batman          | Batman            | Q123262567  | wikidata         |           0 |           1 |            0 |          1 |      NULL |              NULL |
+|        23599 | James Bond      | James Bond        | Q2009573    | wikidata         |          37 |           2 |           16 |          2 |      NULL |              NULL |
+|        41996 | Sherlock Holmes | Sherlock Holmes   | Q4653       | wikidata         |         194 |          36 |           97 |          1 |      NULL |              NULL |
+|        24859 | The Joker       | Joker             | Q217533     | wikidata         |          39 |          17 |           26 |          7 |      NULL |              NULL |
+|        54762 | The Tramp       | Charlot           | Q765880     | wikidata         |          14 |           0 |            1 |          1 |      NULL |              NULL |
+|        29109 | Tramp           | Clochard          | Q27116381   | wikidata         |           4 |           1 |            3 |          1 |      NULL |              NULL |
+|        63492 | Tramp           | Tramp             | Q142692092  | wikidata         |           1 |           0 |            1 |          1 |      NULL |              NULL |
++--------------+-----------------+-------------------+-------------+------------------+-------------+-------------+--------------+------------+-----------+-------------------+
++--------------+-----------------+-------+--------------+
+| ID_CHARACTER | CHARACTER_NAME  | WORKS | PERSON_COUNT |
++--------------+-----------------+-------+--------------+
+|        51368 | Donald Duck     |   253 |            6 |
+|        41996 | Sherlock Holmes |   230 |           97 |
+|         8003 | Mickey Mouse    |   213 |           13 |
+|        22716 | Dr. Watson      |   194 |           85 |
+|        23512 | Popeye          |   170 |            3 |
++--------------+-----------------+-------+--------------+
++--------------+-------------------+-----------+-------------+
+| ID_CHARACTER | CHARACTER_NAME    | ID_PERSON | MOVIE_COUNT |
++--------------+-------------------+-----------+-------------+
+|        35479 | Adolf Hitler      |     10279 |         135 |
+|        55570 | Winston Churchill |   1116399 |          78 |
+|        16055 | Vladimir Lenin    |   1135824 |          59 |
++--------------+-------------------+-----------+-------------+
++---------------------------+
+| CHARACTERS_WITH_WIKIPEDIA |
++---------------------------+
+|                     11808 |
++---------------------------+
++----------+
+| TIES_MS  |
++----------+
+| 535.2590 |
++----------+
++-------------+-------------+---------+------------+-------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ID_WIKIDATA | ITEM_NAME   | IS_MAIN | WORK_COUNT | WORKS_FOUND | WORKS                                                                                                                                                            |
++-------------+-------------+---------+------------+-------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Q2695156    | Batman      |       1 |         67 |          67 | The Dark Knight | Batman Begins | The Dark Knight Rises | Batman: The Animated Series | Batman: The Brave and the Bold | The Batman | Batman | Batman: Knightfal |
+| Q123262567  | Batman      |       1 |          1 |           1 | One Piece                                                                                                                                                        |
+| Q64658410   | Batman      |       0 |         12 |          12 | Batman: The Animated Series | Superman: The Animated Series | Batman Beyond | Static Shock | Justice League Unlimited | Justice League | The New Batman Adventur |
+| Q57394119   | Batman      |       0 |          5 |           5 | Batman v Superman: Dawn of Justice | The Flash | Zack Snyder's Justice League | Justice League | Suicide Squad                                                   |
+| Q94496874   | Bruce Wayne |       0 |          5 |           5 | Batman Returns | Batman | The Flash | Batman & Robin | Batman Forever                                                                                            |
+| Q111269917  | Batman      |       0 |          3 |           3 | The Lego Batman Movie | The Lego Movie | The Lego Movie 2: The Second Part                                                                                       |
+| Q78607187   | Bruce Wayne |       0 |          3 |           3 | The Dark Knight | Batman Begins | The Dark Knight Rises                                                                                                          |
+| Q111726636  | Bruce Wayne |       0 |          2 |           2 | Batman and Robin | Batman and Robin                                                                                                                              |
+| Q10264700   | Batman      |       0 |          1 |           1 | Batman: Assault on Arkham                                                                                                                                        |
+| Q140369299  | Batman      |       0 |          1 |           1 | Hunters '25                                                                                                                                                      |
+| Q39075549   | Bruce Wayne |       0 |          1 |           1 | Gotham                                                                                                                                                           |
++-------------+-------------+---------+------------+-------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------+
