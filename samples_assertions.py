@@ -53,6 +53,7 @@ ID_COLUMN_ENTITY = {
     "ID_DEATH": "death",
     "ID_TECHNICAL": "technical",
     "ID_RECEPTION_LABEL": "reception",
+    "ID_CHARACTER": "character",
     # NB: genre has no standalone entity table (only T_WC_T2S_MOVIE/SERIE_GENRE
     # junctions), so it cannot be hydrated as a result entity.
 }

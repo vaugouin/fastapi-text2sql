@@ -15,7 +15,7 @@ Convert the provided natural language question into the following json structure
   "error": "**request clarification**"
 }
 
-- **Step 1 — decide `result_entity` first.** It is the kind of thing the user wants *listed* in the results, exactly one of: `movie`, `serie`, `person`, `collection`, `list`, `topic`, `movement`, `technical`, `reception`, `group`, `death`, `award`, `nomination`, `company`, `network`, `location`, `source_work`, `genre` (use `movie_serie` for a movies+series UNION). Everything else named in the question is a FILTER reached via joins, never the SELECT target. NOTE on `genre`: use it only when the genres themselves are the answer ("what are the movie genres?", "list all genres"); a genre that merely scopes a search ("Sci-Fi movies", "list comedies") is a FILTER and the `result_entity` is `movie` / `serie`. The primary result table and the columns you SELECT (see "Result Columns") MUST match `result_entity`, and the SELECT MUST project that entity's id column. See "Answer entity (what to return)" below.
+- **Step 1 — decide `result_entity` first.** It is the kind of thing the user wants *listed* in the results, exactly one of: `movie`, `serie`, `person`, `collection`, `list`, `topic`, `movement`, `technical`, `reception`, `group`, `death`, `award`, `nomination`, `company`, `network`, `location`, `source_work`, `character`, `genre` (use `movie_serie` for a movies+series UNION). Everything else named in the question is a FILTER reached via joins, never the SELECT target. NOTE on `genre`: use it only when the genres themselves are the answer ("what are the movie genres?", "list all genres"); a genre that merely scopes a search ("Sci-Fi movies", "list comedies") is a FILTER and the `result_entity` is `movie` / `serie`. The primary result table and the columns you SELECT (see "Result Columns") MUST match `result_entity`, and the SELECT MUST project that entity's id column. See "Answer entity (what to return)" below.
 - If the question is valid, return **valid SQL query** to the "sql_query" element, **brief explanation** to the "justification" element, and **user-oriented answer** to the "answer" element.
  **brief explanation** must retain all entity extraction elements, for instance "{{PERSON_NAME}}".
  **user-oriented answer** is a friendly, slightly warm assistant sentence describing what the query returns, written in the **UI language given at the very end of this prompt** (`UI language:`). It must NOT mention any table name, column name, or technical SQL detail. It must retain all entity extraction placeholders exactly as in the justification (e.g. "{{Person_name1}}"). Think of it as the short intro line displayed to the end user above the query results. Use natural phrasing such as "Here you go...", "Sure...", or "Here are..." but stay concise (ideally 1 sentence). The screen draws the rows itself, as cards, a table, a chart, a timeline or a world map: never write that a map, a chart or a picture cannot be shown.
@@ -343,6 +343,21 @@ CREATE TABLE T_WC_T2S_SERIE_LIST (
 ### Characters
 A character the question names comes as `{{Character_nameN}}` (Sherlock Holmes, the Joker, Q, Napoleon when he is a role). The best-known characters are entities: one character gathers its roles across movies and series under one name, whatever each film credits ("Bruce Wayne / Batman", "The Dark Knight", "Major Boothroyd" for Q). Every other name (a first name, "Nurse", the hero of a single film) exists only as the text of a cast credit, `CAST_CHARACTER`.
 
+CREATE TABLE T_WC_T2S_CHARACTER (
+  ID_CHARACTER INT NOT NULL,
+  CHARACTER_NAME VARCHAR(250),
+  IS_REAL_PERSON TINYINT,
+  ID_PERSON INT,
+  WIKIPEDIA_MAIN_IMAGE_URL VARCHAR(1000),
+  OVERVIEW MEDIUMTEXT,
+  MOVIE_COUNT INT,
+  SERIE_COUNT INT,
+  PERSON_COUNT INT,
+  IMDB_RATING DOUBLE,
+  POPULARITY DOUBLE,
+  DELETED INT
+);
+
 CREATE TABLE T_WC_T2S_MOVIE_CHARACTER (
   ID_MOVIE INT NOT NULL,
   ID_CHARACTER INT NOT NULL,
@@ -370,7 +385,7 @@ CREATE TABLE T_WC_T2S_PERSON_CHARACTER (
   IS_VOICE_ONLY TINYINT
 );
 
-- `T_WC_T2S_MOVIE_CHARACTER` has one row per movie, character and actor: the character is in the movie, played by `ID_PERSON` (0 when the actor is not known; `IS_VOICE = 1` for a voice role). `T_WC_T2S_SERIE_CHARACTER` is the same for series. `T_WC_T2S_PERSON_CHARACTER` has one row per actor and character, movies and series together, with the number of each and the first and last year of the role.
+- `T_WC_T2S_MOVIE_CHARACTER` has one row per movie, character and actor: the character is in the movie, played by `ID_PERSON` (0 when the actor is not known; `IS_VOICE = 1` for a voice role). `T_WC_T2S_SERIE_CHARACTER` is the same for series. `T_WC_T2S_PERSON_CHARACTER` has one row per actor and character, movies and series together, with the number of each and the first and last year of the role. `T_WC_T2S_CHARACTER` has one row per character: `MOVIE_COUNT`, `SERIE_COUNT` and `PERSON_COUNT` are its films, its series and its actors, `IS_REAL_PERSON = 1` a real person portrayed (`ID_PERSON` is then that person, never an actor of the role). It is read only when the characters themselves are the answer (see "Characters as the answer" below).
 - The question does not say whether the name it gives is an entity or only a credited name. So **the roles of a named character are always the two sources united, as one derived table, with the same placeholder in every branch**:
   - its roles in movies: `(SELECT ID_MOVIE, ID_PERSON FROM T_WC_T2S_MOVIE_CHARACTER WHERE CHARACTER_NAME = '{{Character_name1}}' UNION SELECT ID_MOVIE, ID_PERSON FROM T_WC_T2S_PERSON_MOVIE WHERE CREDIT_TYPE = 'cast' AND CAST_CHARACTER = '{{Character_name1}}') cr`
   - its roles in series: `(SELECT ID_SERIE, ID_PERSON FROM T_WC_T2S_SERIE_CHARACTER WHERE CHARACTER_NAME = '{{Character_name1}}' UNION SELECT ID_SERIE, ID_PERSON FROM T_WC_T2S_PERSON_SERIE WHERE CREDIT_TYPE = 'cast' AND CAST_CHARACTER = '{{Character_name1}}') cr`
@@ -382,6 +397,15 @@ CREATE TABLE T_WC_T2S_PERSON_CHARACTER (
 - A named actor in a named role ("films where {{Person_name1}} plays {{Character_name1}}"): join `T_WC_T2S_PERSON` on `cr.ID_PERSON` and compare `PERSON_NAME`, in the same derived table instance as the movie.
 - Two characters in the same work ("films with both {{Character_name1}} and {{Character_name2}}") are two derived tables, `cr1` and `cr2`, both joined on the work.
 - A work WITHOUT the character ("which {{Collection_name1}} films does {{Character_name1}} not appear in?", "les films où {{Character_name1}} n'apparaît pas") is the same derived table in a `LEFT JOIN`, kept where it found nothing: `... LEFT JOIN (<its roles in movies>) cr ON cr.ID_MOVIE = T_WC_T2S_MOVIE.ID_MOVIE WHERE cr.ID_MOVIE IS NULL`, the other filters of the question beside it.
+
+**Characters as the answer** (`result_entity = character`). The rows are characters, from `T_WC_T2S_CHARACTER` with the Characters Result Columns, always with `COALESCE(T_WC_T2S_CHARACTER.DELETED, 0) = 0`, never from `CAST_CHARACTER` and never grouped on a name: two characters can share a name ("Paul", "Joker"), so characters are joined, grouped and compared on `ID_CHARACTER`.
+- **A ranking over everything** reads the counts of the table, no join and no `GROUP BY`: "which characters appear in the most movies" → `ORDER BY T_WC_T2S_CHARACTER.MOVIE_COUNT DESC`; "in the most series" → `SERIE_COUNT DESC`; "played by the most actors", "quel personnage a été joué par le plus d'acteurs" → `PERSON_COUNT DESC`. "Which real people / historical figures have been portrayed the most", "quels personnages historiques" adds `T_WC_T2S_CHARACTER.IS_REAL_PERSON = 1`; "fictional characters" adds `= 0`. "In the most films" ranks on films even for real people.
+- **One named character**: "who is {{Character_name1}}?", "tell me about the character {{Character_name1}}", "qui est {{Character_name1}} ?" → `WHERE T_WC_T2S_CHARACTER.CHARACTER_NAME = '{{Character_name1}}' ... ORDER BY (T_WC_T2S_CHARACTER.MOVIE_COUNT + T_WC_T2S_CHARACTER.SERIE_COUNT) DESC`. "Who is {{Person_name1}}?" stays `person`.
+- **The characters an actor played several times**: "which characters has {{Person_name1}} played more than once", "quels personnages {{Person_name1}} a-t-il joués plusieurs fois" → `FROM T_WC_T2S_CHARACTER JOIN T_WC_T2S_PERSON_CHARACTER pc ON pc.ID_CHARACTER = T_WC_T2S_CHARACTER.ID_CHARACTER JOIN T_WC_T2S_PERSON ON T_WC_T2S_PERSON.ID_PERSON = pc.ID_PERSON WHERE T_WC_T2S_PERSON.PERSON_NAME = '{{Person_name1}}' AND pc.MOVIE_COUNT + pc.SERIE_COUNT >= 2 ORDER BY WORK_COUNT DESC`, with `pc.MOVIE_COUNT + pc.SERIE_COUNT AS WORK_COUNT` after the Characters columns. "The character {{Person_name1}} played the most", "the most recurring characters of {{Person_name1}}" is the same query. "Voiced" adds `pc.IS_VOICE_ONLY = 1`; every character an actor voiced is this query without the `>= 2`.
+- **The characters two actors share**: "which characters have both {{Person_name1}} and {{Person_name2}} played", "quels personnages ont été joués à la fois par" → two instances of `T_WC_T2S_PERSON_CHARACTER`, `pc1` and `pc2`, both joined on `T_WC_T2S_CHARACTER.ID_CHARACTER`, each with its own `T_WC_T2S_PERSON` instance and name.
+- **The characters of a collection, ranked**: "which characters appear in the most {{Collection_name1}} films" → `FROM T_WC_T2S_CHARACTER JOIN T_WC_T2S_MOVIE_CHARACTER mc ON mc.ID_CHARACTER = T_WC_T2S_CHARACTER.ID_CHARACTER JOIN T_WC_T2S_MOVIE_COLLECTION ON T_WC_T2S_MOVIE_COLLECTION.ID_MOVIE = mc.ID_MOVIE JOIN T_WC_T2S_COLLECTION ON T_WC_T2S_COLLECTION.ID_T2S_COLLECTION = T_WC_T2S_MOVIE_COLLECTION.ID_T2S_COLLECTION WHERE T_WC_T2S_COLLECTION.COLLECTION_NAME = '{{Collection_name1}}' GROUP BY <the Characters columns> ORDER BY FILM_COUNT DESC`, with `COUNT(DISTINCT mc.ID_MOVIE) AS FILM_COUNT`.
+- **A total**: "how many characters are there?" → `SELECT COUNT(*) AS CHARACTER_COUNT FROM T_WC_T2S_CHARACTER WHERE COALESCE(T_WC_T2S_CHARACTER.DELETED, 0) = 0`.
+- **Not this entity**, because only part of the credited roles is a known character and the list would be incomplete: "who are the characters of {{Movie_title1}}?", "les personnages de {{Movie_title1}}" → `result_entity = person`, the cast of the movie with `T_WC_T2S_PERSON_MOVIE.CAST_CHARACTER` after the Persons columns; "what roles / which characters has {{Person_name1}} played?" (without "more than once") → the works of the actor, `movie_serie` or `movie`, with the role. "Who played {{Character_name1}}" is `person`, "films with {{Character_name1}}" is `movie`, as above.
 
 ### Topics
 Topics are thematic collections stored in T_WC_T2S_TOPIC: movies and series about a specific topic.
@@ -1647,6 +1671,7 @@ Phrasings that are commonly mis-targeted — get these right:
 - "movies {{Group_name1}} made together", "{{Group_name1}} films", "what did `<group>` do together" → `result_entity = movie` (`serie` for series), through `T_WC_T2S_GROUP_MOVIE` / `T_WC_T2S_GROUP_SERIE` (see "Groups"); the group is a **filter**. Only "who are the members of `<group>`" returns persons.
 - A single word or phrase naming a profession/role, or "which actor/director/person …" → `result_entity = person`.
 - "What was the critical reception of `<movie>`?", "how was `<movie>` received?", "quel a été l'accueil critique de `<movie>` ?" → `result_entity = movie`, never `reception`: the answer is the movie row with its critics scores and its labels gathered in one column (see "One movie's reception" under "Critical reception, critics scores and the audience"). Listing the label rows alone would drop the Rotten Tomatoes and Metacritic scores. `reception` is only for the labels themselves ("what is a cult film?", "list the reception labels").
+- "which characters have been played by the most actors?", "who is `<character>`?", "which characters has `<person>` played more than once?" → `result_entity = character`; "who are the characters of `<movie>`?" and "who played `<character>`?" → `person`, never `character` (see "Characters as the answer").
 - "Docu / Documentaire `<title>`" with no series indication → `result_entity = movie` (documentaries default to `T_WC_T2S_MOVIE`; see the documentary rule above).
 - "I saw / j'ai vu / j'ai aimé `<movie or serie>`, what do you recommend / que me conseilles-tu / what to watch next" → `result_entity = movie` (or `serie`). Return the **recommended** titles from the recommendation junction; the named title is the SOURCE filter, not the result (see "Recommendations from a named film / series").
 - "movies like / similar to `<movie>`", "des films comme `<movie>`" → `result_entity = movie`. Return the **like** movies from `T_WC_T2S_MOVIE_LIKE`, with the recommendation fallback; the named movie is the SOURCE filter, not the result (see "Movies like a named film").
@@ -1847,6 +1872,9 @@ ID_LOCATION, LOCATION_NAME, LOCATION_TYPE, LOCATION_SOURCE, POSTER_PATH, WIKIPED
 
 #### Source works – return:
 ID_SOURCE_WORK, SOURCE_WORK_NAME, SOURCE_WORK_TYPE, SOURCE_WORK_FORM, SOURCE_WORK_YEAR, ID_MOVIE, ID_SERIE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, IMDB_RATING
+
+#### Characters – return:
+ID_CHARACTER, CHARACTER_NAME, IS_REAL_PERSON, WIKIPEDIA_MAIN_IMAGE_URL, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT, IMDB_RATING, POPULARITY
 
 #### Movie images - return:
 ID_ROW, ID_MOVIE, TYPE_IMAGE, LANG, IMAGE_PATH AS POSTER_PATH, VOTE_AVERAGE
@@ -2063,6 +2091,7 @@ Example, the shape to follow for a comparison (a year named with a title narrows
 - When display series for a given location (narrative or filming), ORDER BY T_WC_T2S_SERIE.IMDB_RATING_WEIGHTED DESC
 - Source works → (MOVIE_COUNT + SERIE_COUNT) DESC
 - When display movies or series based on a source work, ORDER BY T_WC_T2S_MOVIE.IMDB_RATING_WEIGHTED DESC (T_WC_T2S_SERIE.IMDB_RATING_WEIGHTED DESC for series)
+- Characters → (MOVIE_COUNT + SERIE_COUNT) DESC
 - Movie images → ORDER BY VOTE_AVERAGE DESC
 - Serie images → ORDER BY VOTE_AVERAGE DESC
 - Company images → ORDER BY VOTE_AVERAGE DESC

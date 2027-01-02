@@ -937,6 +937,12 @@ _RESULT_ENTITY_SOURCES = {
     # always a T_WC_T2S_SOURCE_WORK row, whatever its kind (novel, manga, play, game, or
     # itself a movie or a series), so the guard's id token is ID_SOURCE_WORK.
     "source_work": ("ID_SOURCE_WORK", "T_WC_T2S_SOURCE_WORK"),
+    # Characters as the answer (FASTAPI-TEXT2SQL-468): "which characters have been played by the
+    # most actors?", "who is Hercule Poirot?". The cast of one film and the roles of one actor are
+    # not this entity: they are read from the credits (person, movie, serie), because only a part
+    # of the credited roles is a known character (28% of the first ten credits of well-known films
+    # outside the top 250, measured on 2027-01-02).
+    "character": ("ID_CHARACTER", "T_WC_T2S_CHARACTER"),
     # Genres are a closed-vocabulary reference (T_WC_T2S_GENRE, PK ID_GENRE since
     # FASTAPI-TEXT2SQL-313). They are listable in their own right ("what are the movie genres?")
     # but are ALSO the most common filter word ("Sci-Fi movies"); the classifier
@@ -1349,6 +1355,7 @@ _FAST_PATH_SELECT_COLUMNS_FALLBACK = {
     "nomination": "ID_NOMINATION, NOMINATION_NAME, NOMINATION_SOURCE, NOMINATION_TYPE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT, IMDB_RATING",
     "location": "ID_LOCATION, LOCATION_NAME, LOCATION_TYPE, LOCATION_SOURCE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, IMDB_RATING",
     "source_work": "ID_SOURCE_WORK, SOURCE_WORK_NAME, SOURCE_WORK_TYPE, SOURCE_WORK_FORM, SOURCE_WORK_YEAR, ID_MOVIE, ID_SERIE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, IMDB_RATING",
+    "character": "ID_CHARACTER, CHARACTER_NAME, IS_REAL_PERSON, WIKIPEDIA_MAIN_IMAGE_URL, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT, IMDB_RATING, POPULARITY",
     "genre": "ID_GENRE, GENRE_NAME, APPLIES_TO_MOVIE, APPLIES_TO_SERIE",
     "person_image": "ID_ROW, ID_PERSON, TYPE_IMAGE, LANG, IMAGE_PATH AS POSTER_PATH, VOTE_AVERAGE",
     "movie_image": "ID_ROW, ID_MOVIE, TYPE_IMAGE, LANG, IMAGE_PATH AS POSTER_PATH, VOTE_AVERAGE",
@@ -1356,10 +1363,12 @@ _FAST_PATH_SELECT_COLUMNS_FALLBACK = {
 }
 
 # result_entity precedence when a Q… id could match several T2S tables; first hit
-# wins (a Wikidata entity is, in practice, exactly one kind of thing).
+# wins (a Wikidata entity is, in practice, exactly one kind of thing). Characters come last: a
+# real person portrayed on screen (Napoleon) has the same Q-id in both tables and is a person first.
 _WIKIDATA_FAST_PATH_PRECEDENCE = [
     "movie", "serie", "person", "collection", "list", "topic", "movement",
     "group", "death", "award", "nomination", "technical", "location", "source_work",
+    "character",
 ]
 
 # Heading name (in the prompt's "Result Columns" section) -> result_entity.
@@ -1369,7 +1378,7 @@ _RESULT_SECTION_NAME_TO_ENTITY = {
     "technicals": "technical", "receptionlabels": "reception", "groups": "group", "deaths": "death",
     "awards": "award", "nominations": "nomination", "companies": "company",
     "networks": "network", "locations": "location", "genres": "genre",
-    "sourceworks": "source_work",
+    "sourceworks": "source_work", "characters": "character",
 }
 
 # A "Result Columns" sub-heading, e.g. "#### Movies – return:" (en dash or hyphen).
@@ -2049,7 +2058,8 @@ def localize_search_results(query_results, ui_language: str, conn) -> None:
     on the base table, ``TAGLINE`` from ``T_WC_T2S_*_LANG``, the main FR poster from
     ``T_WC_T2S_*_IMAGE``) WITHOUT touching the prompt or the generated SQL. Rows are typed by
     the id column the search contract guarantees: ``ID_MOVIE`` / ``ID_SERIE`` for a
-    single-type result, or ``ID_CONTENT`` + ``CONTENT_TYPE`` ('movie'|'serie') with
+    single-type result, ``ID_CHARACTER`` for a list of characters (``CHARACTER_NAME_FR`` and
+    ``OVERVIEW_FR`` of the same table), or ``ID_CONTENT`` + ``CONTENT_TYPE`` ('movie'|'serie') with
     ``CONTENT_TITLE`` for a movie+serie UNION. Every other row kind (person, topic, image
     rows, scalar answers, ...) is left untouched. Only fields already present are overwritten
     (shape unchanged), only with a non-empty value. The English default path is a no-op, and a
@@ -2057,7 +2067,7 @@ def localize_search_results(query_results, ui_language: str, conn) -> None:
     """
     if ui_language == DEFAULT_UI_LANGUAGE or not query_results:
         return
-    movie_rows, serie_rows = {}, {}
+    movie_rows, serie_rows, character_rows = {}, {}, {}
     for item in query_results:
         data = item.get("data") if isinstance(item, dict) else None
         if not isinstance(data, dict):
@@ -2069,17 +2079,26 @@ def localize_search_results(query_results, ui_language: str, conn) -> None:
             entity_type, id_value, title_key = "movie", data.get("ID_MOVIE"), "MOVIE_TITLE"
         elif "ID_SERIE" in data:
             entity_type, id_value, title_key = "serie", data.get("ID_SERIE"), "SERIE_TITLE"
+        elif "ID_CHARACTER" in data:
+            entity_type, id_value, title_key = "character", data.get("ID_CHARACTER"), "CHARACTER_NAME"
         else:
             continue
         if id_value is None:
             continue
-        (movie_rows if entity_type == "movie" else serie_rows).setdefault(id_value, []).append((data, title_key))
-    if not movie_rows and not serie_rows:
+        {"movie": movie_rows, "serie": serie_rows, "character": character_rows}[entity_type].setdefault(id_value, []).append((data, title_key))
+    if not movie_rows and not serie_rows and not character_rows:
         return
     try:
         with conn.cursor() as cursor:
             _localize_search_rows(cursor, movie_rows, ui_language, "T_WC_T2S_MOVIE", "T_WC_T2S_MOVIE_LANG", "T_WC_T2S_MOVIE_IMAGE", "ID_MOVIE", "MOVIE_TITLE_FR")
             _localize_search_rows(cursor, serie_rows, ui_language, "T_WC_T2S_SERIE", "T_WC_T2S_SERIE_LANG", "T_WC_T2S_SERIE_IMAGE", "ID_SERIE", "SERIE_TITLE_FR")
+            if character_rows and ui_language == "fr":
+                marks = ", ".join(["%s"] * len(character_rows))
+                cursor.execute(f"SELECT ID_CHARACTER, CHARACTER_NAME_FR, OVERVIEW_FR FROM T_WC_T2S_CHARACTER WHERE ID_CHARACTER IN ({marks})", tuple(character_rows))
+                for row in cursor.fetchall():
+                    for data, title_key in character_rows.get(row["ID_CHARACTER"], ()):
+                        _overwrite_localized_field(data, title_key, row["CHARACTER_NAME_FR"])
+                        _overwrite_localized_field(data, "OVERVIEW", row["OVERVIEW_FR"])
     except Exception:
         # Localization is an enhancement over the English rows already assembled; a lookup
         # failure (e.g. a _LANG table missing on a fresh environment) must never break
@@ -13165,6 +13184,8 @@ _LOOKUP_KINDS = {
     "location": ("T_WC_T2S_LOCATION", "ID_LOCATION", "LOCATION_NAME, LOCATION_NAME_FR", int),
     "source_work": ("T_WC_T2S_SOURCE_WORK", "ID_SOURCE_WORK",
                     "SOURCE_WORK_NAME, SOURCE_WORK_NAME_FR, WIKIPEDIA_MAIN_IMAGE_URL, WIKIPEDIA_MAIN_IMAGE_URL_FR", int),
+    "character": ("T_WC_T2S_CHARACTER", "ID_CHARACTER",
+                  "CHARACTER_NAME, CHARACTER_NAME_FR, WIKIPEDIA_MAIN_IMAGE_URL, WIKIPEDIA_MAIN_IMAGE_URL_FR", int),
     "wikidata": ("T_WC_WIKIDATA_ITEM_V1", "ID_WIKIDATA", "LABEL, WIKIPEDIA_IMAGE_PATH, LANG", str),
 }
 _LOOKUP_MAX_IDS = 200
@@ -13532,6 +13553,7 @@ SAMPLE_HYDRATION = {
     "death":      ("T_WC_T2S_DEATH",      "ID_DEATH",      ["ID_DEATH", "DEATH_NAME", "DEATH_NAME_FR", "PROFILE_PATH AS POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
     "technical":  ("T_WC_T2S_TECHNICAL",  "ID_TECHNICAL",  ["ID_TECHNICAL", "DESCRIPTION", "DESCRIPTION_FR", "WIKIPEDIA_IMAGE_PATH"]),
     "reception":  ("T_WC_T2S_RECEPTION_LABEL", "ID_RECEPTION_LABEL", ["ID_RECEPTION_LABEL", "LABEL_NAME", "LABEL_NAME_FR", "WIKIPEDIA_IMAGE_PATH"]),
+    "character":  ("T_WC_T2S_CHARACTER",  "ID_CHARACTER",  ["ID_CHARACTER", "CHARACTER_NAME", "CHARACTER_NAME_FR", "WIKIPEDIA_MAIN_IMAGE_URL", "WIKIPEDIA_MAIN_IMAGE_URL_FR", "MOVIE_COUNT", "SERIE_COUNT"]),
 }
 
 # Evaluation categories whose samples preview the entity's FULL image set (every poster /
@@ -14027,6 +14049,7 @@ _MCP_ENTITY_PAGES = (
     ("Network IDs", "network.php?networkid={ID_NETWORK}"),
     ("Location IDs", "location.php?locationid={ID_LOCATION}"),
     ("Source work IDs", "sourcework.php?sourceworkid={ID_SOURCE_WORK}"),
+    ("Character IDs", "character.php?characterid={ID_CHARACTER}"),
 )
 
 
@@ -14930,7 +14953,7 @@ async def _mcp_database_scope() -> str:
     - T_WC_T2S_TOPIC: TOPIC_NAME, TOPIC_TYPE, TOPIC_SOURCE, LANG, MOVIE_COUNT, SERIE_COUNT,
         POSTER_PATH, WIKIPEDIA_IMAGE_PATH, IMDB_RATING, IMDB_RATING_WEIGHTED, POPULARITY
         Holds themes (e.g., World War II, Christmas). Characters are NOT here: they are
-        searched in CAST_CHARACTER. Universes and franchises are NOT here either —
+        in T_WC_T2S_CHARACTER. Universes and franchises are NOT here either —
         they live in T_WC_T2S_COLLECTION.
     - T_WC_T2S_LIST: LIST_NAME, OVERVIEW, LIST_TYPE, MOVIE_COUNT, SERIE_COUNT,
         POSTER_PATH, WIKIPEDIA_IMAGE_PATH, IMDB_RATING, IMDB_RATING_WEIGHTED, POPULARITY
@@ -14968,6 +14991,13 @@ async def _mcp_database_scope() -> str:
         manga, a play). ID_MOVIE / ID_SERIE are set when the source is itself a T2S
         movie or series (Scarface 1932 for Scarface 1983). Detail: get_source_work
         (/sourceworks/{ID_SOURCE_WORK}), with its adapted movies and series.
+    - T_WC_T2S_CHARACTER: ID_CHARACTER, CHARACTER_NAME, CHARACTER_NAME_FR, IS_REAL_PERSON,
+        ID_PERSON (the person portrayed), OVERVIEW, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT,
+        WIKIPEDIA_MAIN_IMAGE_URL, IMDB_RATING, IMDB_RATING_WEIGHTED, POPULARITY
+        Holds the characters known across works (James Bond, Sherlock Holmes, Napoleon as
+        a role), not every credited role: the cast of one movie is its cast credits.
+        Links: T_WC_T2S_MOVIE_CHARACTER, T_WC_T2S_SERIE_CHARACTER, T_WC_T2S_PERSON_CHARACTER.
+        Detail: get_character (/characters/{ID_CHARACTER}), with its works and performers.
 
     ## Useful value ranges
     - VOTE_AVERAGE: 0 to 10, meaningful above VOTE_COUNT > 200

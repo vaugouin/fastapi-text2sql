@@ -1,0 +1,240 @@
+-- check-468-result-entity-character.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-02 15:07:32 +0100
+--
++------+--------------+-------------------------+------------------+----------------+-------------+-------------+--------------+--------------------+--------------------+-------------+----------+
+| PART | ID_CHARACTER | CHARACTER_NAME          | CHARACTER_SOURCE | IS_REAL_PERSON | MOVIE_COUNT | SERIE_COUNT | PERSON_COUNT | IMDB_RATING        | POPULARITY         | HAS_PROFILE | HAS_WIKI |
++------+--------------+-------------------------+------------------+----------------+-------------+-------------+--------------+--------------------+--------------------+-------------+----------+
+| A1   |        51368 | Donald Duck             | wikidata         |              0 |         237 |          16 |            6 |  6.901200000000001 | 2.2101924901185788 |           0 |        0 |
+| A1   |         8003 | Mickey Mouse            | wikidata         |              0 |         198 |          15 |           13 |  6.660765550239232 | 2.2884985915492964 |           0 |        0 |
+| A1   |        41996 | Sherlock Holmes         | wikidata         |              0 |         194 |          36 |           97 |   6.39849246231156 | 2.5291904347826075 |           0 |        0 |
+| A1   |        23512 | Popeye                  | wikidata         |              0 |         169 |           1 |            3 |  6.647058823529412 | 0.7673858823529414 |           0 |        0 |
+| A1   |        22716 | Dr. Watson              | wikidata         |              0 |         166 |          28 |           85 |  6.574850299401196 | 2.7722030927835055 |           0 |        0 |
+| A1   |        54247 | Woody Woodpecker        | wikidata         |              0 |         160 |           2 |            8 |   6.28703703703704 | 0.9947000000000004 |           0 |        0 |
+| A1   |        27635 | Olive Oyl               | wikidata         |              0 |         138 |           1 |            4 |  6.669784172661875 | 0.8266453237410075 |           0 |        0 |
+| A1   |        35479 | Adolf Hitler            | wikidata         |              1 |         135 |          24 |          113 |  6.417105263157895 | 3.5277433962264158 |           0 |        0 |
+| A1   |         3055 | Pluto                   | wikidata         |              0 |         122 |           3 |            6 |  6.532000000000002 | 1.2670232000000003 |           0 |        0 |
+| A1   |        34219 | Count Dracula           | wikidata         |              0 |         119 |          21 |           93 |  5.735507246376813 |  4.189928571428571 |           0 |        0 |
+| A1   |        17714 | Oswald the Lucky Rabbit | wikidata         |              0 |         119 |           0 |            3 |  6.067272727272728 | 0.5663210084033611 |           0 |        0 |
+| A1   |        47220 | Betty Boop              | wikidata         |              0 |         118 |           0 |            7 |  6.281355932203391 |  0.754374576271186 |           0 |        0 |
+| A1   |         4013 | Goofy                   | wikidata         |              0 |         117 |           8 |            6 |  6.841463414634144 | 2.1491160000000002 |           0 |        0 |
+| A1   |        28956 | Batman                  | wikidata         |              0 |         111 |          27 |           37 | 6.8858208955223885 |  9.174121739130442 |           0 |        0 |
+| A1   |         8010 | Minnie Mouse            | wikidata         |              0 |         100 |          15 |            6 |  6.580530973451329 | 3.2427060869565207 |           0 |        0 |
+| A1   |         8023 | Pete                    | wikidata         |              0 |          91 |           5 |            4 |  6.476041666666667 | 2.4078802083333337 |           0 |        0 |
+| A1   |        22371 | Bugs Bunny              | wikidata         |              0 |          90 |           2 |            7 |  6.950549450549452 | 1.8407402173913037 |           0 |        0 |
+| A1   |         8983 | D'Artagnan              | wikidata         |              0 |          84 |          14 |           81 |  5.739583333333333 | 2.0285102040816336 |           0 |        0 |
+| A1   |        44235 | Napoleon                | wikidata         |              1 |          81 |          12 |           76 |  6.586904761904764 | 2.1764494623655914 |           0 |        0 |
+| A1   |        55570 | Winston Churchill       | wikidata         |              1 |          78 |          30 |           80 |   6.94903846153846 |  4.545211111111111 |           0 |        0 |
+| A1   |        27560 | Bluto                   | wikidata         |              0 |          73 |           1 |            4 |  6.495945945945949 | 0.9385729729729728 |           0 |        0 |
+| A1   |        56184 | Shaggy Rogers           | wikidata         |              0 |          70 |          17 |            8 |   6.48823529411765 |  4.270391954022989 |           0 |        0 |
+| A1   |        57136 | Velma Dinkley           | wikidata         |              0 |          68 |          12 |           14 |  6.455696202531647 |  4.455440000000001 |           0 |        0 |
+| A1   |         8674 | Robin Hood              | wikidata         |              0 |          68 |          18 |           78 |  6.102380952380953 | 4.5800848837209305 |           0 |        0 |
+| A1   |        50350 | Hopalong Cassidy        | wikidata         |              0 |          67 |           1 |            1 |  6.516176470588235 | 0.7858367647058824 |           0 |        0 |
+| A1   |        33680 | Santa Claus             | wikidata         |              0 |          67 |           7 |           42 |  5.888732394366196 |  6.587366216216216 |           0 |        0 |
+| A1   |        14729 | Martin Beck             | wikidata         |              0 |          67 |           2 |            9 |  6.075000000000001 | 1.2069536231884057 |           0 |        0 |
+| A1   |        55331 | Superman                | wikidata         |              0 |          66 |          29 |           40 |  6.822340425531914 | 13.468355789473682 |           0 |        0 |
+| A1   |        27055 | Lady Macbeth            | wikidata         |              0 |          66 |           4 |           64 |  6.437704918032788 |            1.99585 |           0 |        0 |
+| A1   |        22977 | Daphne Blake            | wikidata         |              0 |          66 |          13 |           11 |   6.51025641025641 |  4.096545569620254 |           0 |        0 |
+| A1   |        57337 | Porky Pig               | wikidata         |              0 |          65 |           6 |            5 | 6.3774647887323965 | 3.3772760563380277 |           0 |        0 |
+| A1   |        56696 | Scooby-Doo              | wikidata         |              0 |          64 |          14 |            5 |  6.449333333333334 |  4.313005128205128 |           0 |        0 |
+| A1   |        56098 | Elmer Fudd              | wikidata         |              0 |          62 |           1 |            6 |  7.109523809523809 |  2.381274603174603 |           0 |        0 |
+| A1   |        54674 | Elmo                    | wikidata         |              0 |          61 |           6 |            2 |  6.801538461538461 |  2.486586567164179 |           0 |        0 |
+| A1   |        47708 | Krazy Kat               | wikidata         |              0 |          59 |           0 |            1 |  6.040677966101695 | 0.4206711864406779 |           0 |        0 |
+| A1   |        16055 | Vladimir Lenin          | wikidata         |              1 |          59 |           7 |           35 |  6.246153846153847 | 2.0762318181818182 |           0 |        0 |
+| A1   |        21599 | Pontius Pilatus         | wikidata         |              1 |          58 |          11 |           60 | 6.4190476190476184 |  3.204289855072464 |           0 |        0 |
+| A1   |          409 | Durango Kid             | wikidata         |              0 |          58 |           0 |            1 |  6.170175438596492 | 0.7438620689655171 |           0 |        0 |
+| A1   |        56123 | Lois Lane               | wikidata         |              0 |          57 |          19 |           35 |  6.784000000000001 | 12.449490789473684 |           0 |        0 |
+| A1   |        57458 | Victoria                | wikidata         |              1 |          56 |          12 |           59 |  6.544776119402984 | 2.9967985294117647 |           0 |        0 |
++------+--------------+-------------------------+------------------+----------------+-------------+-------------+--------------+--------------------+--------------------+-------------+----------+
++------+--------------+------------------------+----------------+-------------+-------------+--------------+
+| PART | ID_CHARACTER | CHARACTER_NAME         | IS_REAL_PERSON | MOVIE_COUNT | SERIE_COUNT | PERSON_COUNT |
++------+--------------+------------------------+----------------+-------------+-------------+--------------+
+| A2   |        35479 | Adolf Hitler           |              1 |         135 |          24 |          113 |
+| A2   |        41996 | Sherlock Holmes        |              0 |         194 |          36 |           97 |
+| A2   |        34219 | Count Dracula          |              0 |         119 |          21 |           93 |
+| A2   |        22716 | Dr. Watson             |              0 |         166 |          28 |           85 |
+| A2   |         8983 | D'Artagnan             |              0 |          84 |          14 |           81 |
+| A2   |        55570 | Winston Churchill      |              1 |          78 |          30 |           80 |
+| A2   |         8674 | Robin Hood             |              0 |          68 |          18 |           78 |
+| A2   |        44235 | Napoleon               |              1 |          81 |          12 |           76 |
+| A2   |          940 | Julius Caesar          |              1 |          56 |          22 |           73 |
+| A2   |        27055 | Lady Macbeth           |              0 |          66 |           4 |           64 |
+| A2   |        41834 | King Arthur            |              0 |          51 |          18 |           60 |
+| A2   |        21599 | Pontius Pilatus        |              1 |          58 |          11 |           60 |
+| A2   |        57458 | Victoria               |              1 |          56 |          12 |           59 |
+| A2   |        42447 | Marie Antoinette       |              1 |          55 |          11 |           58 |
+| A2   |        54994 | Louis XIV of France    |              1 |          48 |           8 |           52 |
+| A2   |        47999 | Little John            |              0 |          44 |          13 |           52 |
+| A2   |        19642 | Anne of Austria        |              1 |          56 |          12 |           51 |
+| A2   |        53423 | Elizabeth I of England |              1 |          34 |          17 |           46 |
+| A2   |        49467 | Mary Magdalene         |              1 |          49 |          10 |           46 |
+| A2   |        54104 | Louis XIII of France   |              1 |          45 |           9 |           45 |
+| A2   |        37145 | Henry VIII of England  |              1 |          37 |          12 |           45 |
+| A2   |        22683 | Baba Yaga              |              0 |          47 |           5 |           44 |
+| A2   |        44221 | Mark Antony            |              1 |          32 |          17 |           42 |
+| A2   |        33680 | Santa Claus            |              0 |          67 |           7 |           42 |
+| A2   |        19218 | Long John Silver       |              0 |          37 |          11 |           42 |
++------+--------------+------------------------+----------------+-------------+-------------+--------------+
++------+--------------+-----------------------------------------+-------------+-------------+--------------+
+| PART | ID_CHARACTER | CHARACTER_NAME                          | MOVIE_COUNT | SERIE_COUNT | PERSON_COUNT |
++------+--------------+-----------------------------------------+-------------+-------------+--------------+
+| A3   |        35479 | Adolf Hitler                            |         135 |          24 |          113 |
+| A3   |        44235 | Napoleon                                |          81 |          12 |           76 |
+| A3   |        55570 | Winston Churchill                       |          78 |          30 |           80 |
+| A3   |        16055 | Vladimir Lenin                          |          59 |           7 |           35 |
+| A3   |        21599 | Pontius Pilatus                         |          58 |          11 |           60 |
+| A3   |        57458 | Victoria                                |          56 |          12 |           59 |
+| A3   |        56235 | Joseph Stalin                           |          56 |          12 |           30 |
+| A3   |        19642 | Anne of Austria                         |          56 |          12 |           51 |
+| A3   |          940 | Julius Caesar                           |          56 |          22 |           73 |
+| A3   |        42447 | Marie Antoinette                        |          55 |          11 |           58 |
+| A3   |        57952 | El Santo                                |          49 |           0 |            1 |
+| A3   |        49467 | Mary Magdalene                          |          49 |          10 |           46 |
+| A3   |        54994 | Louis XIV of France                     |          48 |           8 |           52 |
+| A3   |        54104 | Louis XIII of France                    |          45 |           9 |           45 |
+| A3   |        32790 | Jesus Christ                            |          45 |           9 |           40 |
+| A3   |        35200 | Mary                                    |          44 |           8 |           34 |
+| A3   |        33817 | Wong Fei-hung                           |          40 |           0 |           11 |
+| A3   |        54969 | Louis XVI of France                     |          37 |          10 |           38 |
+| A3   |        37145 | Henry VIII of England                   |          37 |          12 |           45 |
+| A3   |        38249 | Joseph Goebbels                         |          36 |           4 |           32 |
+| A3   |        53423 | Elizabeth I of England                  |          34 |          17 |           46 |
+| A3   |        33551 | George Villiers, 1st Duke of Buckingham |          34 |           7 |           37 |
+| A3   |        47167 | Mao Zedong                              |          33 |          17 |            8 |
+| A3   |        44221 | Mark Antony                             |          32 |          17 |           42 |
+| A3   |        40977 | Heinrich Himmler                        |          32 |           5 |           35 |
++------+--------------+-----------------------------------------+-------------+-------------+--------------+
++------+--------------+------------------------+-------------+-------------+--------------+
+| PART | ID_CHARACTER | CHARACTER_NAME         | MOVIE_COUNT | SERIE_COUNT | PERSON_COUNT |
++------+--------------+------------------------+-------------+-------------+--------------+
+| A4   |        41996 | Sherlock Holmes        |         194 |          36 |           97 |
+| A4   |        55570 | Winston Churchill      |          78 |          30 |           80 |
+| A4   |        55331 | Superman               |          66 |          29 |           40 |
+| A4   |        22716 | Dr. Watson             |         166 |          28 |           85 |
+| A4   |        28956 | Batman                 |         111 |          27 |           37 |
+| A4   |        35479 | Adolf Hitler           |         135 |          24 |          113 |
+| A4   |        24931 | Jay Leno               |          20 |          23 |            3 |
+| A4   |        22750 | Merlin                 |          29 |          22 |           37 |
+| A4   |          940 | Julius Caesar          |          56 |          22 |           73 |
+| A4   |        34219 | Count Dracula          |         119 |          21 |           93 |
+| A4   |        56123 | Lois Lane              |          57 |          19 |           35 |
+| A4   |        41834 | King Arthur            |          51 |          18 |           60 |
+| A4   |         8674 | Robin Hood             |          68 |          18 |           78 |
+| A4   |        56184 | Shaggy Rogers          |          70 |          17 |            8 |
+| A4   |        53423 | Elizabeth I of England |          34 |          17 |           46 |
++------+--------------+------------------------+-------------+-------------+--------------+
++------+-------+--------------+------------+---------------+--------------+-----------+
+| PART | LIVE  | REAL_PERSONS | BOTH_MEDIA | WITH_OVERVIEW | WITH_PROFILE | FROM_TMDB |
++------+-------+--------------+------------+---------------+--------------+-----------+
+| A5   | 66623 |        15275 |       9145 |         63295 |            0 |         0 |
++------+-------+--------------+------------+---------------+--------------+-----------+
++------+-------------+---------+--------+
+| PART | N_TOP       | CREDITS | LINKED |
++------+-------------+---------+--------+
+| B1   | 251 to 2000 |   16592 |   4728 |
+| B1   | top 250     |    2455 |   1722 |
++------+-------------+---------+--------+
++------+----------+---------------------------------------------------+------------+
+| PART | ID_MOVIE | MOVIE_TITLE                                       | CHARACTERS |
++------+----------+---------------------------------------------------+------------+
+| B2   |       11 | Star Wars                                         |         38 |
+| B2   |       78 | Blade Runner                                      |         11 |
+| B2   |      105 | Back to the Future                                |         11 |
+| B2   |      120 | The Lord of the Rings: The Fellowship of the Ring |         24 |
+| B2   |      155 | The Dark Knight                                   |         15 |
+| B2   |      238 | The Godfather                                     |         28 |
+| B2   |      289 | Casablanca                                        |          3 |
+| B2   |      423 | The Pianist                                       |          3 |
+| B2   |      550 | Fight Club                                        |          9 |
+| B2   |      671 | Harry Potter and the Philosopher's Stone          |         47 |
+| B2   |      680 | Pulp Fiction                                      |         21 |
+| B2   |      769 | GoodFellas                                        |          9 |
++------+----------+---------------------------------------------------+------------+
++------+---------------+--------------+-------------------------+-------------+-------------+------------+-----------+
+| PART | PERSON_NAME   | ID_CHARACTER | CHARACTER_NAME          | MOVIE_COUNT | SERIE_COUNT | FIRST_YEAR | LAST_YEAR |
++------+---------------+--------------+-------------------------+-------------+-------------+------------+-----------+
+| C1   | Harrison Ford |        44303 | Han Solo                |          10 |           0 |       1977 |      2019 |
+| C1   | Harrison Ford |        19409 | Indiana Jones           |           5 |           0 |       1981 |      2023 |
+| C1   | Harrison Ford |         2037 | Jack Ryan               |           4 |           0 |       1992 |      2010 |
+| C1   | Harrison Ford |        57447 | Rick Deckard            |           2 |           0 |       1982 |      2017 |
+| C1   | Johnny Depp   |        23695 | Captain Jack Sparrow    |           7 |           0 |       2003 |      2017 |
+| C1   | Johnny Depp   |        27308 | Hatter Tarrant Hightopp |           2 |           0 |       2010 |      2016 |
+| C1   | Johnny Depp   |        15342 | Gellert Grindelwald     |           2 |           0 |       2016 |      2018 |
+| C1   | Ian McKellen  |        22022 | Gandalf                 |           7 |           0 |       2001 |      2027 |
+| C1   | Ian McKellen  |        56033 | Magneto                 |           6 |           0 |       2000 |      2026 |
+| C1   | Ian McKellen  |        30793 | Lear                    |           2 |           0 |       2008 |      2018 |
+| C1   | Hugh Jackman  |        22636 | Wolverine               |          12 |           0 |       2000 |      2026 |
+| C1   | Hugh Jackman  |        24069 | Gabriel Van Helsing     |           2 |           0 |       2004 |      2004 |
++------+---------------+--------------+-------------------------+-------------+-------------+------------+-----------+
++------+-----------+----------------+------------------+-------------+
+| PART | ID_PERSON | PERSON_NAME    | KNOWN_CHARACTERS | MOVIE_ROLES |
++------+-----------+----------------+------------------+-------------+
+| C2   |         3 | Harrison Ford  |               12 |          74 |
+| C2   |        85 | Johnny Depp    |               29 |          79 |
+| C2   |       380 | Robert De Niro |               18 |         122 |
+| C2   |      1327 | Ian McKellen   |               17 |         103 |
+| C2   |      3894 | Christian Bale |               24 |          55 |
+| C2   |      6968 | Hugh Jackman   |               14 |          62 |
++------+-----------+----------------+------------------+-------------+
++------+--------------+----------------+
+| PART | ID_CHARACTER | CHARACTER_NAME |
++------+--------------+----------------+
+| C3   |        23599 | James Bond     |
++------+--------------+----------------+
++------+--------------+------------------+------------------+-------------+-------------+
+| PART | ID_CHARACTER | CHARACTER_NAME   | PERSON_NAME      | MOVIE_COUNT | SERIE_COUNT |
++------+--------------+------------------+------------------+-------------+-------------+
+| C4   |        51368 | Donald Duck      | Clarence Nash    |         192 |           0 |
+| C4   |        23512 | Popeye           | Jack Mercer      |         162 |           1 |
+| C4   |        27635 | Olive Oyl        | Mae Questel      |         135 |           1 |
+| C4   |         8003 | Mickey Mouse     | Walt Disney      |         121 |           0 |
+| C4   |         3055 | Pluto            | Pinto Colvig     |          77 |           0 |
+| C4   |         4013 | Goofy            | Pinto Colvig     |          77 |           0 |
+| C4   |        47220 | Betty Boop       | Mae Questel      |          74 |           0 |
+| C4   |        54247 | Woody Woodpecker | Grace Stafford   |          74 |           0 |
+| C4   |        27560 | Bluto            | Jackson Beck     |          68 |           1 |
+| C4   |        22371 | Bugs Bunny       | Mel Blanc        |          68 |           0 |
+| C4   |        50350 | Hopalong Cassidy | William Boyd     |          67 |           1 |
+| C4   |        54674 | Elmo             | Kevin Clash      |          61 |           4 |
+| C4   |        47474 | Joe McDoakes     | George O'Hanlon  |          56 |           0 |
+| C4   |        14729 | Martin Beck      | Peter Haber      |          55 |           1 |
+| C4   |          409 | Durango Kid      | Charles Starrett |          54 |           0 |
++------+--------------+------------------+------------------+-------------+-------------+
++------+-------------------+-----------------------+-------------+
+| PART | ID_T2S_COLLECTION | COLLECTION_NAME       | MOVIE_COUNT |
++------+-------------------+-----------------------+-------------+
+| D1   |                84 | James Bond Collection |          27 |
++------+-------------------+-----------------------+-------------+
++------+-----------------------+--------------+----------------------+-------+
+| PART | COLLECTION_NAME       | ID_CHARACTER | CHARACTER_NAME       | FILMS |
++------+-----------------------+--------------+----------------------+-------+
+| D2   | James Bond Collection |        23599 | James Bond           |    27 |
+| D2   | James Bond Collection |        27125 | M                    |    24 |
+| D2   | James Bond Collection |        30992 | Q                    |    23 |
+| D2   | James Bond Collection |        24354 | Miss Moneypenny      |    23 |
+| D2   | James Bond Collection |        22041 | Felix Leiter         |    12 |
+| D2   | James Bond Collection |         3735 | Ernst Stavro Blofeld |     9 |
+| D2   | James Bond Collection |        12414 | Blofeld's cat        |     8 |
+| D2   | James Bond Collection |        23676 | Bill Tanner          |     8 |
+| D2   | James Bond Collection |        57096 | Sir Frederick Gray   |     7 |
+| D2   | James Bond Collection |        49438 | General Gogol        |     6 |
++------+-----------------------+--------------+----------------------+-------+
++------+--------------+-----------------+-------------------+-------------+------------------+---------------+-------------+-------------+--------------+------------------------------------------------------------------------------------+
+| PART | ID_CHARACTER | CHARACTER_NAME  | CHARACTER_NAME_FR | ID_WIKIDATA | CHARACTER_SOURCE | IS_RESOLVABLE | MOVIE_COUNT | SERIE_COUNT | PERSON_COUNT | OVERVIEW                                                                           |
++------+--------------+-----------------+-------------------+-------------+------------------+---------------+-------------+-------------+--------------+------------------------------------------------------------------------------------+
+| E1   |        28956 | Batman          | Batman            | Q2695156    | wikidata         |             1 |         111 |          27 |           37 | fictional character in DC Comics                                                   |
+| E1   |         9188 | Batman          | Batman            | Q123262567  | wikidata         |             0 |           0 |           1 |            0 | fictional character from One Piece                                                 |
+| E1   |         8533 | Darth Vader     | Dark Vador        | Q12206942   | wikidata         |             1 |          21 |           6 |           11 | fictional character from the Star Wars media franchise                             |
+| E1   |        21527 | Hercule Poirot  | Hercule Poirot    | Q170534     | wikidata         |             1 |          26 |           6 |           18 | fictional Belgian detective by Agatha Christie                                     |
+| E1   |        23599 | James Bond      | James Bond        | Q2009573    | wikidata         |             1 |          37 |           2 |           16 | secret agent, invented by novellist Ian Fleming                                    |
+| E1   |        49317 | Joker           | Joker             | Q62603901   | wikidata         |             1 |           1 |           1 |            1 | fictional character in Persona 5                                                   |
+| E1   |        65034 | Joker           | Joker             | Q142887844  | wikidata         |             0 |           0 |           1 |            0 | fictional character from Black Butler                                              |
+| E1   |        55693 | Joker           | Joker             | Q80696022   | wikidata         |             1 |           0 |           1 |            1 | fictional character from the 2003–2009 Teenage Mutant Ninja Turtles animated tel   |
+| E1   |        44235 | Napoleon        | Napoléon Ier      | Q517        | wikidata         |             1 |          81 |          12 |           76 | French military leader, French Emperor 1804–1814 and again in 1815 (1769–1821)     |
+| E1   |         1646 | Napoleon        | Napoleon          | Q1063221    | wikidata         |             1 |           1 |           0 |            1 | fictional character and the main antagonist in George Orwell's Animal Farm         |
+| E1   |        29409 | Napoleon        | Napoleon          | Q27242163   | wikidata         |             0 |           1 |           0 |            1 | bloodhound from Disney's Aristocats                                                |
+| E1   |         3776 | Napoleon        | Napoléon          | Q110654411  | wikidata         |             0 |           0 |           1 |            1 | fictional character from One Piece                                                 |
+| E1   |        41996 | Sherlock Holmes | Sherlock Holmes   | Q4653       | wikidata         |             1 |         194 |          36 |           97 | fictional character (consulting detective) created by Sir Arthur Conan Doyle       |
+| E1   |        24859 | The Joker       | Joker             | Q217533     | wikidata         |             1 |          39 |          17 |           26 | fictional character throughout the DC Universe                                     |
+| E1   |        25371 | Zorro           | Zorro             | Q226822     | wikidata         |             1 |          21 |          14 |           27 | fictional character                                                                |
+| E1   |        39653 | Zorro           | Zorro             | Q42518965   | wikidata         |             0 |           1 |           0 |            0 | character from 2005 film 'Twitches'                                                |
++------+--------------+-----------------+-------------------+-------------+------------------+---------------+-------------+-------------+--------------+------------------------------------------------------------------------------------+
