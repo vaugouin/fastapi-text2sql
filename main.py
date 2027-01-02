@@ -12305,6 +12305,239 @@ async def get_character_by_name(name: str, ui_language: Optional[str] = "en", co
         conn.close()
 
 
+# Films and series shown for each version of a character: the best known ones, enough to tell
+# two versions of the same name apart.
+CHARACTER_VERSION_WORKS = 5
+
+# The works Wikidata ties to an item, by the three statements the character build of
+# tmdb-movie-preprocess reads, so that a version shows the works its WORK_COUNT counts: the
+# P453 "character role" qualifier of a cast statement (P161, or P725 for a voice), P674
+# "characters" on the work, and P1441 "present in work" on the character. Each branch starts
+# from the items asked about, whose index is selective: STRAIGHT_JOIN keeps the optimizer from
+# starting from the property, which a large part of the statement table carries.
+_CHARACTER_VERSION_WORKS_SQL = """
+    SELECT STRAIGHT_JOIN qiv.ID_ITEM AS ID_VERSION, st.ID_WIKIDATA AS ID_WORK
+    FROM T_WC_WIKIDATA_QUALIFIER_ITEM_VALUE qiv
+    JOIN T_WC_WIKIDATA_STATEMENT_QUALIFIER sq ON sq.ID_STATEMENT_QUALIFIER = qiv.ID_STATEMENT_QUALIFIER
+    JOIN T_WC_WIKIDATA_STATEMENT st ON st.ID_STATEMENT = sq.ID_STATEMENT
+    WHERE qiv.ID_ITEM IN ({marks}) AND sq.ID_QUALIFIER_PROPERTY = 'P453' AND COALESCE(sq.DELETED, 0) = 0
+      AND st.ID_PROPERTY IN ('P161', 'P725') AND {live}
+    UNION
+    SELECT STRAIGHT_JOIN iv.ID_ITEM, st.ID_WIKIDATA
+    FROM T_WC_WIKIDATA_ITEM_VALUE iv
+    JOIN T_WC_WIKIDATA_STATEMENT st ON st.ID_STATEMENT = iv.ID_STATEMENT
+    WHERE iv.ID_ITEM IN ({marks}) AND st.ID_PROPERTY = 'P674' AND {live}
+    UNION
+    SELECT STRAIGHT_JOIN st.ID_WIKIDATA, iv.ID_ITEM
+    FROM T_WC_WIKIDATA_STATEMENT st
+    JOIN T_WC_WIKIDATA_ITEM_VALUE iv ON iv.ID_STATEMENT = st.ID_STATEMENT
+    WHERE st.ID_WIKIDATA IN ({marks}) AND st.ID_PROPERTY = 'P1441' AND {live}
+"""
+_WIKIDATA_LIVE_STATEMENT = "(st.`RANK` IS NULL OR st.`RANK` <> 'deprecated') AND COALESCE(st.DELETED, 0) = 0"
+
+
+def _rows_or_empty_if_missing(cursor, sql, params):
+    """Rows of a query, or [] when a table it reads does not exist (MariaDB error 1146).
+
+    The public demo holds neither the version table nor the Wikidata statements: the sheet of a
+    character stands there without its versions. Any other error is raised.
+    """
+    try:
+        cursor.execute(sql, params)
+        return list(cursor.fetchall())
+    except Exception as exc:
+        if not vision_cache._is_missing_table_error(exc):
+            raise
+        return []
+
+
+def _fetch_character_versions(cursor, id_character: int) -> list:
+    """The Wikidata items folded into a character, each with its best-known works.
+
+    Empty for a character with a single item, which is not a version of anything. Several
+    versions often share one name ("Batman" ten times): movies and series are what tells them
+    apart. Each version carries ID_WIKIDATA, ITEM_NAME, IS_MAIN, WORK_COUNT (every work Wikidata
+    ties to it) and movies / series, at most CHARACTER_VERSION_WORKS of each, most popular
+    first. The main item comes first, then the versions with the most works.
+    """
+    versions = _rows_or_empty_if_missing(cursor, """
+        SELECT ID_WIKIDATA, ITEM_NAME, IS_MAIN, WORK_COUNT
+        FROM T_WC_T2S_CHARACTER_ITEM
+        WHERE ID_CHARACTER = %s AND COALESCE(DELETED, 0) = 0
+        ORDER BY IS_MAIN DESC, WORK_COUNT DESC, ID_WIKIDATA ASC
+    """, (id_character,))
+    if len(versions) < 2:
+        return []
+    by_item = {}
+    for version in versions:
+        version["movies"], version["series"] = [], []
+        by_item[version["ID_WIKIDATA"]] = version
+    marks = ", ".join(["%s"] * len(by_item))
+    ties = _rows_or_empty_if_missing(
+        cursor, _CHARACTER_VERSION_WORKS_SQL.format(marks=marks, live=_WIKIDATA_LIVE_STATEMENT), (*by_item,) * 3)
+    items_of = {}
+    for tie in ties:
+        items_of.setdefault(tie["ID_WORK"], set()).add(tie["ID_VERSION"])
+    if not items_of:
+        return versions
+    work_ids = list(items_of)
+    for name, columns, table, id_col in (
+            ("movies", "ID_MOVIE, MOVIE_TITLE, MOVIE_TITLE_FR, DAT_RELEASE, POSTER_PATH", "T_WC_T2S_MOVIE", "ID_MOVIE"),
+            ("series", "ID_SERIE, SERIE_TITLE, SERIE_TITLE_FR, DAT_FIRST_AIR, DAT_LAST_AIR, POSTER_PATH", "T_WC_T2S_SERIE", "ID_SERIE")):
+        # Most popular first, so the first CHARACTER_VERSION_WORKS of a version are its best known.
+        cursor.execute(f"""
+            SELECT ID_WIKIDATA AS _WORK_QID, {columns}
+            FROM {table}
+            WHERE ID_WIKIDATA IN ({", ".join(["%s"] * len(work_ids))}) AND COALESCE(DELETED, 0) = 0
+            ORDER BY POPULARITY DESC, {id_col} ASC
+        """, work_ids)
+        for row in cursor.fetchall():
+            for item in items_of[row.pop("_WORK_QID")]:
+                works = by_item[item][name]
+                if len(works) < CHARACTER_VERSION_WORKS:
+                    works.append(dict(row))
+    return versions
+
+
+def _attach_character_performers(cursor, rows, id_character: int, work_col: str) -> None:
+    """Add to each work row of a character who plays it there, as ``performers``.
+
+    One query for the rows of the page. Each performer is {ID_PERSON, PERSON_NAME,
+    CAST_CHARACTER (the credit as written, or None), IS_VOICE}, in credit order then by
+    popularity. Empty when Wikidata names the character in the work and no actor is known
+    (the link then holds ID_PERSON = 0).
+    """
+    if not rows:
+        return
+    table = "T_WC_T2S_SERIE_CHARACTER" if work_col == "ID_SERIE" else "T_WC_T2S_MOVIE_CHARACTER"
+    by_id = {}
+    for row in rows:
+        row["performers"] = []
+        by_id[row[work_col]] = row["performers"]
+    cursor.execute(f"""
+        SELECT l.{work_col} AS ID_WORK, p.ID_PERSON, p.PERSON_NAME, l.CAST_CHARACTER, l.IS_VOICE
+        FROM {table} l
+        JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = l.ID_PERSON
+        WHERE l.ID_CHARACTER = %s AND COALESCE(l.DELETED, 0) = 0 AND l.{work_col} IN ({", ".join(["%s"] * len(by_id))})
+        ORDER BY l.{work_col}, l.DISPLAY_ORDER IS NULL, l.DISPLAY_ORDER, p.POPULARITY DESC, p.ID_PERSON
+    """, (id_character, *by_id))
+    for performer in cursor.fetchall():
+        by_id[performer.pop("ID_WORK")].append(performer)
+
+
+# Declared after /characters/by-name: routes are tried in order, and an id route placed first
+# would read "by-name" as an id and answer 422.
+@app.get("/characters/{id}", summary="Character full detail", response_class=RoundedJSONResponse)
+async def get_character(id: int, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: Optional[str] = "text", row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
+    """Return all fields for a character (James Bond, the Tramp, Napoleon as a role) plus the
+    movies and series it appears in and the persons who play it. The id is ID_CHARACTER.
+
+    The lists follow the links of the character entity, whatever each credit writes ("Bruce
+    Wayne / Batman" is Batman), and leave out the namesakes: /characters/by-name, which compares
+    the credited text, is the route for a name that is not an entity.
+
+    The character itself carries CHARACTER_NAME and OVERVIEW (localized to ui_language, English
+    fallback), ID_WIKIDATA, CHARACTER_SOURCE ('wikidata', or 'tmdb' for a name TMDb repeats
+    inside one collection), IS_REAL_PERSON (1 for a real person portrayed), MOVIE_COUNT,
+    SERIE_COUNT, PERSON_COUNT, ITEM_COUNT, PROFILE_PATH, WIKIPEDIA_IMAGE_PATH and
+    WIKIPEDIA_MAIN_IMAGE_URL.
+
+    character_collection is the collection a 'tmdb' character belongs to: { ID_T2S_COLLECTION,
+    COLLECTION_NAME, POSTER_PATH }, null for any other. portrayed_person is the real person
+    portrayed, when the database holds them: { ID_PERSON, PERSON_NAME, PROFILE_PATH }, else null.
+
+    versions lists the Wikidata items folded into the character when there are several, main
+    item first: ID_WIKIDATA, ITEM_NAME, IS_MAIN, WORK_COUNT, and movies / series, the five best
+    known of each, which tell apart versions that share one name. [] for a single item. On a
+    server without the Wikidata statements, versions is [] or its movies / series are empty.
+
+    movies and series are ordered most popular first; each row carries performers, a list of
+    { ID_PERSON, PERSON_NAME, CAST_CHARACTER, IS_VOICE } (empty when no actor is known).
+    persons are ordered by the number of works in which they play the character, then by
+    popularity; each carries MOVIE_COUNT and SERIE_COUNT (works as this character), FIRST_YEAR,
+    LAST_YEAR and IS_VOICE_ONLY. row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES to
+    each movie and series row. Valid collection values: movies, series, persons, and the six
+    mention lists (mentions_persons, mentioned_in_movies, ...).
+
+    wikipedia_images, wikipedia_content, wikipedia_page, wikipedia_format, the mention lists and
+    data_freshness behave as on /sourceworks/{id}, keyed off the character's ID_WIKIDATA. A
+    character dropped by the nightly build answers 404."""
+    ui_language = normalize_ui_language(ui_language)
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            # A character that left the perimeter stays as a DELETED row, so that its id is
+            # never handed to another one.
+            cursor.execute("SELECT * FROM T_WC_T2S_CHARACTER WHERE ID_CHARACTER = %s AND COALESCE(DELETED, 0) = 0", (id,))
+            character = cursor.fetchone()
+        if not character:
+            raise HTTPException(status_code=404, detail=f"Character {id} not found")
+        # A link table holds one row per actor: a work is taken once, its actors come after.
+        pcollections = {
+            "movies": ("""
+                SELECT m.ID_MOVIE, m.MOVIE_TITLE, m.MOVIE_TITLE_FR, m.DAT_RELEASE, m.ID_IMDB, m.IMDB_RATING, m.IMDB_VOTES, m.IMDB_RATING_WEIGHTED, m.POSTER_PATH,
+                       COUNT(*) OVER() AS _TOTAL_COUNT
+                FROM (SELECT DISTINCT ID_MOVIE FROM T_WC_T2S_MOVIE_CHARACTER WHERE ID_CHARACTER = %s AND COALESCE(DELETED, 0) = 0) l
+                JOIN T_WC_T2S_MOVIE m ON m.ID_MOVIE = l.ID_MOVIE AND COALESCE(m.DELETED, 0) = 0
+                ORDER BY m.POPULARITY DESC, m.ID_MOVIE ASC
+            """, (id,), "movie"),
+            "series": ("""
+                SELECT s.ID_SERIE, s.SERIE_TITLE, s.SERIE_TITLE_FR, s.DAT_FIRST_AIR, s.DAT_LAST_AIR, s.ID_IMDB, s.IMDB_RATING, s.IMDB_VOTES, s.IMDB_RATING_WEIGHTED, s.POSTER_PATH,
+                       COUNT(*) OVER() AS _TOTAL_COUNT
+                FROM (SELECT DISTINCT ID_SERIE FROM T_WC_T2S_SERIE_CHARACTER WHERE ID_CHARACTER = %s AND COALESCE(DELETED, 0) = 0) l
+                JOIN T_WC_T2S_SERIE s ON s.ID_SERIE = l.ID_SERIE AND COALESCE(s.DELETED, 0) = 0
+                ORDER BY s.POPULARITY DESC, s.ID_SERIE ASC
+            """, (id,), "serie"),
+            "persons": ("""
+                SELECT p.ID_PERSON, p.PERSON_NAME, p.ID_IMDB, LEFT(p.BIOGRAPHY, 201) AS BIOGRAPHY, p.BIRTHDAY, p.DEATHDAY, p.POPULARITY, p.PROFILE_PATH,
+                       pc.MOVIE_COUNT, pc.SERIE_COUNT, pc.FIRST_YEAR, pc.LAST_YEAR, pc.IS_VOICE_ONLY, COUNT(*) OVER() AS _TOTAL_COUNT
+                FROM T_WC_T2S_PERSON_CHARACTER pc
+                JOIN T_WC_T2S_PERSON p ON p.ID_PERSON = pc.ID_PERSON AND COALESCE(p.DELETED, 0) = 0
+                WHERE pc.ID_CHARACTER = %s AND COALESCE(pc.DELETED, 0) = 0
+                ORDER BY (pc.MOVIE_COUNT + pc.SERIE_COUNT) DESC, p.POPULARITY DESC, p.ID_PERSON ASC
+            """, (id,), "person"),
+        }
+        with conn.cursor() as cursor:
+            data, pagination, kinds = _run_collections(cursor, {**pcollections, **_wikipedia_mention_collections(character.get("ID_WIKIDATA"), ui_language)}, collection, page, rows_per_page)
+            _attach_card_fields(cursor, data, kinds, row_detail)
+            _attach_character_performers(cursor, data.get("movies"), id, "ID_MOVIE")
+            _attach_character_performers(cursor, data.get("series"), id, "ID_SERIE")
+            if collection is None:
+                character_collection = portrayed_person = None
+                if character.get("ID_T2S_COLLECTION"):
+                    cursor.execute("""
+                        SELECT ID_T2S_COLLECTION, COLLECTION_NAME, COLLECTION_NAME_FR, POSTER_PATH
+                        FROM T_WC_T2S_COLLECTION WHERE ID_T2S_COLLECTION = %s AND COALESCE(DELETED, 0) = 0
+                    """, (character["ID_T2S_COLLECTION"],))
+                    character_collection = cursor.fetchone()
+                if character.get("ID_PERSON"):
+                    cursor.execute("""
+                        SELECT ID_PERSON, PERSON_NAME, PROFILE_PATH
+                        FROM T_WC_T2S_PERSON WHERE ID_PERSON = %s AND COALESCE(DELETED, 0) = 0
+                    """, (character["ID_PERSON"],))
+                    portrayed_person = cursor.fetchone()
+                versions = _fetch_character_versions(cursor, id)
+                wikipedia_images = _fetch_wikipedia_images(cursor, character.get("ID_WIKIDATA"), ui_language)
+                wikipedia_content = _fetch_wikipedia_content(cursor, character.get("ID_WIKIDATA"), ui_language, wikipedia_format)
+                wikipedia_page = _fetch_wikipedia_page(cursor, character.get("ID_WIKIDATA"), ui_language)
+                data_freshness = _build_data_freshness(cursor, character, RECORD_SOURCE_WIKIDATA, ui_language)
+        if collection is not None:
+            return _targeted_collection_response(conn, {"id": id}, collection, data, pagination, kinds, ui_language)
+        result = {**character, "character_collection": character_collection, "portrayed_person": portrayed_person, "versions": versions, "movies": data["movies"], "series": data["series"], "persons": data["persons"], "wikipedia_images": wikipedia_images, "wikipedia_content": wikipedia_content, "pagination": pagination, "data_freshness": data_freshness}
+        _attach_wikipedia_page(result, wikipedia_page)
+        _attach_wikipedia_mentions(result, data)
+        logs.log_usage("characters", {"id": id, "response": result}, strapiversion)
+        image_groups = _localized_image_groups(data, kinds)
+        for version in versions:
+            image_groups.setdefault("movie", []).append(version["movies"])
+            image_groups.setdefault("serie", []).append(version["series"])
+        apply_localized_related_images(conn, image_groups, ui_language)
+        localize_response(result, ui_language)
+        return _strip_tmdb_rating(result)
+    finally:
+        conn.close()
+
+
 def _wikidata_statements_response(qid: str, ui_language: str, excluded: list) -> dict:
     """Open a connection, read the Wikidata block of one entity, close the connection."""
     conn = get_db_connection()
@@ -14340,6 +14573,37 @@ async def _mcp_get_group(id: int, ui_language: str = "en", collection: Optional[
     absent, not null, when the entity has no Wikipedia page. Quoting wikipedia_content
     requires CC BY-SA attribution pointing at this url. Pass wikipedia_format="md" to get wikipedia_content as Markdown (tables, lists, links as Wikipedia URLs) with each section's footnotes in a references list; the default is plain text. mentions_persons / mentions_movies / mentions_series list the persons, movies and series the entity's Wikipedia article links to, and mentioned_in_persons / mentioned_in_movies / mentioned_in_series those whose article links to it."""
     return await _mcp_get(f"/groups/{id}", ui_language, collection, page, rows_per_page, wikipedia_format=wikipedia_format)
+
+
+@mcp.tool(name="get_character")
+async def _mcp_get_character(id: int, ui_language: str = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, wikipedia_format: str = "text") -> str:
+    """Get all fields for a character (James Bond, the Tramp, Sherlock Holmes, a real person as
+    a role) plus embedded relations: movies and series it appears in (most popular first, each
+    with performers: ID_PERSON, PERSON_NAME, CAST_CHARACTER, IS_VOICE) and persons who play it
+    (the most works as this character first, each with MOVIE_COUNT, SERIE_COUNT, FIRST_YEAR,
+    LAST_YEAR, IS_VOICE_ONLY). Roles are gathered under one character whatever each credit
+    writes, and namesakes are left out. id = ID_CHARACTER, found with sql_search in
+    T_WC_T2S_MOVIE_CHARACTER, T_WC_T2S_SERIE_CHARACTER or T_WC_T2S_PERSON_CHARACTER.
+
+    Also returns character_collection (the collection of a character proper to one series of
+    films, else null), portrayed_person (the real person portrayed, else null) and versions: the
+    Wikidata items folded into the character when there are several, each with ITEM_NAME,
+    IS_MAIN, WORK_COUNT and its five best-known movies and series. Versions often share one
+    name: tell them apart by their works.
+
+    Embedded related lists (movies, series, persons) are paginated: by default each is capped
+    to its first 50 rows and a top-level `pagination` block reports each list's total. To
+    fetch more of one list, set `collection` to 'movies', 'series' or 'persons' with `page` /
+    `rows_per_page`; the response then contains just that list's requested page.
+
+    wikipedia_images, wikipedia_content, wikipedia_page (the source article, absent when there
+    is none; quoting the content requires CC BY-SA attribution pointing at its url) and
+    data_freshness (how old the data is; it is never live) are keyed off ID_WIKIDATA. Pass
+    wikipedia_format="md" to get wikipedia_content as Markdown with each section's footnotes;
+    the default is plain text. mentions_persons / mentions_movies / mentions_series list what
+    the Wikipedia article links to, and mentioned_in_persons / mentioned_in_movies /
+    mentioned_in_series what links to it."""
+    return await _mcp_get(f"/characters/{id}", ui_language, collection, page, rows_per_page, wikipedia_format=wikipedia_format)
 
 
 @mcp.tool(name="get_death")

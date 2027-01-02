@@ -823,6 +823,7 @@ Pagination covers only the related-entity lists. Image arrays (`posters`, `backd
 | `GET` | `/nominations/{id}` | `ID_NOMINATION` | `T_WC_T2S_NOMINATION` | Award nomination detail |
 | `GET` | `/locations/{id}` | `ID_LOCATION` | `T_WC_T2S_LOCATION` | Location detail |
 | `GET` | `/sourceworks/{id}` | `ID_SOURCE_WORK` | `T_WC_T2S_SOURCE_WORK` | Source work detail (what movies and series are based on) |
+| `GET` | `/characters/{id}` | `ID_CHARACTER` | `T_WC_T2S_CHARACTER` | Character detail: the works it appears in, who plays it, its versions |
 
 ##### `GET /movies/{id}`
 
@@ -1089,6 +1090,21 @@ Base fields include `ID_SOURCE_WORK`, `ID_WIKIDATA`, `SOURCE_WORK_NAME` (localiz
 | `wikipedia_images`, `wikipedia_content`, `wikipedia_page`, `data_freshness` | Same as `/locations/{id}`, keyed off the source's `ID_WIKIDATA`, `record_source = 'wikidata'`. Until the Wikipedia crawl covers source works (WIKIPEDIA-CRAWLER-023) the two arrays are `[]` and `wikipedia_page` is absent: no article yet, not an error |
 
 `movies` and `series` are paginated (`collection` = `movies` / `series`, with `page` and `rows_per_page`), and their `POSTER_PATH` is localized like every other nested movie/serie row. Link rows and adapted works are filtered on `DELETED`. MCP: `get_source_work`.
+
+##### `GET /characters/{id}`
+
+Returns all `T_WC_T2S_CHARACTER` fields for the character `ID_CHARACTER` (FASTAPI-TEXT2SQL-468): James Bond, the Tramp, a real person as a role. Its lists follow the links of the character entity, whatever each credit writes ("Bruce Wayne / Batman" is Batman), and leave the namesakes out. `GET /characters/by-name?name=` compares the credited text instead, and remains the route for a name that is not an entity. A character dropped by the nightly build answers `404`.
+
+| Field | Shape |
+|---|---|
+| `movies`, `series` | The usual movie / series rows, most popular first, each with `performers`: `{ ID_PERSON, PERSON_NAME, CAST_CHARACTER, IS_VOICE }` (empty when no actor is known). `row_detail=card` adds `ORIGINAL_TITLE`, `OVERVIEW`, `GENRES` |
+| `persons` | The person rows, plus `MOVIE_COUNT`, `SERIE_COUNT` (works as this character), `FIRST_YEAR`, `LAST_YEAR`, `IS_VOICE_ONLY`; the most works first, then popularity |
+| `character_collection` | `{ ID_T2S_COLLECTION, COLLECTION_NAME, POSTER_PATH }` for a character proper to one collection (`CHARACTER_SOURCE = 'tmdb'`), else `null` |
+| `portrayed_person` | `{ ID_PERSON, PERSON_NAME, PROFILE_PATH }` when the character is a real person the database holds, else `null` |
+| `versions` | The Wikidata items folded into the character when there are several, main item first: `{ ID_WIKIDATA, ITEM_NAME, IS_MAIN, WORK_COUNT, movies, series }`, with the five best-known movies and series of each, since versions often share one name. Read from `T_WC_T2S_CHARACTER_ITEM` and the Wikidata statements; on a server without these tables, `[]` or versions without works |
+| `wikipedia_images`, `wikipedia_content`, `wikipedia_page`, the mention lists, `data_freshness` | Same as `/sourceworks/{id}`, keyed off the character's `ID_WIKIDATA` |
+
+`movies`, `series` and `persons` are paginated. MCP: `get_character`. Check: `uv run --no-project checks/test-character-endpoint.py`.
 
 #### 4. Sample Questions
 

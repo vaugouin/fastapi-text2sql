@@ -420,6 +420,7 @@ Each entity endpoint returns all properties for a given entity ID, including emb
 | `GET /networks/{id}` | Network fields + associated TV series |
 | `GET /locations/{id}` | Location fields + movies and series, each tagged with LOCATION_ROLE ('narrative' / 'filming') |
 | `GET /sourceworks/{id}` | Source work fields (what movies and series are based on) + `source_entity` (the T2S movie / series the source is, or null) + adapted movies and series, oldest first. MCP tool `get_source_work` |
+| `GET /characters/{id}` | Character fields + movies and series (each with its performers), persons who play it, `versions` (the Wikidata items folded into it, with their best-known works), `character_collection`, `portrayed_person`. MCP tool `get_character` |
 
 The guiding principle: **one tool call should answer one user intent**. If Claude needs two tool calls to answer a simple question, the entity design is too granular.
 

@@ -125,10 +125,10 @@ ns["_attach_wikipedia_mentions"](result, {"mentions_persons": [{"ID_PERSON": 1}]
 check("attach fills the six keys", sorted(result), sorted(ns["WIKIPEDIA_MENTION_COLLECTIONS"]))
 check("attach keeps rows", result["mentions_persons"], [{"ID_PERSON": 1}])
 
-# -- wiring of the 16 endpoints and MCP tools
+# -- wiring of the 17 endpoints and MCP tools
 ENDPOINTS = ["get_movie", "get_series", "get_season", "get_episode", "get_person", "get_collection", "get_topic",
              "get_list", "get_movement", "get_technical", "get_group", "get_death", "get_award", "get_nomination",
-             "get_location", "get_source_work"]
+             "get_location", "get_source_work", "get_character"]
 funcs = {n.name: n for n in TREE.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
 for name in ENDPOINTS:
     body = ast.get_source_segment(SRC, funcs[name])
