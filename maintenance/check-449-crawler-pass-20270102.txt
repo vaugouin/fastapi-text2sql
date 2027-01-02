@@ -1,0 +1,53 @@
+-- check-449-crawler-pass.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-02 17:34:50 +0100
+--
++---------------------------------------------------+--------------------------------------------------------------------------------------------------------------------------+---------------------+
+| VAR_NAME                                          | value                                                                                                                    | TIM_UPDATED         |
++---------------------------------------------------+--------------------------------------------------------------------------------------------------------------------------+---------------------+
+| strtmdbcrawlercurrentprocess                      | 53: Processing serie changes from the TMDb API                                                                           | 2027-01-02 13:53:43 |
+| strtmdbcrawlerenddatetime                         | 2027-01-02 04:40:34                                                                                                      | 2027-01-02 04:40:34 |
+| strtmdbcrawlerprocess22refreshingmoviescount      | 5000                                                                                                                     | 2027-01-02 01:07:06 |
+| strtmdbcrawlerprocess24refreshingpersonscount     | 5000                                                                                                                     | 2027-01-02 04:40:32 |
+| strtmdbcrawlerprocess25refreshingcollectionscount | 54                                                                                                                       | 2027-01-02 05:15:45 |
+| strtmdbcrawlerprocess26refreshingcompaniescount   | 5000                                                                                                                     | 2027-01-02 05:39:44 |
+| strtmdbcrawlerprocess27refreshingnetworkscount    | 23                                                                                                                       | 2027-01-02 05:39:51 |
+| strtmdbcrawlerprocess28refreshingseriescount      | 724                                                                                                                      | 2027-01-02 04:10:08 |
+| strtmdbcrawlerprocessesexecuted                   | 41, 42, 43, 44, 45, 46, 47, 17, 18, 19, 12, 1, 2, 3, 4, 13, 14, 15, 16, 23, 29, 30, 31, 32, 33, 25, 26, 27, 51, 52, 53,  | 2027-01-02 13:53:43 |
+| strtmdbcrawlerresumeattempts                      | 0                                                                                                                        | 2027-01-02 13:53:43 |
+| strtmdbcrawlerresumeid                            |                                                                                                                          | 2027-01-02 13:53:43 |
+| strtmdbcrawlerresumeimportdateprev                | 2026-12-31                                                                                                               | 2027-01-02 04:45:09 |
+| strtmdbcrawlerresumeprocess                       | 53                                                                                                                       | 2027-01-02 13:53:43 |
+| strtmdbcrawlerstartdatetime                       | 2027-01-02 04:45:09                                                                                                      | 2027-01-02 04:45:09 |
+| strtmdbcrawlertmdbidcollectionenddate             | 2027-01-02 04:46:32                                                                                                      | 2027-01-02 04:46:32 |
+| strtmdbcrawlertmdbidcollectionstartdate           | 2027-01-02 04:46:32                                                                                                      | 2027-01-02 04:46:32 |
+| strtmdbcrawlertmdbidkeywordenddate                | 2027-01-02 04:46:35                                                                                                      | 2027-01-02 04:46:35 |
+| strtmdbcrawlertmdbidkeywordstartdate              | 2027-01-02 04:46:34                                                                                                      | 2027-01-02 04:46:34 |
+| strtmdbcrawlertmdbidmovieenddate                  | 2027-01-02 04:45:28                                                                                                      | 2027-01-02 04:45:28 |
+| strtmdbcrawlertmdbidmoviestartdate                | 2027-01-02 04:45:13                                                                                                      | 2027-01-02 04:45:13 |
+| strtmdbcrawlertmdbidpersonenddate                 | 2027-01-02 04:46:32                                                                                                      | 2027-01-02 04:46:32 |
+| strtmdbcrawlertmdbidpersonstartdate               | 2027-01-02 04:45:28                                                                                                      | 2027-01-02 04:45:28 |
+| strtmdbcrawlertmdbidproduction_companyenddate     | 2027-01-02 04:46:36                                                                                                      | 2027-01-02 04:46:36 |
+| strtmdbcrawlertmdbidproduction_companystartdate   | 2027-01-02 04:46:35                                                                                                      | 2027-01-02 04:46:35 |
+| strtmdbcrawlertmdbidtv_networkenddate             | 2027-01-02 04:46:35                                                                                                      | 2027-01-02 04:46:35 |
+| strtmdbcrawlertmdbidtv_networkstartdate           | 2027-01-02 04:46:35                                                                                                      | 2027-01-02 04:46:35 |
+| strtmdbcrawlertmdbidtv_seriesenddate              | 2027-01-02 04:46:34                                                                                                      | 2027-01-02 04:46:34 |
+| strtmdbcrawlertmdbidtv_seriesstartdate            | 2027-01-02 04:46:32                                                                                                      | 2027-01-02 04:46:32 |
+| strtmdbcrawlertotalruntime                        | RUNNING                                                                                                                  | 2027-01-02 04:45:09 |
+| strtmdbcrawlertotalruntimeprevious                | 16 hours, 55 minutes, 25 seconds                                                                                         | 2027-01-02 04:45:09 |
+| strtmdbcrawlertotalruntimeseconds                 | 60925                                                                                                                    | 2027-01-02 04:40:34 |
++---------------------------------------------------+--------------------------------------------------------------------------------------------------------------------------+---------------------+
++--------+-----------+-----------+
+| movies | max_votes | min_votes |
++--------+-----------+-----------+
+|  17603 |    239161 |      1000 |
++--------+-----------+-----------+
++--------+-----------+-----------+
+| series | max_votes | min_votes |
++--------+-----------+-----------+
+|   5118 |    205362 |      1000 |
++--------+-----------+-----------+
++----------+----------+
+| s_movies | s_series |
++----------+----------+
+| 0.313399 | 0.072423 |
++----------+----------+
