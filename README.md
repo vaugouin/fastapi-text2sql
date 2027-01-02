@@ -833,6 +833,7 @@ Returns all `T_WC_T2S_MOVIE` fields for the TMDb movie ID `ID_MOVIE`, plus the e
 | `genres` | Array of `ID_GENRE` integers |
 | `companies` | Array of `{ ID_COMPANY, COMPANY_NAME, LOGO_PATH, IMDB_RATING_WEIGHTED, POPULARITY }`, ordered by `ID_COMPANY` |
 | `production_countries` | Array of `COUNTRY_CODE` strings |
+| `origin_countries` | Array of `COUNTRY_CODE` strings, the work's own country (TMDb `origin_country`), without the countries that only co-financed it; `[]` when not known yet. With `page_details=1`, `origin_country_names` gives the names |
 | `spoken_languages` | Array of `SPOKEN_LANGUAGE` strings |
 | `topics` | Array of `{ ID_TOPIC, TOPIC_NAME, TOPIC_TYPE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, IMDB_RATING_WEIGHTED, POPULARITY }`, ordered by `DISPLAY_ORDER` |
 | `lists` | Array of `{ ID_T2S_LIST, LIST_NAME, LIST_TYPE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, IMDB_RATING_WEIGHTED, POPULARITY }`, ordered by `DISPLAY_ORDER` |
@@ -866,6 +867,7 @@ Returns all `T_WC_T2S_SERIE` fields for the TMDb series ID `ID_SERIE`, plus the 
 | `companies` | Array of `{ ID_COMPANY, COMPANY_NAME, LOGO_PATH, IMDB_RATING_WEIGHTED, POPULARITY }`, ordered by `ID_COMPANY` |
 | `networks` | Array of `{ ID_NETWORK, NETWORK_NAME, LOGO_PATH }`, ordered by `ID_NETWORK` |
 | `production_countries` | Array of `COUNTRY_CODE` strings |
+| `origin_countries` | Array of `COUNTRY_CODE` strings, the work's own country (TMDb `origin_country`), without the countries that only co-financed it; `[]` when not known yet. With `page_details=1`, `origin_country_names` gives the names |
 | `spoken_languages` | Array of `SPOKEN_LANGUAGE` strings |
 | `topics` | Array of `{ ID_TOPIC, TOPIC_NAME, TOPIC_TYPE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, IMDB_RATING_WEIGHTED, POPULARITY }`, ordered by `DISPLAY_ORDER` |
 | `lists` | Array of `{ ID_T2S_LIST, LIST_NAME, LIST_TYPE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, IMDB_RATING_WEIGHTED, POPULARITY }`, ordered by `DISPLAY_ORDER` |

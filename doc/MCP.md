@@ -534,6 +534,7 @@ The response from `POST /search/text2sql` contains the full pipeline trace along
     { "ID_COMPANY": 174, "COMPANY_NAME": "Warner Bros. Pictures" }
   ],
   "production_countries": ["US", "GB"],
+  "origin_countries": ["US"],
   "spoken_languages": ["en", "ja", "fr"],
   "topics": [],
   "collections": [],

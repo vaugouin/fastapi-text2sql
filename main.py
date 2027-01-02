@@ -2527,6 +2527,25 @@ def _page_rows(cursor, sql, params=()):
         raise
 
 
+# The work's own country (TMDb origin_country, processes 85 and 86 of tmdb-movie-preprocess).
+# Not the production countries, which also hold every country that co-financed the work: France
+# is a production country of A Separation, whose origin is Iran.
+_ORIGIN_COUNTRY_TABLES = {
+    "movie": ("ID_MOVIE", "T_WC_T2S_MOVIE_ORIGIN_COUNTRY"),
+    "serie": ("ID_SERIE", "T_WC_T2S_SERIE_ORIGIN_COUNTRY"),
+}
+
+
+def _origin_countries(cursor, kind, item_id):
+    """Codes of the work's own country or countries, in TMDb order. Empty means not known yet
+    (on 2027-01-02, 28 % of the movies and 25 % of the series had one), never "no country"."""
+    id_col, table = _ORIGIN_COUNTRY_TABLES[kind]
+    return [r["COUNTRY_CODE"] for r in _page_rows(cursor, f"""
+        SELECT UPPER(COUNTRY_CODE) AS COUNTRY_CODE FROM {table}
+        WHERE {id_col} = %s AND COALESCE(DELETED, 0) = 0 ORDER BY DISPLAY_ORDER, ID_ROW
+    """, (item_id,))]
+
+
 def _page_country_code(value):
     """A two-letter country code in upper case, or None for anything else."""
     code = (value or "").strip().upper()
@@ -2561,7 +2580,7 @@ def _page_details(cursor, kind, item_id, record, ui_language, watch_country=None
     """The page blocks of one movie or series, to merge into its response.
 
     Returns ORIGINAL_LANGUAGE_NAME, credits (see _page_credits), keywords (ID_KEYWORD, KEYWORD_NAME), production_country_names
-    (COUNTRY_CODE, COUNTRY_NAME), spoken_language_names (LANG, LANGUAGE_NAME), finance (the
+    and origin_country_names (COUNTRY_CODE, COUNTRY_NAME), spoken_language_names (LANG, LANGUAGE_NAME), finance (the
     budgets and box office of Wikidata, by place and date), watch_country and watch_providers
     (the providers of that country only, none without a country), and for a movie
     release_dates (every country, the watch country first) and reception (labels stated by the
@@ -2580,6 +2599,11 @@ def _page_details(cursor, kind, item_id, record, ui_language, watch_country=None
         SELECT UPPER(pc.COUNTRY_CODE) AS COUNTRY_CODE, {_page_country_name_sql('c')}
         FROM {country_table} pc LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = UPPER(pc.COUNTRY_CODE)
         WHERE pc.{id_col} = %s AND COALESCE(pc.DELETED, 0) = 0 ORDER BY pc.ID_ROW
+    """, (item_id,))
+    result["origin_country_names"] = _page_rows(cursor, f"""
+        SELECT UPPER(oc.COUNTRY_CODE) AS COUNTRY_CODE, {_page_country_name_sql('c')}
+        FROM {_ORIGIN_COUNTRY_TABLES[kind][1]} oc LEFT JOIN T_WC_T2S_COUNTRY c ON c.COUNTRY_CODE = UPPER(oc.COUNTRY_CODE)
+        WHERE oc.{id_col} = %s AND COALESCE(oc.DELETED, 0) = 0 ORDER BY oc.DISPLAY_ORDER, oc.ID_ROW
     """, (item_id,))
     spoken = _page_rows(cursor, f"""
         SELECT SPOKEN_LANGUAGE FROM {language_table}
@@ -8908,9 +8932,13 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
     null when the entity has no ID_WIKIDATA. Returned on the full response only, not on a
     ?collection= targeted page.
 
+    origin_countries lists the codes of the work's own country or countries, in TMDb order;
+    production_countries also holds the countries that only co-financed it. Empty means not
+    known yet, not "no country".
+
     page_details=1 adds the blocks a web page shows beside the record (HTTP only, not on a
     ?collection= targeted page): ORIGINAL_LANGUAGE_NAME, keywords, production_country_names,
-    spoken_language_names, finance (Wikidata budgets and box office by place and date),
+    origin_country_names, spoken_language_names, finance (Wikidata budgets and box office by place and date),
     watch_country and watch_providers (the providers of the two-letter country given in
     watch_country, none without one), and for a movie release_dates (every country, the watch
     country first) and reception (labels with the sentence of the article that states each,
@@ -9102,6 +9130,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
                 genres = cursor.fetchall()
                 cursor.execute("SELECT COUNTRY_CODE FROM T_WC_T2S_MOVIE_PRODUCTION_COUNTRY WHERE ID_MOVIE = %s", (id,))
                 production_countries = [r["COUNTRY_CODE"] for r in cursor.fetchall()]
+                origin_countries = _origin_countries(cursor, "movie", id)
                 cursor.execute("SELECT SPOKEN_LANGUAGE FROM T_WC_T2S_MOVIE_SPOKEN_LANGUAGE WHERE ID_MOVIE = %s", (id,))
                 spoken_languages = [r["SPOKEN_LANGUAGE"] for r in cursor.fetchall()]
                 cursor.execute("""
@@ -9138,6 +9167,7 @@ async def get_movie(id: int, ui_language: Optional[str] = "en", collection: Opti
             "genres": genres,
             "companies": data["companies"],
             "production_countries": production_countries,
+            "origin_countries": origin_countries,
             "spoken_languages": spoken_languages,
             "topics": data["topics"],
             "lists": data["lists"],
@@ -9316,9 +9346,13 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
     null when the entity has no ID_WIKIDATA. Returned on the full response only, not on a
     ?collection= targeted page.
 
+    origin_countries lists the codes of the work's own country or countries, in TMDb order;
+    production_countries also holds the countries that only co-financed it. Empty means not
+    known yet, not "no country".
+
     page_details=1 adds the blocks a web page shows beside the record (HTTP only, not on a
     ?collection= targeted page): ORIGINAL_LANGUAGE_NAME, keywords, production_country_names,
-    spoken_language_names, finance (Wikidata budgets and box office by place and date),
+    origin_country_names, spoken_language_names, finance (Wikidata budgets and box office by place and date),
     watch_country and watch_providers (the providers of the two-letter country given in
     watch_country, none without one). Names follow ui_language, the English one where no
     translation exists. The seasons carry their translated SEASON_TITLE and OVERVIEW when the
@@ -9520,6 +9554,7 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
                 genres = cursor.fetchall()
                 cursor.execute("SELECT COUNTRY_CODE FROM T_WC_T2S_SERIE_PRODUCTION_COUNTRY WHERE ID_SERIE = %s", (id,))
                 production_countries = [r["COUNTRY_CODE"] for r in cursor.fetchall()]
+                origin_countries = _origin_countries(cursor, "serie", id)
                 cursor.execute("SELECT SPOKEN_LANGUAGE FROM T_WC_T2S_SERIE_SPOKEN_LANGUAGE WHERE ID_SERIE = %s", (id,))
                 spoken_languages = [r["SPOKEN_LANGUAGE"] for r in cursor.fetchall()]
                 cursor.execute("""
@@ -9557,6 +9592,7 @@ async def get_series(id: int, ui_language: Optional[str] = "en", collection: Opt
             "companies": data["companies"],
             "networks": data["networks"],
             "production_countries": production_countries,
+            "origin_countries": origin_countries,
             "spoken_languages": spoken_languages,
             "topics": data["topics"],
             "lists": data["lists"],
