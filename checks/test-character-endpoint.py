@@ -100,4 +100,9 @@ for name in ("movies", "series", "persons"):
     ok("COUNT(*) OVER() AS _TOTAL_COUNT" in sql and "LIMIT" not in sql and ";" not in sql, f"{name}: registry contract")
     ok(re.search(r"\.ID_(MOVIE|SERIE|PERSON) ASC\s*$", sql) is not None, f"{name}: unique tiebreaker")
     ok(f"'{name}'" in ast.get_source_segment(SRC, FUNCS["_mcp_get_character"]), f"{name}: named in the MCP tool")
+by_name = ast.get_source_segment(SRC, FUNCS["get_character_by_name"])
+ok('_rows_or_empty_if_missing(cursor, _CHARACTERS_BEARING_NAME_SQL, (name,))' in by_name and '"characters": characters' in by_name,
+   "by-name gives the characters that bear the name")
+bearing = next(n.value.value for n in TREE.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "_CHARACTERS_BEARING_NAME_SQL")
+ok(bearing.count("%s") == 1 and "DISTINCT ID_CHARACTER" in bearing and "LIMIT 10" in bearing, "one row per character, ten at most")
 print(f"{checks} checks passed")

@@ -12245,6 +12245,18 @@ async def get_reception(id: int, ui_language: Optional[str] = "en", collection: 
         conn.close()
 
 
+# The characters that bear a name. The alias table holds every label of a character and the
+# spellings of its credits, one row per language, hence the DISTINCT. ALIAS_NAME is compared as
+# the database compares text, like the credits: case and accents are ignored.
+_CHARACTERS_BEARING_NAME_SQL = """
+    SELECT c.ID_CHARACTER, c.CHARACTER_NAME, c.CHARACTER_NAME_FR, c.OVERVIEW, c.OVERVIEW_FR, c.MOVIE_COUNT, c.SERIE_COUNT, c.PROFILE_PATH
+    FROM (SELECT DISTINCT ID_CHARACTER FROM T_WC_T2S_CHARACTER_ALIAS WHERE ALIAS_NAME = %s AND COALESCE(DELETED, 0) = 0) a
+    JOIN T_WC_T2S_CHARACTER c ON c.ID_CHARACTER = a.ID_CHARACTER AND COALESCE(c.DELETED, 0) = 0
+    ORDER BY COALESCE(c.MOVIE_COUNT, 0) + COALESCE(c.SERIE_COUNT, 0) DESC, c.ID_CHARACTER ASC
+    LIMIT 10
+"""
+
+
 @app.get("/characters/by-name", summary="Movies, series and performers of a character name", response_class=RoundedJSONResponse)
 async def get_character_by_name(name: str, ui_language: Optional[str] = "en", collection: Optional[str] = None, page: int = 1, rows_per_page: int = COLLECTION_ROWS_PER_PAGE_DEFAULT, row_detail: Optional[str] = None, api_key: str = Depends(get_api_key)):
     """Return the movies and series whose cast credits carry a character name, and the persons
@@ -12258,6 +12270,11 @@ async def get_character_by_name(name: str, ui_language: Optional[str] = "en", co
     row_detail=card adds ORIGINAL_TITLE, OVERVIEW and GENRES to each movie and series row.
     Person rows carry ID_PERSON, PERSON_NAME, ID_IMDB, BIOGRAPHY (its first 201 characters),
     BIRTHDAY, DEATHDAY, POPULARITY and PROFILE_PATH.
+
+    characters names the character entities that bear the name, in any language or credited
+    spelling, those in the most works first, ten at most: ID_CHARACTER (for /characters/{id}),
+    CHARACTER_NAME, OVERVIEW, MOVIE_COUNT, SERIE_COUNT and PROFILE_PATH. Namesakes are several
+    rows; [] when the name is no entity. Not returned with ?collection=.
     """
     name = (name or "").strip()
     if not name:
@@ -12294,9 +12311,11 @@ async def get_character_by_name(name: str, ui_language: Optional[str] = "en", co
         with conn.cursor() as cursor:
             data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
             _attach_card_fields(cursor, data, kinds, row_detail)
+            if collection is None:
+                characters = _rows_or_empty_if_missing(cursor, _CHARACTERS_BEARING_NAME_SQL, (name,))
         if collection is not None:
             return _targeted_collection_response(conn, {"name": name}, collection, data, pagination, kinds, ui_language)
-        result = {"CAST_CHARACTER": name, "movies": data["movies"], "series": data["series"], "persons": data["persons"], "pagination": pagination}
+        result = {"CAST_CHARACTER": name, "characters": characters, "movies": data["movies"], "series": data["series"], "persons": data["persons"], "pagination": pagination}
         logs.log_usage("characters", {"id": name, "response": result}, strapiversion)
         apply_localized_related_images(conn, _localized_image_groups(data, kinds), ui_language)
         localize_response(result, ui_language)

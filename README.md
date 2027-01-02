@@ -1093,7 +1093,7 @@ Base fields include `ID_SOURCE_WORK`, `ID_WIKIDATA`, `SOURCE_WORK_NAME` (localiz
 
 ##### `GET /characters/{id}`
 
-Returns all `T_WC_T2S_CHARACTER` fields for the character `ID_CHARACTER` (FASTAPI-TEXT2SQL-468): James Bond, the Tramp, a real person as a role. Its lists follow the links of the character entity, whatever each credit writes ("Bruce Wayne / Batman" is Batman), and leave the namesakes out. `GET /characters/by-name?name=` compares the credited text instead, and remains the route for a name that is not an entity. A character dropped by the nightly build answers `404`.
+Returns all `T_WC_T2S_CHARACTER` fields for the character `ID_CHARACTER` (FASTAPI-TEXT2SQL-468): James Bond, the Tramp, a real person as a role. Its lists follow the links of the character entity, whatever each credit writes ("Bruce Wayne / Batman" is Batman), and leave the namesakes out. `GET /characters/by-name?name=` compares the credited text instead, and remains the route for a name that is not an entity; its `characters` list gives the entities that bear the name (`ID_CHARACTER`, ten at most, those in the most works first), so a caller that only has a credit can reach the sheet. A character dropped by the nightly build answers `404`.
 
 | Field | Shape |
 |---|---|
