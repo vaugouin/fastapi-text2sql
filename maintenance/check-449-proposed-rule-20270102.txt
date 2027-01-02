@@ -1,0 +1,61 @@
+-- check-449-proposed-rule.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-02 17:27:21 +0100
+--
++----------+-------+
+| fr_films | known |
++----------+-------+
+|    27743 |  3063 |
++----------+-------+
++----------+-----------------------------------+-------------------+-------------+------------+
+| ID_MOVIE | MOVIE_TITLE                       | ORIGINAL_LANGUAGE | IMDB_RATING | IMDB_VOTES |
++----------+-----------------------------------+-------------------+-------------+------------+
+|    77338 | The Intouchables                  | fr                |         8.5 |    1053675 |
+|      101 | Léon: The Professional            | fr                |         8.5 |    1378630 |
+|   265297 | The Salt of the Earth             | fr                |         8.4 |      25732 |
+|      662 | La Jetée                          | fr                |         8.2 |      40589 |
+|      194 | Amélie                            | fr                |         8.2 |     852865 |
+|    15383 | Army of Shadows                   | fr                |         8.1 |      30178 |
+|    15244 | A Man Escaped                     | fr                |         8.1 |      31534 |
+|     4480 | Jean de Florette                  | fr                |         8.1 |      29951 |
+|     2721 | Z                                 | fr                |         8.1 |      34937 |
+|      934 | Rififi                            | fr                |         8.1 |      40075 |
+|      827 | Diabolique                        | fr                |         8.1 |      74538 |
+|      780 | The Passion of Joan of Arc        | fr                |         8.1 |      70150 |
+|      775 | A Trip to the Moon                | fr                |         8.1 |      62504 |
+|      406 | La Haine                          | fr                |         8.1 |     235694 |
+|      204 | The Wages of Fear                 | fr                |         8.1 |      75108 |
+|   531428 | Portrait of a Lady on Fire        | fr                |           8 |     132440 |
+|   191720 | Jodorowsky's Dune                 | en                |           8 |      29960 |
+|     5511 | Le Samouraï                       | fr                |           8 |      68349 |
+|     4481 | Manon of the Spring               | fr                |           8 |      26352 |
+|     2013 | The Diving Bell and the Butterfly | fr                |           8 |     113670 |
+|     2011 | Persepolis                        | fr                |           8 |     107798 |
+|     1786 | Au Revoir les Enfants             | fr                |           8 |      39240 |
+|     1675 | Day for Night                     | fr                |           8 |      26913 |
+|     1075 | Black Cat, White Cat              | sr                |           8 |      59622 |
+|      777 | Grand Illusion                    | fr                |           8 |      41668 |
++----------+-----------------------------------+-------------------+-------------+------------+
++----------+----------------------------------------+-------------------+-------------+
+| ID_SERIE | SERIE_TITLE                            | ORIGINAL_LANGUAGE | IMDB_RATING |
++----------+----------------------------------------+-------------------+-------------+
+|    33189 | Apocalypse: The Second World War       | fr                |         8.9 |
+|    61314 | Apocalypse: World War I                | fr                |         8.8 |
+|   248664 | Samuel                                 | fr                |         8.7 |
+|    62476 | The Bureau                             | fr                |         8.7 |
+|    11466 | Kaamelott                              | fr                |         8.7 |
+|    61358 | BoOzy’ OS                              | fr                |         8.6 |
+|   135184 | Orelsan: Never Show This to Anyone     | fr                |         8.5 |
+|    35046 | A French Village                       | fr                |         8.5 |
+|    11726 | Spiral                                 | fr                |         8.5 |
+|    68888 | Lastman                                | fr                |         8.4 |
+|    60715 | Bref                                   | fr                |         8.4 |
+|    64165 | Call My Agent!                         | fr                |         8.3 |
+|    15886 | Minuscule: The Private Life of Insects | fr                |         8.3 |
+|     1570 | The Adventures of Tintin               | fr                |         8.3 |
+|   152261 | Drag Race France                       | fr                |         8.2 |
++----------+----------------------------------------+-------------------+-------------+
++---------+--------------+--------------+
+| s_count | s_top_movies | s_top_series |
++---------+--------------+--------------+
+| 4.12433 |     0.324052 |     0.100703 |
++---------+--------------+--------------+

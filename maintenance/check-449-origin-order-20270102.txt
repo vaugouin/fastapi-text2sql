@@ -1,0 +1,102 @@
+-- check-449-origin-order.sql
+-- run on vaugouindb (container damp-vaugouin-com-mariadb-1) at 2027-01-02 17:27:21 +0100
+--
++----------------------------------------------+------+--------+
+| what                                         | yes  | titles |
++----------------------------------------------+------+--------+
+| two countries, first < second alphabetically | 2706 |   4413 |
++----------------------------------------------+------+--------+
++----+-------+--------------+--------+
+| cc | place | own_language | movies |
++----+-------+--------------+--------+
+| DE | first |            0 |    179 |
+| DE | first |            1 |    613 |
+| DE | later |            0 |    141 |
+| DE | later |            1 |     59 |
+| FR | first |            0 |    243 |
+| FR | first |            1 |   2074 |
+| FR | later |            0 |    253 |
+| FR | later |            1 |    148 |
+| GB | first |            0 |     30 |
+| GB | first |            1 |   2174 |
+| GB | later |            0 |    117 |
+| GB | later |            1 |   1548 |
+| IT | first |            0 |    106 |
+| IT | first |            1 |   1111 |
+| IT | later |            0 |     94 |
+| IT | later |            1 |     76 |
+| KR | first |            0 |     11 |
+| KR | first |            1 |    626 |
+| KR | later |            0 |      7 |
+| KR | later |            1 |      4 |
++----+-------+--------------+--------+
++--------------------------+----------------------------+--------------+------+------------+----------------+
+| list                     | MOVIE_TITLE                | RELEASE_YEAR | lang | IMDB_VOTES | origin         |
++--------------------------+----------------------------+--------------+------+------------+----------------+
+| FR later, other language | Terminator 2: Judgment Day |         1991 | en   |    1316721 | US,FR          |
+| FR later, other language | The Pianist                |         2002 | en   |    1036641 | GB,FR,DE       |
+| FR later, other language | The Da Vinci Code          |         2006 | en   |     493968 | US,FR,MT,GB    |
+| FR later, other language | Taken 2                    |         2012 | en   |     341233 | US,FR          |
+| FR later, other language | Enemy                      |         2014 | en   |     248445 | CA,FR,ES       |
+| FR later, other language | The Purge: Anarchy         |         2014 | en   |     177077 | US,FR          |
+| FR later, other language | Smokin' Aces               |         2006 | en   |     159565 | GB,US,FR       |
+| FR later, other language | Carnage                    |         2011 | en   |     140259 | DE,FR,PL,US,ES |
+| FR later, other language | Contraband                 |         2012 | en   |     130497 | US,GB,FR       |
+| FR later, other language | The Name of the Rose       |         1986 | en   |     130233 | DE,IT,FR       |
+| FR later, other language | eXistenZ                   |         1999 | en   |     115666 | CA,FR,GB       |
+| FR later, other language | Unleashed                  |         2005 | en   |     113353 | CN,FR,US,GB    |
+| FR later, other language | Land of the Dead           |         2005 | en   |     106533 | CA,FR,US       |
+| FR later, other language | The Piano                  |         1993 | en   |     103315 | AU,NZ,FR       |
+| FR later, other language | Blue Ruin                  |         2014 | en   |      88846 | US,FR          |
++--------------------------+----------------------------+--------------+------+------------+----------------+
++---------------------+-------------------------------+--------------+------+------------+----------------+
+| list                | MOVIE_TITLE                   | RELEASE_YEAR | lang | IMDB_VOTES | origin         |
++---------------------+-------------------------------+--------------+------+------------+----------------+
+| FR later, in French | Paris Je T'aime               |         2006 | fr   |      76930 | DE,US,FR,LI,CH |
+| FR later, in French | Love Me If You Dare           |         2003 | fr   |      74953 | BE,FR          |
+| FR later, in French | Rust and Bone                 |         2012 | fr   |      73619 | BE,FR          |
+| FR later, in French | The Double Life of Véronique  |         1991 | fr   |      58265 | PL,FR          |
+| FR later, in French | Two Days, One Night           |         2014 | fr   |      52770 | BE,FR          |
+| FR later, in French | Close                         |         2022 | fr   |      50253 | BE,FR,NL       |
+| FR later, in French | The Red Turtle                |         2016 | fr   |      43108 | BE,FR          |
+| FR later, in French | Mesrine: Public Enemy #1      |         2008 | fr   |      32837 | CA,FR          |
+| FR later, in French | The Bélier Family             |         2014 | fr   |      31874 | BE,FR          |
+| FR later, in French | Little White Lies             |         2010 | fr   |      28726 | BE,FR          |
+| FR later, in French | That Obscure Object of Desire |         1977 | fr   |      27481 | ES,FR          |
+| FR later, in French | The Child                     |         2005 | fr   |      20293 | BE,FR          |
++---------------------+-------------------------------+--------------+------+------------+----------------+
++--------------------------+-------------------------+--------------+------+------------+-------------+
+| list                     | MOVIE_TITLE             | RELEASE_YEAR | lang | IMDB_VOTES | origin      |
++--------------------------+-------------------------+--------------+------+------------+-------------+
+| FR first, other language | Taken                   |         2008 | en   |     683082 | FR,US,GB    |
+| FR first, other language | Lucy                    |         2014 | en   |     590051 | FR          |
+| FR first, other language | The Transporter         |         2002 | en   |     343321 | FR          |
+| FR first, other language | Transporter 2           |         2005 | en   |     229386 | FR          |
+| FR first, other language | Assassin's Creed        |         2016 | en   |     222550 | FR,US       |
+| FR first, other language | Transporter 3           |         2008 | en   |     188473 | FR          |
+| FR first, other language | The Ghost Writer        |         2010 | en   |     178501 | FR,GB,DE    |
+| FR first, other language | What Happened to Monday |         2017 | en   |     147610 | FR          |
+| FR first, other language | Hannibal Rising         |         2007 | en   |     123261 | FR,GB,US    |
+| FR first, other language | Only Lovers Left Alive  |         2013 | en   |     117684 | FR,GR,DE,GB |
+| FR first, other language | Revolver                |         2005 | en   |     110849 | FR,GB       |
+| FR first, other language | Lockout                 |         2012 | en   |     104336 | FR          |
+| FR first, other language | Babylon A.D.            |         2008 | en   |     101756 | FR,US,GB    |
+| FR first, other language | Enter the Void          |         2010 | en   |      96485 | FR          |
+| FR first, other language | Sentimental Value       |         2025 | no   |      96123 | FR,NO       |
++--------------------------+-------------------------+--------------+------+------------+-------------+
++----------+------------------------------------------+-------------------+-------------+
+| ID_SERIE | SERIE_TITLE                              | ORIGINAL_LANGUAGE | origin      |
++----------+------------------------------------------+-------------------+-------------+
+|    61555 | The Missing                              | en                | BE,FR,GB    |
+|     2430 | Doc Martin                               | en                | GB,FR       |
+|   197125 | Constellation                            | en                | DE,FR,GB    |
+|    64353 | Versailles                               | en                | FR          |
+|    86374 | War of the Worlds                        | en                | FR          |
+|    56336 | The Tunnel                               | en                | FR,GB       |
+|    81224 | Les Misérables                           | en                | FR,GB       |
+|    81496 | The Truth About the Harry Quebert Affair | en                | US,FR       |
+|     6971 | XIII                                     | en                | FR          |
+|      137 | W.I.T.C.H.                               | en                | IT,FR       |
+|     4961 | M.A.S.K.                                 | en                | CA,FR,US    |
+|     2641 | Rolie Polie Olie                         | en                | GB,US,FR,CA |
++----------+------------------------------------------+-------------------+-------------+
