@@ -30,9 +30,10 @@ class Missing(Exception):
 ns = {"vision_cache": types.SimpleNamespace(_is_missing_table_error=lambda e: isinstance(e, Missing))}
 for node in TREE.body:
     if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in (
-            "CHARACTER_VERSION_WORKS", "_CHARACTER_VERSION_WORKS_SQL", "_WIKIDATA_LIVE_STATEMENT"):
+            "CHARACTER_VERSION_WORKS", "_CHARACTER_VERSION_WORKS_SQL", "_WIKIDATA_LIVE_STATEMENT",
+            "_CHARACTERS_OF_IDS_SQL", "_CHARACTER_IDS_BY_ALIAS_SQL", "_CHARACTER_IDS_BY_CREDIT_SQL", "CHARACTER_CREDIT_MAX"):
         exec(ast.get_source_segment(SRC, node), ns)
-for name in ("_rows_or_empty_if_missing", "_fetch_character_versions", "_attach_character_performers"):
+for name in ("_rows_or_empty_if_missing", "_fetch_character_versions", "_attach_character_performers", "_fetch_characters_of_name"):
     exec(ast.get_source_segment(SRC, FUNCS[name]), ns)
 
 
@@ -101,8 +102,13 @@ for name in ("movies", "series", "persons"):
     ok(re.search(r"\.ID_(MOVIE|SERIE|PERSON) ASC\s*$", sql) is not None, f"{name}: unique tiebreaker")
     ok(f"'{name}'" in ast.get_source_segment(SRC, FUNCS["_mcp_get_character"]), f"{name}: named in the MCP tool")
 by_name = ast.get_source_segment(SRC, FUNCS["get_character_by_name"])
-ok('_rows_or_empty_if_missing(cursor, _CHARACTERS_BEARING_NAME_SQL, (name,))' in by_name and '"characters": characters' in by_name,
+ok('_fetch_characters_of_name(cursor, name)' in by_name and '"characters": characters' in by_name,
    "by-name gives the characters that bear the name")
-bearing = next(n.value.value for n in TREE.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "_CHARACTERS_BEARING_NAME_SQL")
-ok(bearing.count("%s") == 1 and "DISTINCT ID_CHARACTER" in bearing and "LIMIT 10" in bearing, "one row per character, ten at most")
+of_name = ns["_fetch_characters_of_name"]
+HERO = [{"ID_CHARACTER": 7, "CHARACTER_NAME": "Batman"}]
+cursor = Cursor([("CHARACTER_ALIAS", HERO)])
+ok(of_name(cursor, "Batman") == HERO and len(cursor.seen) == 1, "a name somebody bears does not read the credits")
+ok(of_name(Cursor([("CHARACTER_ALIAS", []), ("PERSON_MOVIE", HERO)]), "Bruce Wayne / Batman") == HERO, "else the links of its credits")
+ok(of_name(Cursor([("CHARACTER_ALIAS", []), ("PERSON_MOVIE", HERO * 4)]), "Self") == [], "a credit linked to many is not a name")
+ok(of_name(Cursor([("CHARACTER_ALIAS", Missing()), ("PERSON_MOVIE", Missing())]), "X") == [], "no character tables: no characters")
 print(f"{checks} checks passed")

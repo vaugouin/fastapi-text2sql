@@ -12245,16 +12245,41 @@ async def get_reception(id: int, ui_language: Optional[str] = "en", collection: 
         conn.close()
 
 
-# The characters that bear a name. The alias table holds every label of a character and the
-# spellings of its credits, one row per language, hence the DISTINCT. ALIAS_NAME is compared as
-# the database compares text, like the credits: case and accents are ignored.
-_CHARACTERS_BEARING_NAME_SQL = """
+# The characters a source of ids gives. Names are compared as the database compares text, like
+# the credits: case and accents are ignored.
+_CHARACTERS_OF_IDS_SQL = """
     SELECT c.ID_CHARACTER, c.CHARACTER_NAME, c.CHARACTER_NAME_FR, c.OVERVIEW, c.OVERVIEW_FR, c.MOVIE_COUNT, c.SERIE_COUNT, c.PROFILE_PATH
-    FROM (SELECT DISTINCT ID_CHARACTER FROM T_WC_T2S_CHARACTER_ALIAS WHERE ALIAS_NAME = %s AND COALESCE(DELETED, 0) = 0) a
+    FROM ({ids}) a
     JOIN T_WC_T2S_CHARACTER c ON c.ID_CHARACTER = a.ID_CHARACTER AND COALESCE(c.DELETED, 0) = 0
     ORDER BY COALESCE(c.MOVIE_COUNT, 0) + COALESCE(c.SERIE_COUNT, 0) DESC, c.ID_CHARACTER ASC
     LIMIT 10
 """
+# One row per language of a name, hence the DISTINCT.
+_CHARACTER_IDS_BY_ALIAS_SQL = "SELECT DISTINCT ID_CHARACTER FROM T_WC_T2S_CHARACTER_ALIAS WHERE ALIAS_NAME = %s AND COALESCE(DELETED, 0) = 0"
+# The characters the credits written so are linked to. The credits are read through the index on
+# their text (the link tables have none), 200 at most: "Self" has hundreds of thousands.
+_CHARACTER_IDS_BY_CREDIT_SQL = " UNION ".join(f"""
+    SELECT l.ID_CHARACTER
+    FROM (SELECT {work}, ID_PERSON FROM {credits} WHERE CAST_CHARACTER = %s AND COALESCE(DELETED, 0) = 0 LIMIT 200) k
+    JOIN {links} l ON l.{work} = k.{work} AND l.ID_PERSON = k.ID_PERSON AND l.CAST_CHARACTER = %s AND COALESCE(l.DELETED, 0) = 0
+""" for work, credits, links in (("ID_MOVIE", "T_WC_T2S_PERSON_MOVIE", "T_WC_T2S_MOVIE_CHARACTER"),
+                                  ("ID_SERIE", "T_WC_T2S_PERSON_SERIE", "T_WC_T2S_SERIE_CHARACTER")))
+# Past this number of characters, a credit is a generic word ("Self", "Nurse"), not a name.
+CHARACTER_CREDIT_MAX = 3
+
+
+def _fetch_characters_of_name(cursor, name: str) -> list:
+    """The character entities a name designates, those in the most works first, ten at most.
+
+    First those that bear it (labels and aliases). When none does, those the credits written so
+    are linked to: "Bruce Wayne / Batman" is nobody's name, and its credits are all Batman. []
+    when that text is linked to more than CHARACTER_CREDIT_MAX characters.
+    """
+    bearing = _rows_or_empty_if_missing(cursor, _CHARACTERS_OF_IDS_SQL.format(ids=_CHARACTER_IDS_BY_ALIAS_SQL), (name,))
+    if bearing:
+        return bearing
+    credited = _rows_or_empty_if_missing(cursor, _CHARACTERS_OF_IDS_SQL.format(ids=_CHARACTER_IDS_BY_CREDIT_SQL), (name,) * 4)
+    return credited if len(credited) <= CHARACTER_CREDIT_MAX else []
 
 
 @app.get("/characters/by-name", summary="Movies, series and performers of a character name", response_class=RoundedJSONResponse)
@@ -12271,8 +12296,9 @@ async def get_character_by_name(name: str, ui_language: Optional[str] = "en", co
     Person rows carry ID_PERSON, PERSON_NAME, ID_IMDB, BIOGRAPHY (its first 201 characters),
     BIRTHDAY, DEATHDAY, POPULARITY and PROFILE_PATH.
 
-    characters names the character entities that bear the name, in any language or credited
-    spelling, those in the most works first, ten at most: ID_CHARACTER (for /characters/{id}),
+    characters names the character entities that bear the name, in any language, or that the
+    credits written so are linked to ("Bruce Wayne / Batman" is Batman), those in the most works
+    first, ten at most: ID_CHARACTER (for /characters/{id}),
     CHARACTER_NAME, OVERVIEW, MOVIE_COUNT, SERIE_COUNT and PROFILE_PATH. Namesakes are several
     rows; [] when the name is no entity. Not returned with ?collection=.
     """
@@ -12312,7 +12338,7 @@ async def get_character_by_name(name: str, ui_language: Optional[str] = "en", co
             data, pagination, kinds = _run_collections(cursor, pcollections, collection, page, rows_per_page)
             _attach_card_fields(cursor, data, kinds, row_detail)
             if collection is None:
-                characters = _rows_or_empty_if_missing(cursor, _CHARACTERS_BEARING_NAME_SQL, (name,))
+                characters = _fetch_characters_of_name(cursor, name)
         if collection is not None:
             return _targeted_collection_response(conn, {"name": name}, collection, data, pagination, kinds, ui_language)
         result = {"CAST_CHARACTER": name, "characters": characters, "movies": data["movies"], "series": data["series"], "persons": data["persons"], "pagination": pagination}
