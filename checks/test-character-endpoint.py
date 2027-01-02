@@ -30,7 +30,7 @@ class Missing(Exception):
 ns = {"vision_cache": types.SimpleNamespace(_is_missing_table_error=lambda e: isinstance(e, Missing))}
 for node in TREE.body:
     if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in (
-            "CHARACTER_VERSION_WORKS", "_CHARACTER_VERSION_WORKS_SQL", "_WIKIDATA_LIVE_STATEMENT",
+            "CHARACTER_VERSION_WORKS",
             "_CHARACTERS_OF_IDS_SQL", "_CHARACTER_IDS_BY_ALIAS_SQL", "_CHARACTER_IDS_BY_CREDIT_SQL", "CHARACTER_CREDIT_MAX"):
         exec(ast.get_source_segment(SRC, node), ns)
 for name in ("_rows_or_empty_if_missing", "_fetch_character_versions", "_attach_character_performers", "_fetch_characters_of_name"):
@@ -54,32 +54,32 @@ class Cursor:
         return [dict(r) for r in self.rows]
 
 
-ITEMS = [{"ID_WIKIDATA": "Q1", "ITEM_NAME": "Batman", "IS_MAIN": 1, "WORK_COUNT": 9},
-         {"ID_WIKIDATA": "Q2", "ITEM_NAME": "Batman", "IS_MAIN": 0, "WORK_COUNT": 1}]
-TIES = [{"ID_VERSION": "Q1", "ID_WORK": f"W{n}"} for n in range(8)] + [
-    {"ID_VERSION": "Q2", "ID_WORK": "W0"}, {"ID_VERSION": "Q2", "ID_WORK": "S0"}]
-MOVIES = [{"_WORK_QID": f"W{n}", "ID_MOVIE": n, "MOVIE_TITLE": f"Film {n}"} for n in range(8)]
-SERIES = [{"_WORK_QID": "S0", "ID_SERIE": 50, "SERIE_TITLE": "Show"}]
+ITEMS = [{"ID_WIKIDATA": "Q1", "ITEM_NAME": "Batman", "IS_MAIN": 1, "WORK_COUNT": 9, "TOP_MOVIES": "3,1,2,0,4,5", "TOP_SERIES": None},
+         {"ID_WIKIDATA": "Q2", "ITEM_NAME": "Batman", "IS_MAIN": 0, "WORK_COUNT": 1, "TOP_MOVIES": "99,0", "TOP_SERIES": "50"}]
+MOVIES = [{"ID_MOVIE": n, "MOVIE_TITLE": f"Film {n}"} for n in range(8)]
+SERIES = [{"ID_SERIE": 50, "SERIE_TITLE": "Show"}]
 versions_of = ns["_fetch_character_versions"]
 
 
-def answers(items=ITEMS, ties=TIES):
-    return Cursor([("T_WC_T2S_CHARACTER_ITEM", items), ("QUALIFIER_ITEM_VALUE", ties),
-                   ("FROM T_WC_T2S_MOVIE", MOVIES), ("FROM T_WC_T2S_SERIE", SERIES)])
+def answers(items=ITEMS, movies=MOVIES):
+    return Cursor([("T_WC_T2S_CHARACTER_ITEM", items), ("FROM T_WC_T2S_MOVIE", movies), ("FROM T_WC_T2S_SERIE", SERIES)])
 
 
-got = versions_of(answers(), 7)
+cursor = answers()
+got = versions_of(cursor, 7)
 ok([v["ID_WIKIDATA"] for v in got] == ["Q1", "Q2"], "versions keep the order of the query")
-ok([m["ID_MOVIE"] for m in got[0]["movies"]] == [0, 1, 2, 3, 4], "five works at most, most popular first")
-ok([m["ID_MOVIE"] for m in got[1]["movies"]] == [0], "a work shared by two versions is on both")
-ok(got[0]["movies"][0] is not got[1]["movies"][0], "and is not one object, which the localization would share")
-ok(got[1]["series"] == [{"ID_SERIE": 50, "SERIE_TITLE": "Show"}], "series, without the internal key")
+ok([m["ID_MOVIE"] for m in got[0]["movies"]] == [3, 1, 2, 0, 4], "five works at most, in the stored order")
+ok([m["ID_MOVIE"] for m in got[1]["movies"]] == [0], "a work shared by two versions is on both, a work no longer served is left out")
+ok(got[0]["movies"][3] is not got[1]["movies"][0], "and is not one object, which the localization would share")
+ok(got[0]["series"] == [] and got[1]["series"] == [{"ID_SERIE": 50, "SERIE_TITLE": "Show"}], "series")
+ok(not any("TOP_" in k for v in got for k in v), "the stored id lists are not in the answer")
+ok(len(cursor.seen) == 3 and not any("WIKIDATA_" in q.replace("ID_WIKIDATA", "") for q in cursor.seen), "three queries, none on a Wikidata table")
+none = [dict(i, TOP_MOVIES=None, TOP_SERIES=None) for i in ITEMS]
+ok([v["movies"] + v["series"] for v in versions_of(answers(items=none), 7)] == [[], []], "no stored work: versions without works")
 ok(versions_of(answers(items=ITEMS[:1]), 7) == [], "a single item is not a version")
 ok(versions_of(answers(items=Missing()), 7) == [], "no version table: no versions")
-bare = versions_of(answers(ties=Missing()), 7)
-ok(len(bare) == 2 and bare[0]["movies"] == [] == bare[0]["series"], "no Wikidata statements: versions without works")
 try:
-    versions_of(answers(ties=ValueError("denied")), 7)
+    versions_of(answers(movies=ValueError("denied")), 7)
     ok(False, "another database error must be raised")
 except ValueError:
     ok(True, "another database error is raised")

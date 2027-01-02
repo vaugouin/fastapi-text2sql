@@ -12373,38 +12373,11 @@ async def get_character_by_name(name: str, ui_language: Optional[str] = "en", co
 # two versions of the same name apart.
 CHARACTER_VERSION_WORKS = 5
 
-# The works Wikidata ties to an item, by the three statements the character build of
-# tmdb-movie-preprocess reads, so that a version shows the works its WORK_COUNT counts: the
-# P453 "character role" qualifier of a cast statement (P161, or P725 for a voice), P674
-# "characters" on the work, and P1441 "present in work" on the character. Each branch starts
-# from the items asked about, whose index is selective: STRAIGHT_JOIN keeps the optimizer from
-# starting from the property, which a large part of the statement table carries.
-_CHARACTER_VERSION_WORKS_SQL = """
-    SELECT STRAIGHT_JOIN qiv.ID_ITEM AS ID_VERSION, st.ID_WIKIDATA AS ID_WORK
-    FROM T_WC_WIKIDATA_QUALIFIER_ITEM_VALUE qiv
-    JOIN T_WC_WIKIDATA_STATEMENT_QUALIFIER sq ON sq.ID_STATEMENT_QUALIFIER = qiv.ID_STATEMENT_QUALIFIER
-    JOIN T_WC_WIKIDATA_STATEMENT st ON st.ID_STATEMENT = sq.ID_STATEMENT
-    WHERE qiv.ID_ITEM IN ({marks}) AND sq.ID_QUALIFIER_PROPERTY = 'P453' AND COALESCE(sq.DELETED, 0) = 0
-      AND st.ID_PROPERTY IN ('P161', 'P725') AND {live}
-    UNION
-    SELECT STRAIGHT_JOIN iv.ID_ITEM, st.ID_WIKIDATA
-    FROM T_WC_WIKIDATA_ITEM_VALUE iv
-    JOIN T_WC_WIKIDATA_STATEMENT st ON st.ID_STATEMENT = iv.ID_STATEMENT
-    WHERE iv.ID_ITEM IN ({marks}) AND st.ID_PROPERTY = 'P674' AND {live}
-    UNION
-    SELECT STRAIGHT_JOIN st.ID_WIKIDATA, iv.ID_ITEM
-    FROM T_WC_WIKIDATA_STATEMENT st
-    JOIN T_WC_WIKIDATA_ITEM_VALUE iv ON iv.ID_STATEMENT = st.ID_STATEMENT
-    WHERE st.ID_WIKIDATA IN ({marks}) AND st.ID_PROPERTY = 'P1441' AND {live}
-"""
-_WIKIDATA_LIVE_STATEMENT = "(st.`RANK` IS NULL OR st.`RANK` <> 'deprecated') AND COALESCE(st.DELETED, 0) = 0"
-
-
 def _rows_or_empty_if_missing(cursor, sql, params):
     """Rows of a query, or [] when a table it reads does not exist (MariaDB error 1146).
 
-    The public demo holds neither the version table nor the Wikidata statements: the sheet of a
-    character stands there without its versions. Any other error is raised.
+    A copy of the database may lack one of the character tables: the sheet of a character then
+    stands without what that table holds. Any other error is raised.
     """
     try:
         cursor.execute(sql, params)
@@ -12423,43 +12396,31 @@ def _fetch_character_versions(cursor, id_character: int) -> list:
     apart. Each version carries ID_WIKIDATA, ITEM_NAME, IS_MAIN, WORK_COUNT (every work Wikidata
     ties to it) and movies / series, at most CHARACTER_VERSION_WORKS of each, most popular
     first. The main item comes first, then the versions with the most works.
+
+    The works are the ids in TOP_MOVIES and TOP_SERIES, written most popular first by the
+    character build of tmdb-movie-preprocess from the Wikidata statements. Those statements are
+    not read here: the public demo does not hold them.
     """
     versions = _rows_or_empty_if_missing(cursor, """
-        SELECT ID_WIKIDATA, ITEM_NAME, IS_MAIN, WORK_COUNT
+        SELECT ID_WIKIDATA, ITEM_NAME, IS_MAIN, WORK_COUNT, TOP_MOVIES, TOP_SERIES
         FROM T_WC_T2S_CHARACTER_ITEM
         WHERE ID_CHARACTER = %s AND COALESCE(DELETED, 0) = 0
         ORDER BY IS_MAIN DESC, WORK_COUNT DESC, ID_WIKIDATA ASC
     """, (id_character,))
     if len(versions) < 2:
         return []
-    by_item = {}
-    for version in versions:
-        version["movies"], version["series"] = [], []
-        by_item[version["ID_WIKIDATA"]] = version
-    marks = ", ".join(["%s"] * len(by_item))
-    ties = _rows_or_empty_if_missing(
-        cursor, _CHARACTER_VERSION_WORKS_SQL.format(marks=marks, live=_WIKIDATA_LIVE_STATEMENT), (*by_item,) * 3)
-    items_of = {}
-    for tie in ties:
-        items_of.setdefault(tie["ID_WORK"], set()).add(tie["ID_VERSION"])
-    if not items_of:
-        return versions
-    work_ids = list(items_of)
-    for name, columns, table, id_col in (
-            ("movies", "ID_MOVIE, MOVIE_TITLE, MOVIE_TITLE_FR, DAT_RELEASE, POSTER_PATH", "T_WC_T2S_MOVIE", "ID_MOVIE"),
-            ("series", "ID_SERIE, SERIE_TITLE, SERIE_TITLE_FR, DAT_FIRST_AIR, DAT_LAST_AIR, POSTER_PATH", "T_WC_T2S_SERIE", "ID_SERIE")):
-        # Most popular first, so the first CHARACTER_VERSION_WORKS of a version are its best known.
-        cursor.execute(f"""
-            SELECT ID_WIKIDATA AS _WORK_QID, {columns}
-            FROM {table}
-            WHERE ID_WIKIDATA IN ({", ".join(["%s"] * len(work_ids))}) AND COALESCE(DELETED, 0) = 0
-            ORDER BY POPULARITY DESC, {id_col} ASC
-        """, work_ids)
-        for row in cursor.fetchall():
-            for item in items_of[row.pop("_WORK_QID")]:
-                works = by_item[item][name]
-                if len(works) < CHARACTER_VERSION_WORKS:
-                    works.append(dict(row))
+    for name, source, columns, table, id_col in (
+            ("movies", "TOP_MOVIES", "ID_MOVIE, MOVIE_TITLE, MOVIE_TITLE_FR, DAT_RELEASE, POSTER_PATH", "T_WC_T2S_MOVIE", "ID_MOVIE"),
+            ("series", "TOP_SERIES", "ID_SERIE, SERIE_TITLE, SERIE_TITLE_FR, DAT_FIRST_AIR, DAT_LAST_AIR, POSTER_PATH", "T_WC_T2S_SERIE", "ID_SERIE")):
+        ids_of = [[int(i) for i in (version.pop(source) or "").split(",") if i.strip().isdigit()] for version in versions]
+        wanted = list(dict.fromkeys(i for ids in ids_of for i in ids))
+        works = {}
+        if wanted:
+            cursor.execute(f"SELECT {columns} FROM {table} WHERE {id_col} IN ({', '.join(['%s'] * len(wanted))}) AND COALESCE(DELETED, 0) = 0", wanted)
+            works = {row[id_col]: row for row in cursor.fetchall()}
+        for version, ids in zip(versions, ids_of):
+            # A copy per version: the localization rewrites the rows in place.
+            version[name] = [dict(works[i]) for i in ids if i in works][:CHARACTER_VERSION_WORKS]
     return versions
 
 
