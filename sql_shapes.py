@@ -95,6 +95,56 @@ _TRAILING_LIMIT_RE = re.compile(
     r"\s+LIMIT\s+(\d+)(?:\s+OFFSET\s+(\d+)|\s*,\s*(\d+))?\s*;?\s*$", re.IGNORECASE)
 
 
+_CHARACTER_CARD_FROM = re.compile(r"\bFROM\s+T_WC_T2S_CHARACTER\b(?:\s+(?:AS\s+)?(?!WHERE\b)\w+)?\s+WHERE\b(.*?)(?:\bORDER\s+BY\b.*)?$", re.IGNORECASE | re.DOTALL)
+_CHARACTER_NAME_IS = re.compile(r"(?:\w+\.)?CHARACTER_NAME\s*=\s*('(?:[^'\\]|''|\\.)*')", re.IGNORECASE | re.DOTALL)
+_NOT_DELETED = re.compile(r"COALESCE\s*\(\s*(?:\w+\.)?DELETED\s*,\s*0\s*\)\s*=\s*0", re.IGNORECASE)
+
+
+_WHO_IS = re.compile(
+    r"^\s*(?:who\s+is|who's|who\s+was|qui\s+est|qui\s+était|c'est\s+qui)\s+\{\{(Character|Person)_name\d+\}\}\s*[?.!]*\s*$",
+    re.IGNORECASE)
+
+
+def who_is_entity(question_anonymized):
+    """"character" or "person" for a bare "who is {{X}}?", "" for any other question.
+
+    The placeholder chosen by the extraction decides, because the value is then resolved against
+    that table. The classifier reads the name alone and disagrees on historical figures: on
+    2027-01-02 it said person for Louis XIV, Cleopatra and Elizabeth I, extracted as characters,
+    and the answer-entity guard then rewrote a right query into the list of their actors.
+    """
+    found = _WHO_IS.match((question_anonymized or "").replace("\u2019", "'"))
+    return found.group(1).lower() if found else ""
+
+
+def credited_role_fallback_sql(sql_query):
+    """SQL of the persons credited with a role, for a query that only looks a character up by name.
+
+    "Who is Ugarte?" is answered from T_WC_T2S_CHARACTER, which holds the well-known characters
+    only: the hero of a single film exists as the text of a cast credit and nowhere else, so the
+    lookup finds no row. The answer is then the actor credited with the role. Returns "" for any
+    query that is not that plain lookup (a join, another condition, a ranking): an empty result
+    means something else there. The quoted name is carried over as it stands, quotes included.
+    """
+    text = split_trailing_limit((sql_query or "").strip().rstrip(";"))[0].strip()
+    found = _CHARACTER_CARD_FROM.search(text)
+    if not found:
+        return ""
+    names = _CHARACTER_NAME_IS.findall(found.group(1))
+    left = _NOT_DELETED.sub("", _CHARACTER_NAME_IS.sub("", found.group(1)))
+    if len(names) != 1 or re.sub(r"\bAND\b|[\s()]", "", left, flags=re.IGNORECASE):
+        return ""
+    role = names[0]
+    return (
+        "SELECT DISTINCT T_WC_T2S_PERSON.ID_PERSON, T_WC_T2S_PERSON.PERSON_NAME, T_WC_T2S_PERSON.POPULARITY, "
+        "T_WC_T2S_PERSON.KNOWN_FOR_DEPARTMENT, T_WC_T2S_PERSON.BIRTH_YEAR, T_WC_T2S_PERSON.DEATH_YEAR, "
+        "T_WC_T2S_PERSON.PROFILE_PATH FROM T_WC_T2S_PERSON JOIN ("
+        f"SELECT ID_PERSON FROM T_WC_T2S_PERSON_MOVIE WHERE CREDIT_TYPE = 'cast' AND CAST_CHARACTER = {role} "
+        f"UNION SELECT ID_PERSON FROM T_WC_T2S_PERSON_SERIE WHERE CREDIT_TYPE = 'cast' AND CAST_CHARACTER = {role}"
+        ") cr ON cr.ID_PERSON = T_WC_T2S_PERSON.ID_PERSON ORDER BY T_WC_T2S_PERSON.POPULARITY DESC"
+    )
+
+
 def split_trailing_limit(sql_query):
     """(sql without its trailing LIMIT, limit, offset); limit and offset None when the
     statement does not end with one. `LIMIT n OFFSET m` and MariaDB's `LIMIT m, n` both read;

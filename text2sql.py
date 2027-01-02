@@ -1526,6 +1526,18 @@ def _result_entity_rules(allowed) -> str:
         "- 'Dune posters' -> movie_image.  'backdrops of Breaking Bad' -> serie_image.\n"
         "- 'Movies based on Dracula' / 'series adapted from a manga' -> movie / serie (the source work filters).\n"
         "- 'What is Scarface based on?' / 'which work has been adapted the most?' -> source_work (the source works ARE the answer).\n"
+        # Characters. Without these lines every such question was answered with the actors or the
+        # works (measured on 2027-01-02, ten questions, in English and in French).
+        "- 'Which characters have been played by the most actors?' / 'who is Hercule Poirot?' / 'quels "
+        "personnages Connery et Moore ont-ils joués tous les deux ?' / 'which real people have been "
+        "portrayed in the most films?' / 'which characters appear in the most James Bond films?' / "
+        "'which characters has Harrison Ford played more than once?' / 'which characters has Mel Blanc voiced?' / 'how many characters are there?' "
+        "-> character (the characters ARE the answer, ranked, counted, shared or named alone).\n"
+        "- 'Who are the characters of Casablanca?' -> person (the cast of one work, one row per actor with "
+        "the role).  'What roles has Meryl Streep played?' / 'which characters has Meryl Streep played?' "
+        "-> movie (the films, with the role in each; character only for 'more than once', a ranking "
+        "of the roles, or the characters a person voiced).  'Who played Zorro?' -> person.  'Movies with Hercule Poirot' -> movie.  'Who is Clint "
+        "Eastwood?' -> person (a person of the cinema, not a character).\n"
         "- 'Which movies did the Beatles make together?' / 'Monty Python films' -> movie; 'TV series by Monty Python' -> serie (the group filters; its works are the answer).\n"
         "- 'Who are the members of the Beatles?' -> person.  'Which bands was Paul McCartney in?' -> group.\n"
         "- 'Which cult films came out in the 1980s?' / 'Ridley Scott box office bombs' -> movie (the "

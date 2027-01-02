@@ -937,6 +937,12 @@ _RESULT_ENTITY_SOURCES = {
     # always a T_WC_T2S_SOURCE_WORK row, whatever its kind (novel, manga, play, game, or
     # itself a movie or a series), so the guard's id token is ID_SOURCE_WORK.
     "source_work": ("ID_SOURCE_WORK", "T_WC_T2S_SOURCE_WORK"),
+    # Characters as the answer (FASTAPI-TEXT2SQL-468): "which characters have been played by the
+    # most actors?", "who is Hercule Poirot?". The cast of one film and the roles of one actor are
+    # not this entity: they are read from the credits (person, movie, serie), because only a part
+    # of the credited roles is a known character (28% of the first ten credits of well-known films
+    # outside the top 250, measured on 2027-01-02).
+    "character": ("ID_CHARACTER", "T_WC_T2S_CHARACTER"),
     # Genres are a closed-vocabulary reference (T_WC_T2S_GENRE, PK ID_GENRE since
     # FASTAPI-TEXT2SQL-313). They are listable in their own right ("what are the movie genres?")
     # but are ALSO the most common filter word ("Sci-Fi movies"); the classifier
@@ -1349,6 +1355,7 @@ _FAST_PATH_SELECT_COLUMNS_FALLBACK = {
     "nomination": "ID_NOMINATION, NOMINATION_NAME, NOMINATION_SOURCE, NOMINATION_TYPE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT, IMDB_RATING",
     "location": "ID_LOCATION, LOCATION_NAME, LOCATION_TYPE, LOCATION_SOURCE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, IMDB_RATING",
     "source_work": "ID_SOURCE_WORK, SOURCE_WORK_NAME, SOURCE_WORK_TYPE, SOURCE_WORK_FORM, SOURCE_WORK_YEAR, ID_MOVIE, ID_SERIE, POSTER_PATH, WIKIPEDIA_IMAGE_PATH, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, IMDB_RATING",
+    "character": "ID_CHARACTER, CHARACTER_NAME, IS_REAL_PERSON, WIKIPEDIA_MAIN_IMAGE_URL, OVERVIEW, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT, IMDB_RATING, POPULARITY",
     "genre": "ID_GENRE, GENRE_NAME, APPLIES_TO_MOVIE, APPLIES_TO_SERIE",
     "person_image": "ID_ROW, ID_PERSON, TYPE_IMAGE, LANG, IMAGE_PATH AS POSTER_PATH, VOTE_AVERAGE",
     "movie_image": "ID_ROW, ID_MOVIE, TYPE_IMAGE, LANG, IMAGE_PATH AS POSTER_PATH, VOTE_AVERAGE",
@@ -1356,10 +1363,12 @@ _FAST_PATH_SELECT_COLUMNS_FALLBACK = {
 }
 
 # result_entity precedence when a Q… id could match several T2S tables; first hit
-# wins (a Wikidata entity is, in practice, exactly one kind of thing).
+# wins (a Wikidata entity is, in practice, exactly one kind of thing). Characters come last: a
+# real person portrayed on screen (Napoleon) has the same Q-id in both tables and is a person first.
 _WIKIDATA_FAST_PATH_PRECEDENCE = [
     "movie", "serie", "person", "collection", "list", "topic", "movement",
     "group", "death", "award", "nomination", "technical", "location", "source_work",
+    "character",
 ]
 
 # Heading name (in the prompt's "Result Columns" section) -> result_entity.
@@ -1369,7 +1378,7 @@ _RESULT_SECTION_NAME_TO_ENTITY = {
     "technicals": "technical", "receptionlabels": "reception", "groups": "group", "deaths": "death",
     "awards": "award", "nominations": "nomination", "companies": "company",
     "networks": "network", "locations": "location", "genres": "genre",
-    "sourceworks": "source_work",
+    "sourceworks": "source_work", "characters": "character",
 }
 
 # A "Result Columns" sub-heading, e.g. "#### Movies – return:" (en dash or hyphen).
@@ -2049,7 +2058,8 @@ def localize_search_results(query_results, ui_language: str, conn) -> None:
     on the base table, ``TAGLINE`` from ``T_WC_T2S_*_LANG``, the main FR poster from
     ``T_WC_T2S_*_IMAGE``) WITHOUT touching the prompt or the generated SQL. Rows are typed by
     the id column the search contract guarantees: ``ID_MOVIE`` / ``ID_SERIE`` for a
-    single-type result, or ``ID_CONTENT`` + ``CONTENT_TYPE`` ('movie'|'serie') with
+    single-type result, ``ID_CHARACTER`` for a list of characters (``CHARACTER_NAME_FR`` and
+    ``OVERVIEW_FR`` of the same table), or ``ID_CONTENT`` + ``CONTENT_TYPE`` ('movie'|'serie') with
     ``CONTENT_TITLE`` for a movie+serie UNION. Every other row kind (person, topic, image
     rows, scalar answers, ...) is left untouched. Only fields already present are overwritten
     (shape unchanged), only with a non-empty value. The English default path is a no-op, and a
@@ -2057,12 +2067,15 @@ def localize_search_results(query_results, ui_language: str, conn) -> None:
     """
     if ui_language == DEFAULT_UI_LANGUAGE or not query_results:
         return
-    movie_rows, serie_rows = {}, {}
+    movie_rows, serie_rows, character_rows = {}, {}, {}
     for item in query_results:
         data = item.get("data") if isinstance(item, dict) else None
         if not isinstance(data, dict):
             continue
         content_type = str(data.get("CONTENT_TYPE") or "").strip().lower()
+        # Beside the chain below, not in it: a row can carry a character and its film.
+        if data.get("ID_CHARACTER") is not None:
+            character_rows.setdefault(data["ID_CHARACTER"], []).append((data, "CHARACTER_NAME"))
         if "ID_CONTENT" in data and content_type in ("movie", "serie"):
             entity_type, id_value, title_key = content_type, data.get("ID_CONTENT"), "CONTENT_TITLE"
         elif "ID_MOVIE" in data:
@@ -2073,13 +2086,21 @@ def localize_search_results(query_results, ui_language: str, conn) -> None:
             continue
         if id_value is None:
             continue
-        (movie_rows if entity_type == "movie" else serie_rows).setdefault(id_value, []).append((data, title_key))
-    if not movie_rows and not serie_rows:
+        {"movie": movie_rows, "serie": serie_rows}[entity_type].setdefault(id_value, []).append((data, title_key))
+    if not movie_rows and not serie_rows and not character_rows:
         return
     try:
         with conn.cursor() as cursor:
             _localize_search_rows(cursor, movie_rows, ui_language, "T_WC_T2S_MOVIE", "T_WC_T2S_MOVIE_LANG", "T_WC_T2S_MOVIE_IMAGE", "ID_MOVIE", "MOVIE_TITLE_FR")
             _localize_search_rows(cursor, serie_rows, ui_language, "T_WC_T2S_SERIE", "T_WC_T2S_SERIE_LANG", "T_WC_T2S_SERIE_IMAGE", "ID_SERIE", "SERIE_TITLE_FR")
+            if character_rows and ui_language == "fr":
+                marks = ", ".join(["%s"] * len(character_rows))
+                cursor.execute(f"SELECT ID_CHARACTER, CHARACTER_NAME_FR, OVERVIEW_FR FROM T_WC_T2S_CHARACTER WHERE ID_CHARACTER IN ({marks})", tuple(character_rows))
+                for row in cursor.fetchall():
+                    for data, title_key in character_rows.get(row["ID_CHARACTER"], ()):
+                        _overwrite_localized_field(data, title_key, row["CHARACTER_NAME_FR"])
+                        if "ID_MOVIE" not in data and "ID_SERIE" not in data and "ID_CONTENT" not in data:
+                            _overwrite_localized_field(data, "OVERVIEW", row["OVERVIEW_FR"])
     except Exception:
         # Localization is an enhancement over the English rows already assembled; a lookup
         # failure (e.g. a _LANG table missing on a fresh environment) must never break
@@ -5436,6 +5457,14 @@ async def search_text2sql(
             # only adopted if it actually fixes the projection (no regression).
             # A query of the occupation pass is left alone: its columns were checked when it was
             # adopted, and the regeneration does not see the occupation tables.
+            _who_is = sql_shapes.who_is_entity(input_text_anonymized) if not dctidentityseed else ""
+            if _who_is and expected_result_entity and expected_result_entity != _who_is:
+                messages.append(TextMessage(
+                    position=position_counter,
+                    text=f"Answer-entity expectation set to '{_who_is}' by the placeholder of a bare 'who is' question (classifier said '{expected_result_entity}')."
+                ))
+                position_counter += 1
+                expected_result_entity = _who_is
             _guard_entity = expected_result_entity if expected_result_entity in _RESULT_ENTITY_SOURCES else result_entity
             if sql_query and not error_text2sql and not stroccupationnotes and _guard_entity in _RESULT_ENTITY_SOURCES:
                 _expected_id, _entity_table = _RESULT_ENTITY_SOURCES[_guard_entity]
@@ -7015,6 +7044,47 @@ async def search_text2sql(
     # across both colours: 13 retries at 1.1.15, 12 at 1.1.16, then 0 at 1.1.17 and 0 at
     # 1.1.18 over 231 empty results. Nothing else in the collapse from 47 invocations to 4.
 
+    # "Who is <character>?" on a name that is not one of the known characters: the table of
+    # characters holds the well-known ones only, so the lookup is empty while the cast credits
+    # name the actor. Answered here with that actor, before the stronger-model retry below, which
+    # costs a paid call and whose answer (a person for a question about a character) is refused
+    # by the cache, so that every repeat paid again. The anonymized cache row keeps the
+    # character query and its entity: the next name asked may well be a known character.
+    strtemplateentity = result_entity
+    strcreditfallbacksql = ""
+    if (
+        not ambiguous_question_for_text2sql
+        and not sql_execution_failed
+        and lngpage == 1
+        and isinstance(query_results, list)
+        and len(query_results) == 0
+    ):
+        strcreditfallbacksql = sql_shapes.credited_role_fallback_sql(sql_query_processed_base)
+    if strcreditfallbacksql:
+        try:
+            _credit_start = time.time()
+            _credit_sql = f"{strcreditfallbacksql} LIMIT {lngrowsperpage}"
+            _credit_rows = await asyncio.to_thread(_run_generated_sql, connection, _credit_sql)
+            query_execution_time += time.time() - _credit_start
+        except Exception as _credit_exc:
+            print(f"Credited-role fallback failed: {_credit_exc}")
+            _credit_rows = []
+        if _credit_rows:
+            query_results = [
+                {"index": index, "data": {k: html.unescape(v) if isinstance(v, str) else v for k, v in record.items()}}
+                for index, record in enumerate(_credit_rows)
+            ]
+            sql_query = _credit_sql
+            sql_query_processed_base = strcreditfallbacksql
+            result_entity = "person"
+            messages.append(TextMessage(
+                position=position_counter,
+                text=f"No known character has this name; answered with the persons credited with the role: {_credit_sql}"
+            ))
+            position_counter += 1
+        else:
+            strcreditfallbacksql = ""
+
     # (d) FASTAPI-TEXT2SQL-211. A structural signal, the first one that reads the SQL
     # instead of the resolution. Computed here so the message below can name it and so the
     # cost of the check (three regex passes over one query) is paid only on an empty page 1.
@@ -7227,7 +7297,7 @@ async def search_text2sql(
                 connection,
                 question=request.question,
                 question_hashed=question_hash,
-                sql_query=sql_query_llm,
+                sql_query=strcreditfallbacksql or sql_query_llm,
                 sql_processed=sql_query_processed_base,
                 justification=justification or "",
                 answer=answer or "",
@@ -7288,7 +7358,7 @@ async def search_text2sql(
                 total_processing_time=total_processing_time,
                 is_anonymized=True,
                 ui_language=request.ui_language,
-                result_entity=result_entity or "",
+                result_entity=strtemplateentity or "",
                 result_intent_json=result_intent.dumps_for_cache(
                     result_intent.core_intent(request.question or input_text, llm_intent, cached_intent)),
                 text2sql_model=strsqlquerymodel,
@@ -7344,7 +7414,7 @@ async def search_text2sql(
                                 "sql_query_anonymized": sql_query_anonymized,
                                 "justification": justification_anonymized or "",
                                 "answer": answer_anonymized or "",
-                                "result_entity": result_entity or "",
+                                "result_entity": strtemplateentity or "",
                                 "api_version": strapiversionformatted,
                                 "entity_variables": ",".join(entity_vars_for_metadata),
                                 "entity_extraction_processing_time": entity_extraction_processing_time,
@@ -13165,6 +13235,8 @@ _LOOKUP_KINDS = {
     "location": ("T_WC_T2S_LOCATION", "ID_LOCATION", "LOCATION_NAME, LOCATION_NAME_FR", int),
     "source_work": ("T_WC_T2S_SOURCE_WORK", "ID_SOURCE_WORK",
                     "SOURCE_WORK_NAME, SOURCE_WORK_NAME_FR, WIKIPEDIA_MAIN_IMAGE_URL, WIKIPEDIA_MAIN_IMAGE_URL_FR", int),
+    "character": ("T_WC_T2S_CHARACTER", "ID_CHARACTER",
+                  "CHARACTER_NAME, CHARACTER_NAME_FR, WIKIPEDIA_MAIN_IMAGE_URL, WIKIPEDIA_MAIN_IMAGE_URL_FR", int),
     "wikidata": ("T_WC_WIKIDATA_ITEM_V1", "ID_WIKIDATA", "LABEL, WIKIPEDIA_IMAGE_PATH, LANG", str),
 }
 _LOOKUP_MAX_IDS = 200
@@ -13525,6 +13597,8 @@ SAMPLE_HYDRATION = {
     # WIKIPEDIA_IMAGE_PATH); technical's label is DESCRIPTION. These carry a real image
     # column but image *coverage* is uneven, so a given sample only renders where rows
     # actually have a usable image (VOICE-AGENT-068 hides image-less showcase cards).
+    # A character has no image path, only a full Wikipedia URL (WIKIPEDIA_MAIN_IMAGE_URL), which
+    # the web front reads and the voice front does not yet.
     "movement":   ("T_WC_T2S_MOVEMENT",   "ID_MOVEMENT",   ["ID_MOVEMENT", "MOVEMENT_NAME", "MOVEMENT_NAME_FR", "POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
     "award":      ("T_WC_T2S_AWARD",      "ID_AWARD",      ["ID_AWARD", "AWARD_NAME", "AWARD_NAME_FR", "POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
     "nomination": ("T_WC_T2S_NOMINATION", "ID_NOMINATION", ["ID_NOMINATION", "NOMINATION_NAME", "NOMINATION_NAME_FR", "POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
@@ -13532,6 +13606,7 @@ SAMPLE_HYDRATION = {
     "death":      ("T_WC_T2S_DEATH",      "ID_DEATH",      ["ID_DEATH", "DEATH_NAME", "DEATH_NAME_FR", "PROFILE_PATH AS POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
     "technical":  ("T_WC_T2S_TECHNICAL",  "ID_TECHNICAL",  ["ID_TECHNICAL", "DESCRIPTION", "DESCRIPTION_FR", "WIKIPEDIA_IMAGE_PATH"]),
     "reception":  ("T_WC_T2S_RECEPTION_LABEL", "ID_RECEPTION_LABEL", ["ID_RECEPTION_LABEL", "LABEL_NAME", "LABEL_NAME_FR", "WIKIPEDIA_IMAGE_PATH"]),
+    "character":  ("T_WC_T2S_CHARACTER",  "ID_CHARACTER",  ["ID_CHARACTER", "CHARACTER_NAME", "CHARACTER_NAME_FR", "WIKIPEDIA_MAIN_IMAGE_URL", "WIKIPEDIA_MAIN_IMAGE_URL_FR", "MOVIE_COUNT", "SERIE_COUNT"]),
 }
 
 # Evaluation categories whose samples preview the entity's FULL image set (every poster /
@@ -14027,6 +14102,7 @@ _MCP_ENTITY_PAGES = (
     ("Network IDs", "network.php?networkid={ID_NETWORK}"),
     ("Location IDs", "location.php?locationid={ID_LOCATION}"),
     ("Source work IDs", "sourcework.php?sourceworkid={ID_SOURCE_WORK}"),
+    ("Character IDs", "character.php?characterid={ID_CHARACTER}"),
 )
 
 
@@ -14067,7 +14143,7 @@ async def _mcp_sql_search(
     Query the cinema and TV database in natural language, or from a deposited image.
 
     Covers movies, TV series, persons (actors, directors, writers, crew),
-    production companies, TV networks, topics (themes), characters (cast credits),
+    production companies, TV networks, topics (themes), characters (the roles, and the best-known ones as answers),
     curated lists (rankings, canons), collections (trilogies, sagas, universes, franchises),
     film movements, person groups, causes of death, awards, nominations, locations
     (narrative or filming), source works (what a movie or series is based on), and
@@ -14930,7 +15006,7 @@ async def _mcp_database_scope() -> str:
     - T_WC_T2S_TOPIC: TOPIC_NAME, TOPIC_TYPE, TOPIC_SOURCE, LANG, MOVIE_COUNT, SERIE_COUNT,
         POSTER_PATH, WIKIPEDIA_IMAGE_PATH, IMDB_RATING, IMDB_RATING_WEIGHTED, POPULARITY
         Holds themes (e.g., World War II, Christmas). Characters are NOT here: they are
-        searched in CAST_CHARACTER. Universes and franchises are NOT here either —
+        in T_WC_T2S_CHARACTER. Universes and franchises are NOT here either —
         they live in T_WC_T2S_COLLECTION.
     - T_WC_T2S_LIST: LIST_NAME, OVERVIEW, LIST_TYPE, MOVIE_COUNT, SERIE_COUNT,
         POSTER_PATH, WIKIPEDIA_IMAGE_PATH, IMDB_RATING, IMDB_RATING_WEIGHTED, POPULARITY
@@ -14968,6 +15044,13 @@ async def _mcp_database_scope() -> str:
         manga, a play). ID_MOVIE / ID_SERIE are set when the source is itself a T2S
         movie or series (Scarface 1932 for Scarface 1983). Detail: get_source_work
         (/sourceworks/{ID_SOURCE_WORK}), with its adapted movies and series.
+    - T_WC_T2S_CHARACTER: ID_CHARACTER, CHARACTER_NAME, CHARACTER_NAME_FR, IS_REAL_PERSON,
+        ID_PERSON (the person portrayed), OVERVIEW, MOVIE_COUNT, SERIE_COUNT, PERSON_COUNT,
+        WIKIPEDIA_MAIN_IMAGE_URL, IMDB_RATING, IMDB_RATING_WEIGHTED, POPULARITY
+        Holds the characters known across works (James Bond, Sherlock Holmes, Napoleon as
+        a role), not every credited role: the cast of one movie is its cast credits.
+        Links: T_WC_T2S_MOVIE_CHARACTER, T_WC_T2S_SERIE_CHARACTER, T_WC_T2S_PERSON_CHARACTER.
+        Detail: get_character (/characters/{ID_CHARACTER}), with its works and performers.
 
     ## Useful value ranges
     - VOTE_AVERAGE: 0 to 10, meaningful above VOTE_COUNT > 200

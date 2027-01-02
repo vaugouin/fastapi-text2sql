@@ -153,6 +153,12 @@ CRITERIA = {
         "The rows are genres, and the genres themselves are the answer, as in 'what are the "
         "movie genres?'. NOT this when a genre merely narrows the search, as in 'sci-fi films'."
     ),
+    "character": (
+        "The rows are fictional or portrayed characters, and the characters are the answer: the "
+        "most filmed characters, 'who is Hercule Poirot?', the characters two actors share. NOT "
+        "this for the cast of one film (person), the roles of one actor (the films) or a "
+        "character that merely narrows the search, as in 'films with Hercule Poirot'."
+    ),
     "person_image": (
         "The rows are photographs OF a person: pictures, photos, portraits, images of "
         "someone. The user wants the image rows, not the person's card."
