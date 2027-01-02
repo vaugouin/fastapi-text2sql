@@ -2073,19 +2073,20 @@ def localize_search_results(query_results, ui_language: str, conn) -> None:
         if not isinstance(data, dict):
             continue
         content_type = str(data.get("CONTENT_TYPE") or "").strip().lower()
+        # Beside the chain below, not in it: a row can carry a character and its film.
+        if data.get("ID_CHARACTER") is not None:
+            character_rows.setdefault(data["ID_CHARACTER"], []).append((data, "CHARACTER_NAME"))
         if "ID_CONTENT" in data and content_type in ("movie", "serie"):
             entity_type, id_value, title_key = content_type, data.get("ID_CONTENT"), "CONTENT_TITLE"
         elif "ID_MOVIE" in data:
             entity_type, id_value, title_key = "movie", data.get("ID_MOVIE"), "MOVIE_TITLE"
         elif "ID_SERIE" in data:
             entity_type, id_value, title_key = "serie", data.get("ID_SERIE"), "SERIE_TITLE"
-        elif "ID_CHARACTER" in data:
-            entity_type, id_value, title_key = "character", data.get("ID_CHARACTER"), "CHARACTER_NAME"
         else:
             continue
         if id_value is None:
             continue
-        {"movie": movie_rows, "serie": serie_rows, "character": character_rows}[entity_type].setdefault(id_value, []).append((data, title_key))
+        {"movie": movie_rows, "serie": serie_rows}[entity_type].setdefault(id_value, []).append((data, title_key))
     if not movie_rows and not serie_rows and not character_rows:
         return
     try:
@@ -2098,7 +2099,8 @@ def localize_search_results(query_results, ui_language: str, conn) -> None:
                 for row in cursor.fetchall():
                     for data, title_key in character_rows.get(row["ID_CHARACTER"], ()):
                         _overwrite_localized_field(data, title_key, row["CHARACTER_NAME_FR"])
-                        _overwrite_localized_field(data, "OVERVIEW", row["OVERVIEW_FR"])
+                        if "ID_MOVIE" not in data and "ID_SERIE" not in data and "ID_CONTENT" not in data:
+                            _overwrite_localized_field(data, "OVERVIEW", row["OVERVIEW_FR"])
     except Exception:
         # Localization is an enhancement over the English rows already assembled; a lookup
         # failure (e.g. a _LANG table missing on a fresh environment) must never break
@@ -5455,6 +5457,14 @@ async def search_text2sql(
             # only adopted if it actually fixes the projection (no regression).
             # A query of the occupation pass is left alone: its columns were checked when it was
             # adopted, and the regeneration does not see the occupation tables.
+            _who_is = sql_shapes.who_is_entity(input_text_anonymized) if not dctidentityseed else ""
+            if _who_is and expected_result_entity and expected_result_entity != _who_is:
+                messages.append(TextMessage(
+                    position=position_counter,
+                    text=f"Answer-entity expectation set to '{_who_is}' by the placeholder of a bare 'who is' question (classifier said '{expected_result_entity}')."
+                ))
+                position_counter += 1
+                expected_result_entity = _who_is
             _guard_entity = expected_result_entity if expected_result_entity in _RESULT_ENTITY_SOURCES else result_entity
             if sql_query and not error_text2sql and not stroccupationnotes and _guard_entity in _RESULT_ENTITY_SOURCES:
                 _expected_id, _entity_table = _RESULT_ENTITY_SOURCES[_guard_entity]
@@ -7034,6 +7044,47 @@ async def search_text2sql(
     # across both colours: 13 retries at 1.1.15, 12 at 1.1.16, then 0 at 1.1.17 and 0 at
     # 1.1.18 over 231 empty results. Nothing else in the collapse from 47 invocations to 4.
 
+    # "Who is <character>?" on a name that is not one of the known characters: the table of
+    # characters holds the well-known ones only, so the lookup is empty while the cast credits
+    # name the actor. Answered here with that actor, before the stronger-model retry below, which
+    # costs a paid call and whose answer (a person for a question about a character) is refused
+    # by the cache, so that every repeat paid again. The anonymized cache row keeps the
+    # character query and its entity: the next name asked may well be a known character.
+    strtemplateentity = result_entity
+    strcreditfallbacksql = ""
+    if (
+        not ambiguous_question_for_text2sql
+        and not sql_execution_failed
+        and lngpage == 1
+        and isinstance(query_results, list)
+        and len(query_results) == 0
+    ):
+        strcreditfallbacksql = sql_shapes.credited_role_fallback_sql(sql_query_processed_base)
+    if strcreditfallbacksql:
+        try:
+            _credit_start = time.time()
+            _credit_sql = f"{strcreditfallbacksql} LIMIT {lngrowsperpage}"
+            _credit_rows = await asyncio.to_thread(_run_generated_sql, connection, _credit_sql)
+            query_execution_time += time.time() - _credit_start
+        except Exception as _credit_exc:
+            print(f"Credited-role fallback failed: {_credit_exc}")
+            _credit_rows = []
+        if _credit_rows:
+            query_results = [
+                {"index": index, "data": {k: html.unescape(v) if isinstance(v, str) else v for k, v in record.items()}}
+                for index, record in enumerate(_credit_rows)
+            ]
+            sql_query = _credit_sql
+            sql_query_processed_base = strcreditfallbacksql
+            result_entity = "person"
+            messages.append(TextMessage(
+                position=position_counter,
+                text=f"No known character has this name; answered with the persons credited with the role: {_credit_sql}"
+            ))
+            position_counter += 1
+        else:
+            strcreditfallbacksql = ""
+
     # (d) FASTAPI-TEXT2SQL-211. A structural signal, the first one that reads the SQL
     # instead of the resolution. Computed here so the message below can name it and so the
     # cost of the check (three regex passes over one query) is paid only on an empty page 1.
@@ -7246,7 +7297,7 @@ async def search_text2sql(
                 connection,
                 question=request.question,
                 question_hashed=question_hash,
-                sql_query=sql_query_llm,
+                sql_query=strcreditfallbacksql or sql_query_llm,
                 sql_processed=sql_query_processed_base,
                 justification=justification or "",
                 answer=answer or "",
@@ -7307,7 +7358,7 @@ async def search_text2sql(
                 total_processing_time=total_processing_time,
                 is_anonymized=True,
                 ui_language=request.ui_language,
-                result_entity=result_entity or "",
+                result_entity=strtemplateentity or "",
                 result_intent_json=result_intent.dumps_for_cache(
                     result_intent.core_intent(request.question or input_text, llm_intent, cached_intent)),
                 text2sql_model=strsqlquerymodel,
@@ -7363,7 +7414,7 @@ async def search_text2sql(
                                 "sql_query_anonymized": sql_query_anonymized,
                                 "justification": justification_anonymized or "",
                                 "answer": answer_anonymized or "",
-                                "result_entity": result_entity or "",
+                                "result_entity": strtemplateentity or "",
                                 "api_version": strapiversionformatted,
                                 "entity_variables": ",".join(entity_vars_for_metadata),
                                 "entity_extraction_processing_time": entity_extraction_processing_time,
@@ -13546,6 +13597,8 @@ SAMPLE_HYDRATION = {
     # WIKIPEDIA_IMAGE_PATH); technical's label is DESCRIPTION. These carry a real image
     # column but image *coverage* is uneven, so a given sample only renders where rows
     # actually have a usable image (VOICE-AGENT-068 hides image-less showcase cards).
+    # A character has no image path, only a full Wikipedia URL (WIKIPEDIA_MAIN_IMAGE_URL), which
+    # the web front reads and the voice front does not yet.
     "movement":   ("T_WC_T2S_MOVEMENT",   "ID_MOVEMENT",   ["ID_MOVEMENT", "MOVEMENT_NAME", "MOVEMENT_NAME_FR", "POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
     "award":      ("T_WC_T2S_AWARD",      "ID_AWARD",      ["ID_AWARD", "AWARD_NAME", "AWARD_NAME_FR", "POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
     "nomination": ("T_WC_T2S_NOMINATION", "ID_NOMINATION", ["ID_NOMINATION", "NOMINATION_NAME", "NOMINATION_NAME_FR", "POSTER_PATH", "WIKIPEDIA_IMAGE_PATH"]),
@@ -14090,7 +14143,7 @@ async def _mcp_sql_search(
     Query the cinema and TV database in natural language, or from a deposited image.
 
     Covers movies, TV series, persons (actors, directors, writers, crew),
-    production companies, TV networks, topics (themes), characters (cast credits),
+    production companies, TV networks, topics (themes), characters (the roles, and the best-known ones as answers),
     curated lists (rankings, canons), collections (trilogies, sagas, universes, franchises),
     film movements, person groups, causes of death, awards, nominations, locations
     (narrative or filming), source works (what a movie or series is based on), and
