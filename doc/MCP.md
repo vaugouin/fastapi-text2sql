@@ -74,7 +74,7 @@ async def _mcp_sql_search(
     Query the cinema and TV database in natural language, or from a deposited image.
 
     Covers movies, TV series, persons (actors, directors, writers, crew),
-    production companies, TV networks, topics (themes), characters (cast credits),
+    production companies, TV networks, topics (themes), characters (the roles, and the best-known ones as answers),
     curated lists (rankings, canons), collections (trilogies, sagas, universes, franchises),
     film movements, technical formats (sound systems, color/film/sound technologies,
     film formats), person groups, causes of death, awards, nominations, and locations
